@@ -127,7 +127,8 @@ def beallit(nev, pA, meresek):
             if r is None:
                 megj.append(f"{kar}: c_test nincs mérve, alapérték")
                 continue
-            c1, c2 = min(pA["c_test"]*r[0], 0.99), min(pA["c_test"]*r[1], 0.99)
+            felso = pA.get("erzekenyseg", 0.99)     # kiszűrni legfeljebb a teszt érzékenységének megfelelő arányt lehet
+            c1, c2 = min(pA["c_test"]*r[0], felso), min(pA["c_test"]*r[1], felso)
             p["c_test_ido"] = (TESZT_VALTAS, c1, c2)
             megj.append(f"c_test {c1:.2f} / {c2:.2f} (a {TESZT_VALTAS}. nap előtt / után)")
         elif kar == "noVaccHCW":

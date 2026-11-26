@@ -21,7 +21,9 @@ N_c = 168 610, N_h = 10 136.
 Az egyenletek a `SIHDR_HCW_v3.py` 5–6. pontjának egyenletei. A v3 egyetlen hullámot ír le, állandó
 β-val, ezért négy bővítés kellett. Mind kikapcsolható. Kikapcsolva a szkript visszaadja a v3
 eredményét: civil csúcs 25,03%, HCW-csúcs 15,48%, 7148 kumulált HCW-fertőzés. A v3 ugyanezekre
-25,04%-ot, 15,52%-ot és 7145-öt ad. A kis eltérés a szigorúbb integrátor-tűrésből jön.
+25,04%-ot, 15,52%-ot és 7145-öt ad. A kis eltérés a szigorúbb integrátor-tűrésből jön. A kórházi kimenet
+2026-11-26-i javítása után (a dolgozóhiány lassítja az ápolást) a reprodukció 25,03%, 15,62% és 7300, a javított
+`SIHDR_HCW_v3.py` 25,02%, 15,66% és 7298 (a javított MATLAB v3 itt nem futtatható, Symbolic Math Toolbox kell).
 
 | Bővítés | Képlet | Honnan jön |
 |---|---|---|
@@ -118,6 +120,10 @@ az S-be jutó adagok e_v része hatásos:
 
 ## 3. Paraméterek
 
+> **2026-11-26:** a kórházi kimenet egyenlete javítva (a dolgozóhiány lassítja: `τ_H·H·DA`, korábban
+> `τ_H·H/DA`), a c_test szétbontva (p_teszt · érzékenység, érzékenység = 0,75), az alábbi értékek ezzel
+> újraillesztve. A csökkentett, irodalmi és témavezetői értékekkel rögzített illesztés: `PARAMETEREK.md`.
+
 **Rögzített értékek a panSim alapján:**
 
 - τ_I = 1/8, mint a v3-ban. A panSim E+I hossza 8–10 nap.
@@ -136,40 +142,40 @@ az S-be jutó adagok e_v része hatásos:
 
 | Paraméter | (A) panSim | (B) valós | Megjegyzés |
 |---|---|---|---|
-| p_H_c | 0,047 | 0,047 (az A-ból) | A panSim kórházi ápolt / új fertőzés aránya is kb. 5%. A (B)-ben nem azonosítható, mert szabadon hagyva a populáció 80%-a fertőződne meg |
-| p_D | 0,21 | 0,19 | A panSim I6_h állapotában 19% hal meg |
-| ρ_c | 1,47 | 1,66 | A HCW-k közösségi fertőződése a civilekének 1,5–1,7-szerese (v3: 0,35) |
-| β_PH | 0,0050 / nap | 0,0052 / nap | Beteg → HCW. 600 nem-COVID és 150 COVID-beteg mellett kb. 0,1% / nap egy fogékony HCW-re (v3: 0,035) |
-| c_test | 0,35 (rögzített) | **0,90** (felső korlát) | (A): a panSim-ben a pozitív tesztek és az új fertőzések aránya kb. 0,33 |
-| κ_comm | 2,07 | 2,35 | Ennyi nem fertőzött, karanténban lévő HCW jut a populációs prevalencia arányában |
-| κ_work | 0 (panSim-szabály) | **0,62** | Egy detektált HCW-re ennyi munkahelyi kontaktkarantén jut |
+| p_H_c | 0,045 | 0,045 (az A-ból) | A panSim kórházi ápolt / új fertőzés aránya is kb. 5%. A (B)-ben nem azonosítható, mert szabadon hagyva a populáció 80%-a fertőződne meg |
+| p_D | 0,22 | 0,20 | A panSim I6_h állapotában 19% hal meg |
+| ρ_c | 1,49 | 1,72 | A HCW-k közösségi fertőződése a civilekének 1,5–1,7-szerese (v3: 0,35) |
+| β_PH | 0,0048 / nap | 0,0052 / nap | Beteg → HCW. 600 nem-COVID és 150 COVID-beteg mellett kb. 0,1% / nap egy fogékony HCW-re (v3: 0,035) |
+| c_test | 0,35 (rögzített) | **0,75** (felső korlát) | c_test = p_teszt · érzékenység, érzékenység = 0,75 (témavezetői érték), ezért c_test ≤ 0,75. (A): a panSim-ben a pozitív tesztek és az új fertőzések aránya kb. 0,33 |
+| κ_comm | 2,08 | 3,77 | Ennyi nem fertőzött, karanténban lévő HCW jut a populációs prevalencia arányában |
+| κ_work | 0 (panSim-szabály) | 0 (illesztve; az egyenletjavítás előtt 0,62) | Egy detektált HCW-re ennyi munkahelyi kontaktkarantén jut |
 | c(t) | 0,46 → 0,34 → 0,39 → 0,05 | 0,69 → 0,35 → 0,41 → 0,05 | Nyáron a prevalencia kb. 0, ott a c(t)-t az adat nem határozza meg, ezért az alsó korlátra fut |
-| HCW kezdeti fertőzöttség | a populáció arányában | 0,37% | |
+| HCW kezdeti fertőzöttség | a populáció arányában | 0,29% | |
 
 ## 4. Illeszkedés
 
 | Cél | r | RMSE | Megfigyelt csúcs | ODE-csúcs |
 |---|---|---|---|---|
-| (A) kórházi ápoltak | 0,985 | 10,7 fő | 210 | 200 |
-| (A) új civil fertőzések | 0,987 | 23 fő/nap | 431 | 469 |
+| (A) kórházi ápoltak | 0,985 | 10,6 fő | 210 | 198 |
+| (A) új civil fertőzések | 0,987 | 23 fő/nap | 431 | 471 |
 | (A) HCE | 0,997 | 0,87 fő/nap | 32,0 | 31,9 |
 | (A) HCI | 0,989 | 0,23 százalékpont | 4,8% | 4,85% |
-| (A) kumulált halálozás | 1,000 | 3,7 fő | 554 | 553 |
-| (B) kórházi ápoltak (valós) | 0,988 | 10,4 fő | 231 | 199 |
-| (B) kumulált halálozás (valós) | 0,994 | 39 fő | 542 | 557 |
-| (B) SZTE kiesők | 0,961 | 0,79 százalékpont | 10,0% | 8,9% |
+| (A) kumulált halálozás | 1,000 | 4,7 fő | 554 | 554 |
+| (B) kórházi ápoltak (valós) | 0,986 | 12,3 fő | 231 | 210 |
+| (B) kumulált halálozás (valós) | 0,996 | 38 fő | 542 | 564 |
+| (B) SZTE kiesők | 0,960 | 0,80 százalékpont | 10,0% | 8,9% |
 | *referencia: panSim HCI vs. SZTE* | *0,904* | *2,07 százalékpont* | *10,0%* | *4,8%* |
 
 Összesített eredmények egy évre:
 
 | | panSim | ODE (A) | ODE (B) |
 |---|---|---|---|
-| incidencia-RR (HCW / nem HCW) | 1,37 | 1,45 | 1,50 |
-| kumulált HCW-fertőzés | 4333 | 4362 | 4834 |
-| ebből közösségből / betegtől / kollégától | – | 70 / 28 / 2% | 75 / 25 / 0,3% |
-| HCI-csúcs, 2. hullám (2020 ősz) | 4,8% (csonkolt) | 5,35% (csonkolás nélkül) | 9,3% |
+| incidencia-RR (HCW / nem HCW) | 1,37 | 1,45 | 1,52 |
+| kumulált HCW-fertőzés | 4333 | 4361 | 4961 |
+| ebből közösségből / betegtől / kollégától | – | 71 / 27 / 2% | 74 / 25 / 0,7% |
+| HCI-csúcs, 2. hullám (2020 ősz) | 4,8% (csonkolt) | 5,35% (csonkolás nélkül) | 9,7% |
 | kieső-csúcs, 2. hullám | – | 3,8% | 8,9% (SZTE: 10,0%) |
-| kieső-csúcs, 3. hullám | – | 1,2% | 2,4% (SZTE: 3,2%) |
+| kieső-csúcs, 3. hullám | – | 1,2% | 2,5% (SZTE: 3,2%) |
 
 ## 5. A karanténnal kapcsolatos zavar
 

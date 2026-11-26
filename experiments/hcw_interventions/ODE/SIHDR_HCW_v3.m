@@ -90,9 +90,9 @@ lambda_h = (1-theta)*lambda_comm + theta*(lambda_pat + lambda_staff);
 %% 5. Civilek dinamikája
 dS_c = -lambda_c*S_c + omega*R_c;
 dI_c =  lambda_c*S_c - tau_I*I_c;
-dH_c = p_H_c*tau_I*I_c - tau_H_c*H_c/Dolgozok_aranya;
-dD_c = p_D*tau_H_c*H_c/Dolgozok_aranya^2;
-dR_c = (1-p_H_c)*tau_I*I_c + (1-p_D/Dolgozok_aranya)*tau_H_c*H_c/Dolgozok_aranya - omega*R_c;
+dH_c = p_H_c*tau_I*I_c - tau_H_c*H_c*Dolgozok_aranya;   % dolgozóhiány: hosszabb ápolás
+dD_c = p_D*tau_H_c*H_c;   % = (p_D/Dolgozok_aranya)*(tau_H*H*Dolgozok_aranya)
+dR_c = (1-p_H_c)*tau_I*I_c + (1-p_D/Dolgozok_aranya)*tau_H_c*H_c*Dolgozok_aranya - omega*R_c;
 
 % Ellenőrzés: a civilek száma nem változhat.
 Megmaradasi_torveny_c = simplify(dS_c + dI_c + dH_c + dD_c + dR_c);
@@ -101,9 +101,9 @@ disp('Civilek megmaradási törvénye (0 kell legyen):'); disp(Megmaradasi_torve
 %% 6. HCW-k dinamikája
 dS_h = -lambda_h*S_h + omega*R_h;
 dI_h =  lambda_h*S_h - tau_I*I_h;
-dH_h = p_H_h*tau_I*I_h - tau_H_h*H_h/Dolgozok_aranya;
-dD_h = p_D*tau_H_h*H_h/Dolgozok_aranya^2;
-dR_h = (1-p_H_h)*tau_I*I_h + (1-p_D/Dolgozok_aranya)*tau_H_h*H_h/Dolgozok_aranya - omega*R_h;
+dH_h = p_H_h*tau_I*I_h - tau_H_h*H_h*Dolgozok_aranya;   % dolgozóhiány: hosszabb ápolás
+dD_h = p_D*tau_H_h*H_h;   % = (p_D/Dolgozok_aranya)*(tau_H*H*Dolgozok_aranya)
+dR_h = (1-p_H_h)*tau_I*I_h + (1-p_D/Dolgozok_aranya)*tau_H_h*H_h*Dolgozok_aranya - omega*R_h;
 
 % Ellenőrzés: a HCW-k száma nem változhat.
 Megmaradasi_torveny_h = simplify(dS_h + dI_h + dH_h + dD_h + dR_h);

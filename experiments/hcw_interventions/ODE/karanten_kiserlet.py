@@ -57,7 +57,7 @@ def main():
     if has_szte:
         base0 = {**pB, "kappa_comm": 0.0, "kappa_work": 0.0}
         free0 = [("rho_c", pB["rho_c"], 0.1, 3.0), ("beta_PH", pB["beta_PH"], 1e-4, 0.5),
-                 ("c_test", pB["c_test"], 0.3, 1.0), ("I_h0_pct", pB["I_h0_pct"], 0.0, 15.0)]
+                 ("c_test", min(pB["c_test"], pB.get("erzekenyseg", 1.0)), 0.3, pB.get("erzekenyseg", 1.0)), ("I_h0_pct", pB["I_h0_pct"], 0.0, 15.0)]
         pB_re = K.fit([("SZTE", real["szte"].values, 1.0, "kieso_pct")], base0, free0, x0_B, inp_B,
                       fit_c=False, label="B újraillesztve, kappa = 0")
         oB_re = sim(pB_re, inp_B, x0_B)

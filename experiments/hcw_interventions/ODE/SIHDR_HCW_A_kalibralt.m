@@ -40,9 +40,12 @@
 % panSim alapeset napi bemenetei (variánsarányok, oltások) és az összevetéshez használt
 % panSim-görbék (20 futás átlaga).
 %
-% Várt eredmény (a Python-implementációval egyezően): kórházi csúcs ~200 fő, kumulált
-% HCW-fertőzés ~4360 (70 % közösségből, 28 % betegtől, 2 % kollégától), HCW / civil
-% incidencia-arány ~1,45, HCI-csúcs ~5,35 %, kumulált halálozás a 0. naptól ~553 fő.
+% Várt eredmény (a Python-implementációval egyezően): kórházi csúcs ~198 fő, kumulált
+% HCW-fertőzés ~4360 (71 % közösségből, 27 % betegtől, 2 % kollégától), HCW / civil
+% incidencia-arány ~1,45, HCI-csúcs ~5,35 %, kumulált halálozás a 0. naptól ~554 fő.
+%
+% 2026-11-26: a kórházi kimenet a dolgozóhiánnyal lassul (tau_H*H*Dolgozok_aranya; korábban
+% tau_H*H/Dolgozok_aranya volt, ami rövidebb ápolást adott), az értékek ezzel újraillesztve.
 %
 % Megjegyzés: a fájl UTF-8 kódolású (ékezetes kommentek miatt).
 % =========================================================================
@@ -58,12 +61,12 @@ p.beta    = 1/3;          % [v3]      alap fertőzési ráta [1/nap]; a tényleg
 p.omega   = 1/1000;       % [panSim]  védettség elvesztése [1/nap] (v3: 1/180). A panSim-ben a
                           %           fertőzés utáni védettség 85 %, hetente csak 0,3 %-kal csökken.
 p.tau_I   = 1/8;          % [v3]      fertőző időszak átlagos hossza 8 nap
-p.p_D     = 0.211639;     % [illesztett] kórházban elhalálozás valószínűsége (v3: 0,3)
+p.p_D     = 0.220236;     % [illesztett] kórházban elhalálozás valószínűsége (v3: 0,3)
 
 % --- Csoportspecifikus
 p.tau_H_c = 1/10;         % [panSim]  kórházi tartózkodás 10 nap (panSim I5_h/I6_h; = v3)
 p.tau_H_h = 1/10;         % [panSim]  ugyanez HCW-kre
-p.p_H_c   = 0.0467006;    % [illesztett] civilek kórházba kerülési valószínűsége (v3: 0,25)
+p.p_H_c   = 0.0449444;    % [illesztett] civilek kórházba kerülési valószínűsége (v3: 0,25)
 p.p_H_h   = p.p_H_c;      % [panSim]  a panSim nem különbözteti meg a HCW-k kórházba kerülését (v3: 0,1)
 
 % A panSim populációja (agents1.json): 178 746 fő, ebből 10 136 egészségügyi dolgozó
@@ -72,17 +75,19 @@ p.N_h = 10136;
 p.N_c = 178746 - p.N_h;
 
 % --- HCW-specifikus (összevont paraméterek)
-p.rho_c   = 1.47455;      % [illesztett] a HCW-k közösségi fertőződése a civilekének 1,47-szerese
+p.rho_c   = 1.49441;      % [illesztett] a HCW-k közösségi fertőződése a civilekének 1,49-szerese
                           %           (v3: (1-theta)*sigma_c = 0,5*0,7 = 0,35)
-p.beta_PH = 0.00499235;   % [illesztett] beteg -> HCW [1/nap]. 150 COVID- és 609 egyéb beteg mellett
+p.beta_PH = 0.0048462;    % [illesztett] beteg -> HCW [1/nap]. 150 COVID- és 609 egyéb beteg mellett
                           %           egy fogékony HCW napi fertőződési esélye kb. 0,1 %
                           %           (v3: theta*sigma_w*beta_p*q_H = 0,035)
 p.beta_HH = 0.005;        % [v3]      HCW -> HCW [1/nap] (theta*sigma_w*beta_s*q_I_h = 0,5*0,3*(1/3)*0,1)
-p.c_test  = 0.35;         % [panSim]  a panSim-ben a pozitív tesztek / új fertőzések aránya kb. 0,33 (v3: 0,7)
+p.erzekenyseg = 0.75;     % a teszt érzékenysége (témavezetői érték; panSim: PCR 1,0, antigén 0,5)
+p.p_teszt = 0.35/0.75;    % a fertőzött HCW-k tesztelt aránya, hogy c_test a panSim-mel egyezzen
+p.c_test  = p.p_teszt*p.erzekenyseg;  % [panSim] kiszűrt fertőzött HCW-k aránya: pozitív tesztek / új fertőzések kb. 0,33
 p.P_0     = 609.361;      % [panSim]  a panSim nem-COVID kórházi betegeinek átlaga (v3: 50 000)
 
 % --- Karantén és oltás
-p.kappa_comm = 2.06593;   % [illesztett] közösségi kontaktkarantén (a panSim HCI-jéből)
+p.kappa_comm = 2.08339;   % [illesztett] közösségi kontaktkarantén (a panSim HCI-jéből)
 p.kappa_work = 0;         % [panSim]  a panSim a kórházat nem zárja munkahelyi karanténba
 p.e_v     = 0.77;         % [panSim]  oltás hatékonysága fertőzés ellen (protectionInfection, 2 adag)
 p.tau_v   = 14;           % [panSim]  az oltás hatásának késése [nap]: a panSim-ben az első adag után
@@ -91,9 +96,9 @@ p.tau_v   = 14;           % [panSim]  az oltás hatásának késése [nap]: a pa
 %% 2. A kontaktusszorzó, c(t) [illesztett]
 % 21 naponként egy csomópont (0., 21., ..., 378. nap), köztük lineáris interpoláció.
 c_csomopont_nap = (0:21:378).';
-c_csomopont     = [0.464482 0.483233 0.461728 0.380751 0.341885 0.351118 0.387430 ...
-                   0.391417 0.322654 0.257951 0.216686 0.178405 0.147712 0.122734 ...
-                   0.102247 0.0853534 0.0713582 0.0597171 0.05].';
+c_csomopont     = [0.464553 0.482909 0.4609 0.379607 0.341125 0.351282 0.388137 ...
+                   0.391563 0.322278 0.257893 0.21735 0.179435 0.148802 0.1237 ...
+                   0.103006 0.0858839 0.0716759 0.0598555 0.05].';
 % Ősszel 0,46-0,48; a 2020. novemberi korlátozások után 0,34-0,35; februárban 0,39;
 % tavasztól folyamatosan csökken. A nyári értékeket az adat alig határozza meg (kevés eset,
 % a modellben nincs behurcolás), ezért ott a c(t) az alsó korlátra (0,05) fut.
@@ -323,17 +328,17 @@ function [dx, lam, Q_h, Dolgozok_aranya] = jobb_oldal(t, x, p, bem)
     % --- Civilek dinamikája
     dS_c = -lambda_c*S_c + p.omega*R_c - V_c;
     dI_c =  lambda_c*S_c - p.tau_I*I_c;
-    dH_c = p.p_H_c*p.tau_I*I_c - p.tau_H_c*H_c/Dolgozok_aranya;
-    dD_c = p.p_D*p.tau_H_c*H_c/Dolgozok_aranya^2;
-    dR_c = (1-p.p_H_c)*p.tau_I*I_c + (1-p.p_D/Dolgozok_aranya)*p.tau_H_c*H_c/Dolgozok_aranya ...
+    dH_c = p.p_H_c*p.tau_I*I_c - p.tau_H_c*H_c*Dolgozok_aranya;   % dolgozóhiány: hosszabb ápolás
+    dD_c = p.p_D*p.tau_H_c*H_c;   % = (p_D/Dolgozok_aranya)*(tau_H*H*Dolgozok_aranya)
+    dR_c = (1-p.p_H_c)*p.tau_I*I_c + (1-p.p_D/Dolgozok_aranya)*p.tau_H_c*H_c*Dolgozok_aranya ...
            - p.omega*R_c + V_c;
 
     % --- HCW-k dinamikája
     dS_h = -lambda_h*S_h + p.omega*R_h - V_h;
     dI_h =  lambda_h*S_h - p.tau_I*I_h;
-    dH_h = p.p_H_h*p.tau_I*I_h - p.tau_H_h*H_h/Dolgozok_aranya;
-    dD_h = p.p_D*p.tau_H_h*H_h/Dolgozok_aranya^2;
-    dR_h = (1-p.p_H_h)*p.tau_I*I_h + (1-p.p_D/Dolgozok_aranya)*p.tau_H_h*H_h/Dolgozok_aranya ...
+    dH_h = p.p_H_h*p.tau_I*I_h - p.tau_H_h*H_h*Dolgozok_aranya;   % dolgozóhiány: hosszabb ápolás
+    dD_h = p.p_D*p.tau_H_h*H_h;   % = (p_D/Dolgozok_aranya)*(tau_H*H*Dolgozok_aranya)
+    dR_h = (1-p.p_H_h)*p.tau_I*I_h + (1-p.p_D/Dolgozok_aranya)*p.tau_H_h*H_h*Dolgozok_aranya ...
            - p.omega*R_h + V_h;
 
     % --- Kumulált fertőzések: civil; HCW közösségből / betegtől / kollégától

@@ -12,10 +12,13 @@ A SIHDR-modellben nincs lappangó (L), tünetek előtti (P) és tünetmentes (A)
   p_D   = Pr_D = 0,205,  tau_H = 1/12,  omega = 0 (a cikkben nincs védettségvesztés)
   beta_PH = theta*sigma_w*beta_p*q_H a v3 felbontásával, q_H = 0,1 (cikk és panSim; a v3-ban 0,7)
           = 0,5 * 0,3 * (1/3) * 0,1 = 0,005
-Szabad marad: rho_c, kappa_comm és a c(t). Változatok:
-  R21        rögzített paraméterek, c(t) 3 hetente (19 csomópont): csak a paraméterrögzítés hatása
-  R42        mint R21, c(t) 6 hetente (10 csomópont)
-  R42_LOS10  mint R42, de kórházi idő 10 nap (a panSim I5_h/I6_h átlagos hossza) a 12 helyett
+Szabad marad: rho_c, kappa_comm és a c(t) (6 hetente, 10 csomópont). Változatok:
+  R42_LOS10  a fenti forrásértékek, kórházi idő 10 nap (a panSim I5_h/I6_h átlagos hossza)
+  T42        témavezetői értékek (SIHDR_HCW_A_kalibralt_reviewed.m, 2026-11-26): tau_I = 1/6 (variánsfüggő),
+             omega = 1/365, p_D = 0,176, c(t) >= 0,2 (a nyári 0,05 nem reális); kórházi idő 10 nap
+  T42_LOS12  mint T42, kórházi idő 12 nap (cikk, tábla)
+Mindegyikben a kiszűrt fertőzött HCW-k aránya c_test = p_teszt * érzékenység = 0,467 * 0,75 = 0,35
+(érzékenység: témavezetői érték), és a kórházi kimenet a javított egyenlettel (tau_H*DA) számol.
 
 Futtatás: python kalibracio_csokkentett.py   (kimenet: kalibracio_kimenet/csokkentett/)
 """
@@ -28,11 +31,14 @@ import kalibracio as K
 
 OUT = K.OUT / "csokkentett"
 ROGZITETT = dict(          # rögzített értékek (a nem felsoroltak az (A)-val azonosak)
-    beta=1/3, tau_I=1/7, p_H_c=0.0456, hpr=1.0, p_D=0.205, LOS=12.0, omega=0.0,
-    beta_PH=0.5*0.3*(1/3)*0.1, beta_HH=0.5*0.3*(1/3)*0.1,
+    beta=1/3, tau_I=1/7, p_H_c=0.0456, hpr=1.0, p_D=0.205, LOS=10.0, omega=0.0,
+    beta_PH=0.5*0.3*(1/3)*0.1, beta_HH=0.5*0.3*(1/3)*0.1, erzekenyseg=0.75, p_teszt=0.35/0.75, c_test=0.35,
 )
+TEMAVEZETO = dict(tau_I=1/6, omega=1/365, p_D=0.176)
 SZABAD = [("rho_c", 1.0, 0.1, 3.0), ("kappa_comm", 0.5, 0.0, 5.0)]
-VALTOZATOK = {"R21": dict(step=21), "R42": dict(step=42), "R42_LOS10": dict(step=42, LOS=10.0)}
+VALTOZATOK = {"R42_LOS10": dict(step=42),
+              "T42": dict(step=42, c_min=0.2, **TEMAVEZETO),
+              "T42_LOS12": dict(step=42, c_min=0.2, LOS=12.0, **TEMAVEZETO)}
 
 
 def a_illesztes():
@@ -72,14 +78,14 @@ def main():
         knots = np.arange(0, K.T + v["step"], v["step"], dtype=float)
         base = dict(pA)
         base.update(ROGZITETT)
-        if "LOS" in v:
-            base["LOS"] = v["LOS"]
+        base.update({k: x for k, x in v.items() if k not in ("step", "c_min")})
         base["tau_H_c"] = base["tau_H_h"] = 1/base["LOS"]
         base["p_H_h"] = base["p_H_c"]
         base["c_knot_days"] = knots
         base.pop("c_knots", None)
-        c_init = np.clip(np.interp(knots, K.KNOTS, pA["c_knots"]), 0.06, 2.9)
-        p = K.fit(celok, base, SZABAD, x0, inp, c_init=c_init, label=nev)
+        c_min = v.get("c_min", 0.05)
+        c_init = np.clip(np.interp(knots, K.KNOTS, pA["c_knots"]), c_min*1.2, 2.9)
+        p = K.fit(celok, base, SZABAD, x0, inp, c_init=c_init, c_min=c_min, label=nev)
         eredmeny[nev] = (p, knots, len(SZABAD))
 
     sorok, mut, sim = [], {}, {}
@@ -91,7 +97,8 @@ def main():
             "illesztes": nev, "szabad_parameter": n_par, "c_csomopont": len(knots),
             "beta": p["beta"], "tau_I": round(1/p["tau_I"], 2), "p_H": round(p["p_H_c"], 4),
             "p_D": round(p["p_D"], 3), "korhazi_ido_nap": round(1/p["tau_H_c"], 1), "omega": p["omega"],
-            "beta_PH": round(p["beta_PH"], 5), "beta_HH": round(p["beta_HH"], 5),
+            "beta_PH": round(p["beta_PH"], 5), "beta_HH": round(p["beta_HH"], 5), "c_test": round(p["c_test"], 3),
+            "c_min": round(float(np.min(p["c_knots"])), 3),
             "rho_c": round(p["rho_c"], 3), "kappa_comm": round(p["kappa_comm"], 3),
             "kum_HCW": round(float(tot)), "RR": round(float((tot/K.N_h)/(o["cum_civ"].iloc[-1]/K.N_c)), 3),
             "kozossegbol_pct": round(100*o["cum_comm"].iloc[-1]/tot, 1),
@@ -115,8 +122,8 @@ def main():
         {nev: K.to_json({**p, "c_knot_days": knots}) for nev, (o, p, knots) in sim.items()},
         indent=1, ensure_ascii=False), encoding="utf-8")
 
-    styles = {"A (eredeti)": K.ODE_A, "R21": dict(color="#7b3294", lw=1.8, ls="--"),
-              "R42": dict(color="#1a9e77", lw=2, ls="--"), "R42_LOS10": dict(color="#d95f02", lw=1.4, ls=":")}
+    styles = {"A (eredeti)": K.ODE_A, "R42_LOS10": dict(color="#7b3294", lw=1.6, ls=":"),
+              "T42": dict(color="#1a9e77", lw=2.2, ls="--"), "T42_LOS12": dict(color="#666666", lw=1.4, ls="-.")}
 
     def ser(fn):
         return [(n, fn(o), styles[n]) for n, (o, p, kn) in sim.items()]

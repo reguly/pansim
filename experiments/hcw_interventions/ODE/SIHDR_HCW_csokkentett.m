@@ -15,33 +15,36 @@
 %
 % Az "A" illesztéshez képest: 5 helyett 2 szabad paraméter (rho_c, kappa_comm), és a c(t)
 % 19 helyett 10 csomópont (6 hetente). Két változat (lásd alább a valtozat kapcsolót):
-%   'R42'        kórházi idő 12 nap [cikk, tábla]
-%   'R42_LOS10'  kórházi idő 10 nap [panSim I5_h/I6_h]; a panSim halálozását jobban követi
+%   'T42'        témavezetői értékek: tau_I = 1/6 (variánsfüggő), omega = 1/365, p_D = 0,176,
+%                c(t) >= 0,2 (a nyári 0,05 nem reális); kórházi idő 10 nap [panSim]
+%   'R42_LOS10'  a forrásértékek: tau_I = 1/7, omega = 0, p_D = 0,205 [cikk, tábla]; kórházi idő 10 nap
+% A kiszűrt fertőzött HCW-k aránya c_test = p_teszt*érzékenység = 0,467*0,75 = 0,35.
+% A kórházi kimenet a dolgozóhiánnyal lassul (tau_H*H*Dolgozok_aranya).
 %
 % Futtatás: ugyanebben a mappában legyen a SIHDR_HCW_A_bemenetek.csv fájl.
 % Megjegyzés: a fájl UTF-8 kódolású.
 % =========================================================================
 
 clear; clc; close all;
-valtozat = 'R42_LOS10';   % vagy 'R42'
+valtozat = 'T42';   % vagy 'R42_LOS10'
 
 %% 1. Numerikus paraméterek
 % --- Közös
 p.beta    = 1/3;          % [tábla]   beta0 = 0,33; a tényleges ráta beta*c(t)*v(t)
-p.omega   = 0;            % [cikk]    nincs védettségvesztés (egy éven belül)
-p.tau_I   = 1/7;          % [cikk, tábla] fertőző időszak: Period_P + Period_I = 3 + 4 (cikk: 3,1 + 4) nap
-p.p_D     = 0.205;        % [tábla]   kórházban elhalálozás valószínűsége, Pr_D (vad típus)
-
-% --- Csoportspecifikus
-if strcmp(valtozat, 'R42')
-    LOS = 12;             % [cikk, tábla] kórházi tartózkodás, Period_H
-else
-    LOS = 10;             % [panSim]  I5_h/I6_h átlagos hossza
-end
-p.tau_H_c = 1/LOS;
-p.tau_H_h = 1/LOS;
 p.p_H_c   = 0.6*0.076;    % [tábla]   Pr_I*Pr_H = 0,0456 kórházba kerülés fertőzésenként
 p.p_H_h   = p.p_H_c;      % [panSim]  a panSim nem különbözteti meg a HCW-k kórházba kerülését
+LOS       = 10;           % [panSim]  kórházi tartózkodás: I5_h/I6_h átlagos hossza (cikk, tábla: 12)
+p.tau_H_c = 1/LOS;
+p.tau_H_h = 1/LOS;
+if strcmp(valtozat, 'T42')
+    p.tau_I = 1/6;        % [témavezető] fertőző időszak, variánsfüggő
+    p.omega = 1/365;      % [témavezető] védettség elvesztése
+    p.p_D   = 0.176;      % [témavezető] kórházban elhalálozás valószínűsége
+else
+    p.tau_I = 1/7;        % [cikk, tábla] Period_P + Period_I = 3 + 4 nap
+    p.omega = 0;          % [cikk]    nincs védettségvesztés
+    p.p_D   = 0.205;      % [tábla]   Pr_D (vad típus)
+end
 
 p.N_h = 10136;            % [panSim]  agents1.json: 178 746 fő, ebből 10 136 egészségügyi dolgozó
 p.N_c = 178746 - p.N_h;
@@ -52,7 +55,9 @@ p.N_c = 178746 - p.N_h;
 % q_H = 0,1 [cikk, panSim] (a v3-ban 0,7 volt).
 p.beta_PH = 0.5*0.3*(1/3)*0.1;   % = 0,005 beteg -> HCW [1/nap]
 p.beta_HH = 0.5*0.3*(1/3)*0.1;   % = 0,005 HCW -> HCW [1/nap] (q_I_h = 0,1, mint a v3-ban)
-p.c_test  = 0.35;         % [panSim]  a pozitív tesztek / új fertőzések aránya kb. 0,33
+p.erzekenyseg = 0.75;     % [témavezető] a teszt érzékenysége (panSim: PCR 1,0, antigén 0,5)
+p.p_teszt = 0.35/0.75;    % a fertőzött HCW-k tesztelt aránya
+p.c_test  = p.p_teszt*p.erzekenyseg;  % [panSim] kiszűrt arány: pozitív tesztek / új fertőzések kb. 0,33
 p.P_0     = 609.361;      % [panSim]  nem-COVID kórházi betegek átlaga
 
 % --- Karantén és oltás
@@ -62,14 +67,14 @@ p.tau_v   = 14;           % [panSim]  az oltás hatásának késése [nap]
 
 %% 2. Illesztett értékek (kalibracio_csokkentett.py): rho_c, kappa_comm és a c(t)
 c_csomopont_nap = (0:42:378).';   % 6 hetente, köztük lineáris interpoláció
-if strcmp(valtozat, 'R42')
-    p.rho_c      = 1.56908;       % HCW közösségi fertőződése a civilekéhez képest
-    p.kappa_comm = 2.74611;       % közösségi kontaktkarantén
-    c_csomopont  = [0.5321 0.4857 0.3965 0.4469 0.3710 0.2524 0.1721 0.1174 0.0801 0.0546].';
+if strcmp(valtozat, 'T42')
+    p.rho_c      = 1.30234;       % HCW közösségi fertőződése a civilekéhez képest
+    p.kappa_comm = 3.13421;       % közösségi kontaktkarantén
+    c_csomopont  = [0.6065 0.5672 0.4780 0.5312 0.4069 0.2863 0.2313 0.2079 0.2003 0.2000].';
 else
-    p.rho_c      = 1.50003;
-    p.kappa_comm = 2.58585;
-    c_csomopont  = [0.5411 0.4911 0.4037 0.4542 0.3776 0.2676 0.1913 0.1368 0.0978 0.0699].';
+    p.rho_c      = 1.51576;
+    p.kappa_comm = 2.62833;
+    c_csomopont  = [0.5398 0.4890 0.4014 0.4533 0.3759 0.2652 0.1887 0.1343 0.0956 0.0681].';
 end
 
 %% 3. Időfüggő bemenetek a panSim alapesetből
@@ -297,17 +302,17 @@ function [dx, lam, Q_h, Dolgozok_aranya] = jobb_oldal(t, x, p, bem)
     % --- Civilek dinamikája
     dS_c = -lambda_c*S_c + p.omega*R_c - V_c;
     dI_c =  lambda_c*S_c - p.tau_I*I_c;
-    dH_c = p.p_H_c*p.tau_I*I_c - p.tau_H_c*H_c/Dolgozok_aranya;
-    dD_c = p.p_D*p.tau_H_c*H_c/Dolgozok_aranya^2;
-    dR_c = (1-p.p_H_c)*p.tau_I*I_c + (1-p.p_D/Dolgozok_aranya)*p.tau_H_c*H_c/Dolgozok_aranya ...
+    dH_c = p.p_H_c*p.tau_I*I_c - p.tau_H_c*H_c*Dolgozok_aranya;   % dolgozóhiány: hosszabb ápolás
+    dD_c = p.p_D*p.tau_H_c*H_c;   % = (p_D/Dolgozok_aranya)*(tau_H*H*Dolgozok_aranya)
+    dR_c = (1-p.p_H_c)*p.tau_I*I_c + (1-p.p_D/Dolgozok_aranya)*p.tau_H_c*H_c*Dolgozok_aranya ...
            - p.omega*R_c + V_c;
 
     % --- HCW-k dinamikája
     dS_h = -lambda_h*S_h + p.omega*R_h - V_h;
     dI_h =  lambda_h*S_h - p.tau_I*I_h;
-    dH_h = p.p_H_h*p.tau_I*I_h - p.tau_H_h*H_h/Dolgozok_aranya;
-    dD_h = p.p_D*p.tau_H_h*H_h/Dolgozok_aranya^2;
-    dR_h = (1-p.p_H_h)*p.tau_I*I_h + (1-p.p_D/Dolgozok_aranya)*p.tau_H_h*H_h/Dolgozok_aranya ...
+    dH_h = p.p_H_h*p.tau_I*I_h - p.tau_H_h*H_h*Dolgozok_aranya;   % dolgozóhiány: hosszabb ápolás
+    dD_h = p.p_D*p.tau_H_h*H_h;   % = (p_D/Dolgozok_aranya)*(tau_H*H*Dolgozok_aranya)
+    dR_h = (1-p.p_H_h)*p.tau_I*I_h + (1-p.p_D/Dolgozok_aranya)*p.tau_H_h*H_h*Dolgozok_aranya ...
            - p.omega*R_h + V_h;
 
     % --- Kumulált fertőzések: civil; HCW közösségből / betegtől / kollégától

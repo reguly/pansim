@@ -75,13 +75,13 @@ def csoport(ax, g):
     nyil(ax, oldal(I, "r"), oldal(Hk, "l"))
     felirat(ax, 5.4, yrow + 0.28*sz, rf"$p_{{H,{g}}}\,\tau_I$")
     nyil(ax, oldal(Hk, "r"), oldal(D, "l"))
-    felirat(ax, 9.0, yrow + 0.28*sz, r"$p_D\,\tau_H\,/\,DA^2$")
+    felirat(ax, 9.0, yrow + 0.28*sz, r"$p_D\,\tau_H$")
 
     # I -> R és H -> R
     nyil(ax, oldal(I, v), oldal(R, rv, -0.45))
     felirat(ax, 3.55, yrow + 1.45*sz, rf"$(1-p_{{H,{g}}})\,\tau_I$", ha="right")
     nyil(ax, oldal(Hk, v), oldal(R, rv, 0.45))
-    felirat(ax, 7.25, yrow + 1.45*sz, r"$(1-p_D/DA)\,\tau_H\,/\,DA$", ha="left")
+    felirat(ax, 7.25, yrow + 1.45*sz, r"$(1-p_D/DA)\,\tau_H\,DA$", ha="left")
 
     # S -> R oltás és R -> S immunitásvesztés, derékszögű vezetéssel
     xs = CSUCS[S][0]
@@ -158,8 +158,8 @@ def main():
     felirat(ax, 12.55, 1.0, r"$c_{test}I_h,\ H_h,\ D_h$", hatas=True, ha="left")
     nyil(ax, (dx - 2.3, dy + 0.55), (9.0, 7.97), hatas=True)
     nyil(ax, (dx - 2.3, dy - 0.2), (9.0, 0.03), hatas=True)
-    felirat(ax, 11.55, 6.2, r"$\tau_H/DA$", hatas=True)
-    felirat(ax, 10.25, 1.55, r"$\tau_H/DA$", hatas=True)
+    felirat(ax, 11.55, 6.2, r"$\tau_H\,DA$", hatas=True)
+    felirat(ax, 10.25, 1.55, r"$\tau_H\,DA$", hatas=True)
 
     # ---- jelmagyarázat ----
     jx, jy = 12.4, 11.9

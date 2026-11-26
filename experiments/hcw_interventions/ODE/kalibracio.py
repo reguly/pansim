@@ -135,15 +135,18 @@ def rhs(t, x, p, inp):
     tI, om, pD = p["tau_I"], p["omega"], p["p_D"]
     dS_c = -lambda_c*S_c + om*R_c - vac_c
     dI_c = lambda_c*S_c - tI*I_c
-    dH_c = p["p_H_c"]*tI*I_c - p["tau_H_c"]*H_c/DA
-    dD_c = pD*p["tau_H_c"]*H_c/DA**2
-    dR_c = (1-p["p_H_c"])*tI*I_c + (1-pD/DA)*p["tau_H_c"]*H_c/DA - om*R_c + vac_c
+    # kórházi kimenet: a dolgozóhiány lassítja (tau_H*DA, hosszabb ápolás), a halálozás esélye p_D/DA.
+    # A v3-ban (és 2026-11-26-ig itt is) tau_H/DA volt, ami a hiányt rövidebb ápolásként írta le.
+    ki_c, ki_h = p["tau_H_c"]*H_c*DA, p["tau_H_h"]*H_h*DA
+    dH_c = p["p_H_c"]*tI*I_c - ki_c
+    dD_c = pD/DA*ki_c
+    dR_c = (1-p["p_H_c"])*tI*I_c + (1-pD/DA)*ki_c - om*R_c + vac_c
 
     dS_h = -lambda_h*S_h + om*R_h - vac_h
     dI_h = lambda_h*S_h - tI*I_h
-    dH_h = p["p_H_h"]*tI*I_h - p["tau_H_h"]*H_h/DA
-    dD_h = pD*p["tau_H_h"]*H_h/DA**2
-    dR_h = (1-p["p_H_h"])*tI*I_h + (1-pD/DA)*p["tau_H_h"]*H_h/DA - om*R_h + vac_h
+    dH_h = p["p_H_h"]*tI*I_h - ki_h
+    dD_h = pD/DA*ki_h
+    dR_h = (1-p["p_H_h"])*tI*I_h + (1-pD/DA)*ki_h - om*R_h + vac_h
 
     # kumulált számlálók: civil fertőzések, HCW-fertőzések útvonalanként, visszafertőződhetők
     cum = [lambda_c*S_c, *(parts*S_h), om*(R_c + R_h)]
@@ -281,6 +284,8 @@ def pack(p_fit, names, base, nk):
         p["tau_H_c"] = p["tau_H_h"] = 1/p["LOS"]
     if "hpr" in p:
         p["p_H_h"] = p["hpr"]*p["p_H_c"]
+    if "p_teszt" in names and "erzekenyseg" in p:  # illesztett p_teszt: c_test = tesztelt arány * érzékenység
+        p["c_test"] = p["p_teszt"]*p["erzekenyseg"]
     return p
 
 
@@ -298,14 +303,14 @@ def nrm(a):
 
 
 def fit(targets, base, free, x0_fun, inp, priors=None, smooth=0.5, label="", c_init=None, fit_c=True,
-        c_prior=None):
+        c_prior=None, c_min=0.05):
     """Súlyozott legkisebb négyzetes illesztés. fit_c=False: a c(t) csomópontjai a base["c_knots"]
     értéken rögzítettek, csak a `free` paramétereket illesztjük."""
     nk = len(base.get("c_knot_days", KNOTS)) if fit_c else 0
     names = [f[0] for f in free]
-    c0 = np.log(c_init) if c_init is not None else np.full(nk, np.log(0.5))
+    c0 = np.log(np.maximum(c_init, c_min*1.01)) if c_init is not None else np.full(nk, np.log(0.5))
     p0 = np.concatenate([c0[:nk], [f[1] for f in free]])
-    lo = np.concatenate([np.full(nk, np.log(0.05)), [f[2] for f in free]])
+    lo = np.concatenate([np.full(nk, np.log(c_min)), [f[2] for f in free]])
     hi = np.concatenate([np.full(nk, np.log(3.0)), [f[3] for f in free]])
 
     def resid(z):
@@ -385,7 +390,7 @@ def main():
 
     c_peak, h_peak, cum_h = ellenorzes_v3()
     print(f"v3-ellenőrzés: civil csúcs {c_peak:.2f} %, HCW csúcs {h_peak:.2f} %, kumulált HCW {cum_h:.0f}"
-          "  (v3: 25,04 % / 15,52 % / 7145)")
+          "  (javított SIHDR_HCW_v3.py: 25,02 % / 15,66 % / 7298; a javítás előtt: 25,04 % / 15,52 % / 7145)")
 
     m = load_sim()
     day = m.index.values.astype(float)
@@ -398,7 +403,9 @@ def main():
         omega=1/1000,       # panSim: fertőzés utáni védettség 85 %, heti 0,3 % csökkenés -> lassú
         P_0=float(m["H"].iloc[14:].mean()),   # nem-COVID kórházi betegek (panSim H oszlop)
         e_v=0.77,           # panSim protectionInfection, 2 adag, hasonló törzs
-        c_test=0.35,        # panSim: pozitív tesztek / új fertőzések ~ 0,33 a 2. hullámban
+        c_test=0.35,        # kiszűrt fertőzött HCW-k aránya = p_teszt * érzékenység; panSim: pozitív tesztek /
+        erzekenyseg=0.75,   #   új fertőzések ~ 0,33 a 2. hullámban. Érzékenység: témavezetői érték (panSim:
+        p_teszt=0.35/0.75,  #   PCR 1,0, antigén 0,5); a tesztelt fertőzöttek aránya ebből 0,47
         kappa_work=0.0,     # panSim: kórházat nem zár be munkahelyi karantén
         hpr=1.0,            # p_H_h = p_H_c: a panSim nem írja ki külön a HCW-k kórházi felvételét
         LOS=10.0,           # panSim progresszió: I5_h/I6_h átlagos hossza 10 nap (= v3 tau_H = 1/10).
@@ -442,7 +449,7 @@ def main():
         tB2 = [("SZTE", real["szte"].values, 1.0, "kieso_pct")]
         freeB2 = [("rho_c", pA["rho_c"], 0.1, 2.0), ("beta_PH", max(pA["beta_PH"], 2e-4), 1e-4, 0.5),
                   ("kappa_comm", max(pA["kappa_comm"], 0.05), 0.0, 10.0), ("kappa_work", 1.0, 0.0, 20.0),
-                  ("c_test", 0.5, 0.3, 0.9), ("I_h0_pct", 3.0, 0.0, 15.0)]
+                  ("p_teszt", 0.6, 0.3, 1.0), ("I_h0_pct", 3.0, 0.0, 15.0)]   # c_test <= érzékenység
         pB = fit(tB2, pB, freeB2, x0_B, inp_B, fit_c=False,
                  priors={"rho_c": (pA["rho_c"], 1.0), "beta_PH": (max(pA["beta_PH"], 0.005), 1.0)},
                  label="B2: SZTE kieső dolgozók")
@@ -493,6 +500,8 @@ def main():
         summary["SZTE"] = dict(kieso_csucs_2hullam=window_peak(real["szte"].fillna(0), "2020-09-23", "2021-01-31"),
                                kieso_csucs_3hullam=window_peak(real["szte"].fillna(0), "2021-02-01", "2021-06-30"))
     print(json.dumps(summary, indent=1, ensure_ascii=False))
+    (OUT / "A_teljes_pontossag.json").write_text(json.dumps(   # a forgatókönyvekhez, kerekítés nélkül
+        {k: (v.tolist() if isinstance(v, np.ndarray) else float(v)) for k, v in pA.items()}))
     (OUT / "parameterek.json").write_text(json.dumps(
         {"A_panSim": to_json(pA), "B_valos": to_json(pB), "osszegzes": summary,
          "c_csomopontok_napjai": KNOTS.tolist()}, indent=1, ensure_ascii=False), encoding="utf-8")
