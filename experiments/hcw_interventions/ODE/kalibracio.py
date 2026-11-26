@@ -101,7 +101,7 @@ def c_test_at(t, p):
 # %% 1. A modell jobb oldala (a v3 5-6. pontja + bővítések)
 def rhs(t, x, p, inp):
     S_c, I_c, H_c, D_c, R_c, S_h, I_h, H_h, D_h, R_h = x[:10]
-    c = np.interp(t, KNOTS, p["c_knots"]) if "c_knots" in p else 1.0
+    c = np.interp(t, p.get("c_knot_days", KNOTS), p["c_knots"]) if "c_knots" in p else 1.0  # saját csomópontok: c_knot_days
     v = np.interp(t, inp["day"], inp["v"]) if inp else 1.0
     u_c = np.interp(t - p["tau_v"], inp["day"], inp["u_c"], left=0.0) if inp else 0.0  # tau_v napja beadott adagok
     u_h = np.interp(t - p["tau_v"], inp["day"], inp["u_h"], left=0.0) if inp else 0.0
@@ -301,7 +301,7 @@ def fit(targets, base, free, x0_fun, inp, priors=None, smooth=0.5, label="", c_i
         c_prior=None):
     """Súlyozott legkisebb négyzetes illesztés. fit_c=False: a c(t) csomópontjai a base["c_knots"]
     értéken rögzítettek, csak a `free` paramétereket illesztjük."""
-    nk = len(KNOTS) if fit_c else 0
+    nk = len(base.get("c_knot_days", KNOTS)) if fit_c else 0
     names = [f[0] for f in free]
     c0 = np.log(c_init) if c_init is not None else np.full(nk, np.log(0.5))
     p0 = np.concatenate([c0[:nk], [f[1] for f in free]])
