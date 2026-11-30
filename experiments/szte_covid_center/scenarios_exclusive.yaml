@@ -1,0 +1,16 @@
+# SZTE COVID-központ teszt, 3. kör: kizárólagos COVID-centrum (README.md, exclusive).
+# A JEK-ben csak COVID-betegek és a dolgozók maradnak: a JEK-hez tartozó nem COVID-os fekvőbetegek a többi
+# kórházba kerülnek, kapacitással arányosan (--covidHospitalsExclusive 1, C++-módosítás). Kivétel: aki
+# COVID-diagnózissal fekszik bent, az a JEK-ben marad.
+# Futtatás a repó gyökeréből (a panSim-et előtte újra kell fordítani):
+#   SCENARIOS=experiments/szte_covid_center/scenarios_exclusive.yaml sbatch experiments/szte_covid_center/run_szte.sbatch
+# Sorrend = prioritás. JEK = 28565_1491,178777_1503,221632_1504,221633_1505 (1802 dolgozó).
+
+# 1. Kizárólagos COVID-centrum, fertőzőképesség 1,0, a teljes klinikai központ (6811 fő) mérve
+covidExcl_hospInf10: "--hcwFocus hospital --covidHospitals 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitalsExclusive 1 --progression inputConfigFiles/progressions_Jun17_tune/transition_config_hospInf10.json"
+# 2. Ugyanez a JEK saját dolgozóira mérve
+covidExcl_focusJEK_hospInf10: "--hcwFocus 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitals 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitalsExclusive 1 --progression inputConfigFiles/progressions_Jun17_tune/transition_config_hospInf10.json"
+# 3. Kontroll: kizárólagos centrum a validált 0,1-es fertőzőképességgel (a kizárólagosság hatása önmagában)
+covidExcl: "--hcwFocus hospital --covidHospitals 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitalsExclusive 1"
+# 4. Köztes érték: 0,3
+covidExcl_hospInf03: "--hcwFocus hospital --covidHospitals 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitalsExclusive 1 --progression inputConfigFiles/progressions_Jun17_tune/transition_config_hospInf03.json"

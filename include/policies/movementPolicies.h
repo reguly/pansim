@@ -8,6 +8,7 @@
 #include "customExceptions.h"
 #include "smallTools.h"
 #include <map>
+#include <algorithm>
 
 template<typename SimulationType>
 class NoMovement {
@@ -1401,6 +1402,8 @@ public:
     std::string covidHospitalsArg;// --covidHospitals: location IDs of the designated COVID hospital(s)
     bool covidHospitalsMild = false;// --covidHospitalsMild: also the hospital visits of mild (M) COVID cases
     thrust::device_vector<unsigned> covidHospitalIdx;// the same as location indices
+    bool covidHospitalsExclusive = false;// --covidHospitalsExclusive: non-COVID inpatients leave the COVID hospital(s)
+    thrust::device_vector<unsigned> nonCovidHospitalSlots;// the other hospitals, each repeated capacity / 150 times
     // add program parameters if we need any, this function got called already
     // from Simulation
     static void addProgramParameters(cxxopts::Options& options) {
@@ -1422,6 +1425,10 @@ public:
             ("covidHospitalsMild",
             "With --covidHospitals: also redirect the hospital visits of mild COVID cases (WBState M), 0/1",
             cxxopts::value<unsigned>()->default_value("0"))
+            ("covidHospitalsExclusive",
+            "With --covidHospitals: non-COVID inpatients whose hospital is a designated COVID hospital are cared for "
+            "in the other hospitals instead (spread in proportion to capacity), unless diagnosed with COVID, 0/1",
+            cxxopts::value<unsigned>()->default_value("0"))
             ("dumpLocationAgentList",
             "Dump per-location list of agents at each iteration (directory)",
             cxxopts::value<std::string>()->default_value(""))
@@ -1437,6 +1444,7 @@ public:
         hcwQuarantineExemptFrom = result["hcwQuarantineExemptFrom"].as<unsigned>();
         covidHospitalsArg = result["covidHospitals"].as<std::string>();
         covidHospitalsMild = result["covidHospitalsMild"].as<unsigned>() > 0;
+        covidHospitalsExclusive = result["covidHospitalsExclusive"].as<unsigned>() > 0;
         dumpLocationAgentList = result["dumpLocationAgentList"].as<std::string>();
         dumpLoctypeStat = result["dumpLoctypeStat"].as<std::string>();
         if (dumpLocationAgentList.length()>0) Util::needAgentsSortedByLocation = 1;
@@ -1453,9 +1461,14 @@ public:
     }
 
     // Resolve the --covidHospitals location IDs to location indices, once the locations are loaded
-    template<typename LocTypeVector>
-    void initCovidHospitals(const std::map<std::string, unsigned>& locationMapping, const LocTypeVector& locTypes) {
-        if (covidHospitalsArg.empty()) return;
+    template<typename LocTypeVector, typename CapacityVector>
+    void initCovidHospitals(const std::map<std::string, unsigned>& locationMapping,
+        const LocTypeVector& locTypes,
+        const CapacityVector& capacities) {
+        if (covidHospitalsArg.empty()) {
+            if (covidHospitalsExclusive) throw CustomErrors("covidHospitalsExclusive needs --covidHospitals");
+            return;
+        }
         thrust::host_vector<unsigned> idx;
         for (const auto& id : splitStringString(covidHospitalsArg, ',')) {
             auto it = locationMapping.find(id);
@@ -1467,6 +1480,23 @@ public:
         covidHospitalIdx = idx;
         std::cerr << "covidHospitals: " << idx.size() << " designated COVID hospital(s)"
                   << (covidHospitalsMild ? ", mild cases included" : "") << '\n';
+        if (covidHospitalsExclusive) {
+            // Every other hospital gets capacity / 150 slots (at least one): a 750-bed hospital takes five times
+            // as many redirected patients as a 150-bed one
+            thrust::host_vector<unsigned> slots;
+            unsigned others = 0;
+            for (unsigned loc = 0; loc < locTypes.size(); loc++) {
+                if (unsigned(locTypes[loc]) != hospital) continue;
+                if (std::find(idx.begin(), idx.end(), loc) != idx.end()) continue;
+                others++;
+                unsigned n = std::max(1u, unsigned(capacities[loc]) / 150u);
+                for (unsigned k = 0; k < n; k++) slots.push_back(loc);
+            }
+            if (slots.empty()) throw CustomErrors("covidHospitalsExclusive: no other hospital to send patients to");
+            nonCovidHospitalSlots = slots;
+            std::cerr << "covidHospitalsExclusive: non-COVID inpatients go to " << others << " other hospital(s), "
+                      << slots.size() << " capacity slots\n";
+        }
     }
 
     void dumpLoctypeStatNow(unsigned timestamp) {
@@ -1801,7 +1831,9 @@ public:
         cudaDeviceSynchronize();
 #endif
         // Designated COVID hospital(s): severe (and with --covidHospitalsMild also mild) COVID cases who
-        // are at a hospital now are moved to one of them. Non-COVID hospital stays are not affected.
+        // are at a hospital now are moved to one of them. Non-COVID hospital stays are not affected, unless
+        // --covidHospitalsExclusive: then non-COVID inpatients at a COVID hospital move to one of the other
+        // hospitals (capacity-weighted), except those diagnosed with COVID, who stay. Staff are not moved.
         if (!covidHospitalIdx.empty()) {
             unsigned* covidHospitalPtr = thrust::raw_pointer_cast(covidHospitalIdx.data());
             unsigned numCovidHospitals = covidHospitalIdx.size();
@@ -1810,17 +1842,31 @@ public:
             auto* locTypePtr = a.locationTypePtr;
             auto* statesPtr = a.agentStatesPtr;
             auto* locPtr = a.agentLocationsPtr;
+            auto* statsPtr = a.agentStatsPtr;
+            bool* diagnosedPtr = a.diagnosedPtr;
+            unsigned timestampL = a.timestamp;
+            bool exclusive = covidHospitalsExclusive;
+            unsigned* slotPtr = thrust::raw_pointer_cast(nonCovidHospitalSlots.data());
+            unsigned numSlots = nonCovidHospitalSlots.size();
             thrust::for_each(thrust::make_counting_iterator(0u),
                 thrust::make_counting_iterator(numberOfAgents),
                 [=] HD(unsigned i) {
                     unsigned loc = locPtr[i];
-                    if (unsigned(locTypePtr[loc]) != hospitalTypeL || !statesPtr[i].isInfected()) return;
-                    states::WBStates wb = statesPtr[i].getWBState();
-                    if (!(wb == states::WBStates::S || (includeMild && wb == states::WBStates::M))) return;
+                    if (unsigned(locTypePtr[loc]) != hospitalTypeL) return;
+                    bool atCovidHospital = false;
                     for (unsigned k = 0; k < numCovidHospitals; k++) {
-                        if (covidHospitalPtr[k] == loc) return;
+                        if (covidHospitalPtr[k] == loc) atCovidHospital = true;
                     }
-                    locPtr[i] = covidHospitalPtr[i % numCovidHospitals];
+                    bool infected = statesPtr[i].isInfected();
+                    states::WBStates wb = statesPtr[i].getWBState();
+                    if (infected && (wb == states::WBStates::S || (includeMild && wb == states::WBStates::M))) {
+                        if (!atCovidHospital) locPtr[i] = covidHospitalPtr[i % numCovidHospitals];
+                        return;
+                    }
+                    if (!exclusive || !atCovidHospital) return;
+                    bool nonCovidInpatient = statsPtr[i].hospitalizedTimestamp <= timestampL
+                                             && statsPtr[i].hospitalizedUntilTimestamp > timestampL;
+                    if (nonCovidInpatient && !(infected && diagnosedPtr[i])) locPtr[i] = slotPtr[i % numSlots];
                 });
         }
         Util::updatePerLocationAgentLists(agentLocations, locationIdsOfAgents, locationAgentList, locationListOffsets);

@@ -135,6 +135,39 @@ hullámonként a skálázott valós adathoz képest). A fertőzőképesség emel
 fertőzi, így a városi járványt és a halálozást is növelheti: ha a halálozás illeszkedése romlik, azt az
 eredménynél külön jelezni kell.
 
+## 3. kör: kizárólagos COVID-centrum (exclusive)
+
+**Kérdés:** a 2. kör szerint 1,0-s fertőzőképességnél a modell visszaadja az SZTE-kiesést, de a városi
+kórházi görbe és a halálozás túllő a koronahun-adaton (`compare_koronahun.py`). A kórház egyetlen keveredési
+tér, ezért a COVID-betegek a nem COVID-os fekvőbetegeket is fertőzik, akik elbocsátás után hazaviszik a
+fertőzést. A valóságban a COVID-centrum a nem COVID-os ellátást nagyrészt átadta. Ha a JEK-ben csak COVID-betegek
+és dolgozók vannak, megmarad-e az SZTE-illeszkedés úgy, hogy a városi görbe nem lő túl?
+
+**Új kapcsoló:** `--covidHospitalsExclusive 1` (csak `--covidHospitals`-szal, `include/policies/movementPolicies.h`):
+- a COVID-kórházban tartózkodó nem COVID-os fekvőbeteg (`hospitalizedTimestamp ≤ t < hospitalizedUntilTimestamp`)
+  a többi kórház egyikébe kerül; a célkórházak kapacitás / 150 súllyal (750 ágy: 5, 150 ágy: 1), az ágens
+  sorszáma szerint, a fekvés teljes idejére ugyanoda;
+- kivétel: aki fertőzött és már diagnosztizált (felvételkor teszt), az a COVID-kórházban marad;
+- a dolgozókat, a súlyos (S) COVID-betegeket és az enyhe (M) COVID-betegek kórházi látogatásait nem érinti.
+Alapérték 0, a korábbi futások változatlanok.
+
+| forgatókönyv (`scenarios_exclusive.yaml`) | fertőzőképesség | mért kör |
+|---|---|---|
+| `covidExcl_hospInf10` | 1,0 | központ (6811 fő) |
+| `covidExcl_focusJEK_hospInf10` | 1,0 | JEK (1802 fő) |
+| `covidExcl` | 0,1 | központ |
+| `covidExcl_hospInf03` | 0,3 | központ |
+
+Összevetés: `covidCenter_hospInf10`, `covidCenter_focusJEK_hospInf10`, `covidCenter`, `covidCenter_hospInf03`.
+
+```bash
+# a repó gyökeréből, újrafordítás után; füstteszt: a naplóban "covidHospitalsExclusive: ... 13 other hospital(s)"
+RESULTS_ROOT=experiments/szte_covid_center/results_smoke N_RUNS=2 WEEKS=2 \
+SCENARIOS_FILE=experiments/szte_covid_center/scenarios_exclusive.yaml ./experiments/hcw_interventions/run_scenarios.sh
+# teljes köteg (4 forgatókönyv, kb. 3 óra)
+SCENARIOS=experiments/szte_covid_center/scenarios_exclusive.yaml sbatch experiments/szte_covid_center/run_szte.sbatch
+```
+
 ## Korlátok
 
 - Egy kórház egyetlen keveredési tér: a JEK minden dolgozója egyformán ki van téve a COVID-betegeknek.
