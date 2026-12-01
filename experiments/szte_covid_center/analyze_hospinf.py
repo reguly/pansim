@@ -33,18 +33,26 @@ SZTE_CSV = here.parent / "validation_1yr/data/hungarian_data/szte_kieso_digitali
 START = pd.Timestamp("2020-09-23")  # panSim day 0
 WAVES = {"w2": ("2020-09-23", "2021-01-31"), "w3": ("2021-02-01", "2021-06-30")}
 PLATEAU = ("2020-09-29", "2020-10-27")
-# scenario -> (infectiousness of I5_h/I6_h, redirected to the JEK, measured group)
+# scenario -> (infectiousness of I5_h/I6_h, COVID patients' placement, measured group)
+# placement: "nincs" = no redirection, "irányítva" = redirected to the JEK, "kizárólagos" = redirected to the JEK
+# and the JEK's non-COVID inpatients moved to the other hospitals (--covidHospitalsExclusive 1, round 3)
 SCEN = {
-    "baseline_szte": (0.1, False, "központ"),
-    "covidCenter": (0.1, True, "központ"),
-    "covidCenter_hospInf03": (0.3, True, "központ"),
-    "covidCenter_hospInf05": (0.5, True, "központ"),
-    "covidCenter_hospInf07": (0.7, True, "központ"),
-    "covidCenter_hospInf10": (1.0, True, "központ"),
-    "baseline_hospInf10": (1.0, False, "központ"),
-    "covidCenter_focusJEK": (0.1, True, "JEK"),
-    "covidCenter_focusJEK_hospInf10": (1.0, True, "JEK"),
+    "baseline_szte": (0.1, "nincs", "központ"),
+    "covidCenter": (0.1, "irányítva", "központ"),
+    "covidCenter_hospInf03": (0.3, "irányítva", "központ"),
+    "covidCenter_hospInf05": (0.5, "irányítva", "központ"),
+    "covidCenter_hospInf07": (0.7, "irányítva", "központ"),
+    "covidCenter_hospInf10": (1.0, "irányítva", "központ"),
+    "baseline_hospInf10": (1.0, "nincs", "központ"),
+    "covidCenter_focusJEK": (0.1, "irányítva", "JEK"),
+    "covidCenter_focusJEK_hospInf10": (1.0, "irányítva", "JEK"),
+    "covidExcl": (0.1, "kizárólagos", "központ"),
+    "covidExcl_hospInf03": (0.3, "kizárólagos", "központ"),
+    "covidExcl_hospInf10": (1.0, "kizárólagos", "központ"),
+    "covidExcl_focusJEK_hospInf10": (1.0, "kizárólagos", "JEK"),
 }
+MODE_STYLE = {"nincs": ("#7f7f7f", "--", "átirányítás nélkül"), "irányítva": ("#c0392b", "-", "JEK-be irányítva"),
+              "kizárólagos": ("#1f6fb4", "-", "kizárólagos JEK")}
 
 
 def main():
@@ -62,11 +70,11 @@ def main():
     mean = df.groupby(["scenario", "date"])[["absence", "hosp", "D1"]].mean()
     rows = []
     for s in names:
-        inf, redirected, group = SCEN[s]
+        inf, mode, group = SCEN[s]
         d, m = df[df["scenario"] == s], mean.loc[s]
         w2 = m.loc[WAVES["w2"][0]:WAVES["w2"][1], "absence"]
         pk = d[(d["date"] >= WAVES["w2"][0]) & (d["date"] <= WAVES["w2"][1])].groupby("run")["absence"].max()
-        row = {"scenario": s, "hosp_infectious": inf, "redirected": redirected, "group": group,
+        row = {"scenario": s, "hosp_infectious": inf, "mode": mode, "group": group,
                "FHCW": int(d["FHCW"].iloc[0]), "peak2": round(w2.max(), 2), "peak2_date": str(w2.idxmax().date()),
                "peak2_q05": round(pk.quantile(0.05), 2), "peak2_q95": round(pk.quantile(0.95), 2),
                "plateau": round(m.loc[PLATEAU[0]:PLATEAU[1], "absence"].mean(), 2)}
@@ -95,11 +103,10 @@ def plot(mean, summary, szte, names):
 
     ax = axes[0]
     for s in [n for n in names if SCEN[n][2] == "központ"]:
-        inf, redirected, _ = SCEN[s]
+        inf, mode, _ = SCEN[s]
+        c, ls, lab = MODE_STYLE[mode]
         m = mean.loc[s, "absence"].loc[:"2021-06-30"]
-        ax.plot(m.index, m, color="#c0392b" if redirected else "#7f7f7f", alpha=shades[inf], lw=1.8,
-                ls="-" if redirected else "--",
-                label=f"{'JEK-be irányítva' if redirected else 'átirányítás nélkül'}, fertőzőképesség {inf:g}")
+        ax.plot(m.index, m, color=c, alpha=shades[inf], lw=1.8, ls=ls, label=f"{lab}, fertőzőképesség {inf:g}")
     ax.plot(szte.loc[:"2021-06-30"].index, szte.loc[:"2021-06-30"], color="black", lw=2, marker="o", ms=3,
             label="SZTE (valós)")
     ax.set_title("Kiesés a klinikai központban (17 kórház, 6811 fő)")
@@ -110,10 +117,13 @@ def plot(mean, summary, szte, names):
 
     ax = axes[1]
     t = summary.set_index("scenario")
-    for (redirected, group), (c, mk, lab) in {(True, "központ"): ("#c0392b", "o", "központ, JEK-be irányítva"),
-                                              (False, "központ"): ("#7f7f7f", "s", "központ, átirányítás nélkül"),
-                                              (True, "JEK"): ("#2c3e50", "^", "JEK dolgozói, irányítva")}.items():
-        sub = t[(t["redirected"] == redirected) & (t["group"] == group)].sort_values("hosp_infectious")
+    for (mode, group), (c, mk, lab) in {("irányítva", "központ"): ("#c0392b", "o", "központ, JEK-be irányítva"),
+                                        ("nincs", "központ"): ("#7f7f7f", "s", "központ, átirányítás nélkül"),
+                                        ("irányítva", "JEK"): ("#7b241c", "^", "JEK dolgozói, irányítva"),
+                                        ("kizárólagos", "központ"): ("#1f6fb4", "o", "központ, kizárólagos JEK"),
+                                        ("kizárólagos", "JEK"): ("#0b3d66", "^", "JEK dolgozói, kizárólagos")
+                                        }.items():
+        sub = t[(t["mode"] == mode) & (t["group"] == group)].sort_values("hosp_infectious")
         if sub.empty:
             continue
         # point = peak of the mean curve; bar = 5-95 % of per-run peaks (runs peak at different dates, so the
@@ -136,9 +146,8 @@ def plot(mean, summary, szte, names):
                color=["#5d6d7e", "#aab7b8"][i])
     ax.axhline(1, color="black", lw=0.8)
     ax.set_xticks(x)
-    ax.set_xticklabels([f"{'irányítva' if r else 'nincs'}\n{i:g}" for r, i in zip(sub["redirected"],
-                                                                                 sub["hosp_infectious"])],
-                       fontsize=8)
+    ax.set_xticklabels([f"{r} {i:g}" for r, i in zip(sub["mode"], sub["hosp_infectious"])], fontsize=7,
+                       rotation=90)
     ax.set_ylabel("COVID-halálozás / valós (skálázott)")
     ax.set_title("Városi halálozás hullámonként")
     ax.grid(alpha=0.3, axis="y")

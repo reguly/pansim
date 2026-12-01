@@ -150,14 +150,14 @@ def main():
           SZIN["Q"], w=4.4, h=2.0, fs=9.5)
     doboz(ax, dx, dy, "dolgozói arány   $DA = N_w/N_h$\n"
           r"$N_w = N_h - (c_{test}I_h + H_h + D_h + Q_h)$" "\n"
-          "lassítja/gyorsítja a kórházi kiáramlást,\n$N_w$ a kollégák nevezője",
-          SZIN["seged"], w=4.6, h=1.9, fs=9.5)
+          "lassítja a kórházi kiáramlást ($DA \\leq 1$),\n$N_w$ a kollégák nevezője",
+          SZIN["seged"], w=5.0, h=1.9, fs=9.5)
     nyil(ax, (qx, qy + 1.0), (dx, dy - 0.95), hatas=True)
     felirat(ax, qx + 0.15, 1.65, "kiesik", hatas=True, ha="left")
     nyil(ax, oldal("D_h", "r", 0.25), (12.4, 0.25), (dx - 2.3, dy - 0.6), hatas=True)
     felirat(ax, 12.55, 1.0, r"$c_{test}I_h,\ H_h,\ D_h$", hatas=True, ha="left")
-    nyil(ax, (dx - 2.3, dy + 0.55), (9.0, 7.97), hatas=True)
-    nyil(ax, (dx - 2.3, dy - 0.2), (9.0, 0.03), hatas=True)
+    nyil(ax, (dx - 2.5, dy + 0.55), (8.05, 8.35), hatas=True)
+    nyil(ax, (dx - 2.5, dy - 0.2), (8.05, 0.35), hatas=True)
     felirat(ax, 11.55, 6.2, r"$\tau_H\,DA$", hatas=True)
     felirat(ax, 10.25, 1.55, r"$\tau_H\,DA$", hatas=True)
 

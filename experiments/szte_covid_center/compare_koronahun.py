@@ -42,6 +42,10 @@ SERIES = {  # name -> (label, colour, linestyle)
     "covidCenter_hospInf07": ("JEK-be, fertőzőképesség 0,7", "#c8403a", "-"),
     "covidCenter_hospInf10": ("JEK-be, fertőzőképesség 1,0", "#8b0a1f", "-"),
     "baseline_hospInf10": ("átirányítás nélkül, fertőzőképesség 1,0", "#2166ac", "-"),
+    # round 3: exclusive COVID centre (non-COVID inpatients moved out of the JEK)
+    "covidExcl": ("kizárólagos JEK, fertőzőképesség 0,1", "#9ecae1", "-."),
+    "covidExcl_hospInf03": ("kizárólagos JEK, fertőzőképesség 0,3", "#4292c6", "-."),
+    "covidExcl_hospInf10": ("kizárólagos JEK, fertőzőképesség 1,0", "#08306b", "-."),
 }
 
 
@@ -95,7 +99,7 @@ def plot(dates, real, curves, t, names):
                                   (axes[1], 1, "deaths", "kumulált COVID-halálozás 2020-09-23-tól (fő)")]:
         for s in names:
             lab, c, ls = SERIES[s]
-            ax.plot(dates, curves[s][i], color=c, ls=ls, lw=1.8 if "hospInf" in s else 1.4, label=lab)
+            ax.plot(dates, curves[s][i], color=c, ls=ls, lw=1.8 if "hospInf" in s or "Excl" in s else 1.4, label=lab)
         ax.plot(dates, real[real_col].to_numpy(), color="black", lw=2.4, label="valós (koronahun, arányosítva)")
         ax.set_ylabel(ylab)
         ax.grid(alpha=0.3)

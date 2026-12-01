@@ -1,0 +1,20 @@
+# panSim újraillesztés, 1. kör (README.md): a vad típus fertőzőképessége x lefolyási szorzója.
+# Mind kizárólagos COVID-centrummal (JEK) és a validált 0,1-es kórházi fertőzőképességgel; a JEK dolgozóit mérjük
+# (SZTE-validáció). Az alfa, delta és a későbbi variánsok értékei a validált beállításéi (scripts/run_20_sims.sh).
+# A --infectiousnessMultiplier / --diseaseProgressionScaling itt felülírja a PARAM_SET=validated értékét
+# (a panSim az utolsó megadott értéket használja; ugyanígy írta felül a hospInf-kör a --progression-t).
+# Futtatás a repó gyökeréből:  sbatch experiments/refit_2waves/run_refit.sbatch   (5 futás x 41 hét / forgatókönyv)
+#
+# Rács: fertőzőképesség (vad) 1,05 / 1,15 / 1,30  x  lefolyás (vad) 0,94 / 0,70 / 0,50, plusz a mostani 0,98 / 0,94.
+# Cél: a válaszfelület (átfertőződés, 2. hullám kórházi csúcsa és halálozása) feltérképezése, nem a végső érték.
+
+s1_ref: "--hcwFocus 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitals 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitalsExclusive 1 --infectiousnessMultiplier 0.98,1.85,2.05,2.58,4.32,6.8,6.8 --diseaseProgressionScaling 0.94,1.03,1.40,0.72,0.57,0.463,0.45"
+s1_inf105_prog094: "--hcwFocus 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitals 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitalsExclusive 1 --infectiousnessMultiplier 1.05,1.85,2.05,2.58,4.32,6.8,6.8 --diseaseProgressionScaling 0.94,1.03,1.40,0.72,0.57,0.463,0.45"
+s1_inf105_prog070: "--hcwFocus 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitals 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitalsExclusive 1 --infectiousnessMultiplier 1.05,1.85,2.05,2.58,4.32,6.8,6.8 --diseaseProgressionScaling 0.70,1.03,1.40,0.72,0.57,0.463,0.45"
+s1_inf105_prog050: "--hcwFocus 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitals 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitalsExclusive 1 --infectiousnessMultiplier 1.05,1.85,2.05,2.58,4.32,6.8,6.8 --diseaseProgressionScaling 0.50,1.03,1.40,0.72,0.57,0.463,0.45"
+s1_inf115_prog094: "--hcwFocus 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitals 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitalsExclusive 1 --infectiousnessMultiplier 1.15,1.85,2.05,2.58,4.32,6.8,6.8 --diseaseProgressionScaling 0.94,1.03,1.40,0.72,0.57,0.463,0.45"
+s1_inf115_prog070: "--hcwFocus 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitals 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitalsExclusive 1 --infectiousnessMultiplier 1.15,1.85,2.05,2.58,4.32,6.8,6.8 --diseaseProgressionScaling 0.70,1.03,1.40,0.72,0.57,0.463,0.45"
+s1_inf115_prog050: "--hcwFocus 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitals 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitalsExclusive 1 --infectiousnessMultiplier 1.15,1.85,2.05,2.58,4.32,6.8,6.8 --diseaseProgressionScaling 0.50,1.03,1.40,0.72,0.57,0.463,0.45"
+s1_inf130_prog094: "--hcwFocus 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitals 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitalsExclusive 1 --infectiousnessMultiplier 1.30,1.85,2.05,2.58,4.32,6.8,6.8 --diseaseProgressionScaling 0.94,1.03,1.40,0.72,0.57,0.463,0.45"
+s1_inf130_prog070: "--hcwFocus 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitals 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitalsExclusive 1 --infectiousnessMultiplier 1.30,1.85,2.05,2.58,4.32,6.8,6.8 --diseaseProgressionScaling 0.70,1.03,1.40,0.72,0.57,0.463,0.45"
+s1_inf130_prog050: "--hcwFocus 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitals 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitalsExclusive 1 --infectiousnessMultiplier 1.30,1.85,2.05,2.58,4.32,6.8,6.8 --diseaseProgressionScaling 0.50,1.03,1.40,0.72,0.57,0.463,0.45"
