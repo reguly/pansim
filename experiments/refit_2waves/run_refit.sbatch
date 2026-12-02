@@ -18,4 +18,8 @@ SCENARIOS="${SCENARIOS:-experiments/refit_2waves/scenarios_step1.yaml}"
 export N_RUNS="${N_RUNS:-5}"
 export WEEKS="${WEEKS:-41}"
 echo "commit $(git rev-parse --short HEAD), $(date -Is), scenarios: $SCENARIOS, N_RUNS=$N_RUNS, WEEKS=$WEEKS"
+# az alfa-closures változatok gitignored-ok (inputConfigFiles/closure*.json): ha hiányoznak, itt készülnek el
+if grep -q "closure_alphaJan" "$SCENARIOS" && [ ! -f inputConfigFiles/closure_alphaJan_mid.json ]; then
+    python3 experiments/refit_2waves/make_alpha_closures.py || { echo "make_alpha_closures.py hibával leállt"; exit 1; }
+fi
 RESULTS_ROOT=experiments/refit_2waves/results SCENARIOS_FILE="$SCENARIOS" ./experiments/hcw_interventions/run_scenarios.sh

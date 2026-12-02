@@ -79,9 +79,20 @@ def scenario_metrics(name, df, real, reg, szte, cel_arany):
         row[f"H_csucs_{w}_arany"] = h[a:b + 1].max() / np.nanmax(rh[a:b + 1])
         row[f"H_csucsnap_{w}_elteres"] = int(np.argmax(h[a:b + 1]) - np.nanargmax(rh[a:b + 1]))
         row[f"hal_{w}_arany"] = (D[b] - D[a - 1 if a > 0 else 0]) / (rd[b] - rd[a - 1 if a > 0 else 0])
+    # kórházban lévők az intenzív osztály utáni lábadozókkal (R_h) együtt: az irodalmi ápolási idő a teljes bent
+    # töltött időt jelenti, ezért a 2026-os progressziónál ezt érdemes a koronahunhoz mérni
+    h_rh = h + m["R_h"].to_numpy()
+    for w, (a, b) in WAVES.items():
+        row[f"H_Rh_csucs_{w}_arany"] = h_rh[a:b + 1].max() / np.nanmax(rh[a:b + 1])
     row["fertozes_ossz_pct"] = 100 * ni.sum() / N_POP
     row["reg_per_fert_ossz"] = reg[END_DAY] / ni.sum()
     row["hal_ossz_arany"] = D[END_DAY] / rd[END_DAY]
+    row["IFR_pct"] = 100 * D[END_DAY] / ni.sum()
+    # tünetmentes arány: I2, I3, I4 átlagos hossza egyaránt 4 nap, így a személynapok aránya az ágak aránya
+    row["tunetmentes_arany"] = m["I2"].sum() / (m["I2"] + m["I3"] + m["I4"]).sum()
+    if "MUT" in d:
+        alfa = d["MUT"].astype(str).str.split(",").str[0].astype(float).groupby(d["day"]).mean()
+        row["alfa50_datum"] = (START + pd.Timedelta(days=int((alfa >= 50).idxmax()))).date() if (alfa >= 50).any() else None
     row["H_r"] = np.corrcoef(h[ok], rh[ok])[0, 1]
     row["H_rmse"] = float(np.sqrt(np.mean((h[ok] - rh[ok]) ** 2)))
     if cel_arany:
@@ -106,6 +117,7 @@ def main():
     ap.add_argument("--cel-arany", type=float, default=None,
                     help="cél: regisztrált esetek / fertőzések 2021-06-30-ig (pl. szeroprevalenciából)")
     ap.add_argument("--csak", nargs="*", help="csak ezek a forgatókönyvek (a results/ mappából)")
+    ap.add_argument("--elotag", help="csak az ezzel kezdődő forgatókönyvek (pl. r0_)")
     ap.add_argument("--nincs-referencia", action="store_true", help="a referenciafutások nélkül")
     args = ap.parse_args()
 
@@ -117,7 +129,8 @@ def main():
     dirs = {} if args.nincs_referencia else {k: v for k, v in REFERENCES.items() if (v / "all_runs.tsv").exists()}
     if RESULTS.exists():
         for p in sorted(RESULTS.iterdir()):
-            if (p / "all_runs.tsv").exists() and (not args.csak or p.name in args.csak):
+            if ((p / "all_runs.tsv").exists() and (not args.csak or p.name in args.csak)
+                    and (not args.elotag or p.name.startswith(args.elotag))):
                 dirs[p.name] = p
     if not dirs:
         sys.exit(f"Nincs kiértékelhető futás: {RESULTS} üres, és a referenciák sincsenek meg.")
@@ -150,7 +163,7 @@ def fmt(v, d=2):
 def write_md(t, real, cel):
     head = ["forgatókönyv", "futás", "fertőzés 2. / 3. h. (% pop.)", "regisztrált / fertőzés", "kórházi csúcs 2. / 3. h.",
             "csúcsnap eltérés 2. / 3. h. (nap)", "halálozás 2. / 3. h.", "halálozás össz.", "H r",
-            "kiesés csúcs (plató)"]
+            "kórházi csúcs R_h-val 2. / 3. h.", "IFR (%)", "tünetmentes", "alfa > 50%", "kiesés csúcs (plató)"]
     lines = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
     for _, r in t.iterrows():
         kies = "–" if pd.isna(r.get("kieses_csucs")) else f"{fmt(r.kieses_csucs, 1)}% ({fmt(r.kieses_plato, 1)}%)"
@@ -159,8 +172,11 @@ def write_md(t, real, cel):
             f"{fmt(r.fertozes_w2_pct, 1)} / {fmt(r.fertozes_w3_pct, 1)}", fmt(r.reg_per_fert_ossz),
             f"{fmt(r.H_csucs_w2_arany)} / {fmt(r.H_csucs_w3_arany)}",
             f"{r.H_csucsnap_w2_elteres:+d} / {r.H_csucsnap_w3_elteres:+d}",
-            f"{fmt(r.hal_w2_arany)} / {fmt(r.hal_w3_arany)}", fmt(r.hal_ossz_arany), fmt(r.H_r, 3), kies]) + " |")
+            f"{fmt(r.hal_w2_arany)} / {fmt(r.hal_w3_arany)}", fmt(r.hal_ossz_arany), fmt(r.H_r, 3),
+            f"{fmt(r.H_Rh_csucs_w2_arany)} / {fmt(r.H_Rh_csucs_w3_arany)}", fmt(r.IFR_pct),
+            fmt(r.tunetmentes_arany), str(r.get("alfa50_datum") or "–"), kies]) + " |")
     lines.append(f"| **VALÓS** | | | {fmt(cel) if cel else 'nincs még célérték'} | 1 / 1 | 0 / 0 | 1 / 1 | 1 | | "
+                 f"1 / 1 | Levin kb. 1,1 | 0,19–0,40 | 2021. febr. közepe (szennyvíz) | "
                  f"{fmt(real['kieses_csucs'], 1)}% ({fmt(real['kieses_plato'], 1)}%) |")
     (OUT / "refit_eval.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 

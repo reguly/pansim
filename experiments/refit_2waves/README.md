@@ -35,10 +35,35 @@ A `-k 0.00041` rögzített. Ha a `--diseaseProgressionDeathScaling`-et megadjuk,
 Az alapértelmezésben csak 5 érték van, így a 6–7. variáns halálozási szorzója inicializálatlan marad
 (`simulationOrchestration.cpp`). Ez a mostani, 2021-09-ig tartó futásokat nem érinti.
 
+## Irodalomhoz igazított progresszió (`make_progressions.py`, "A" változat)
+
+A validált mátrixokban (`progressions_Jun17_tune`, Röst et al. alapján) a fertőzöttek 53%-a marad tünetmentes
+(s1_ref, I2 / (I2+I3+I4) személynap); d = 0,70-nél 63%. Az irodalom 19–40%-ot ad (Sah 35%, Ma 40%, Buitrago-Garcia 19%).
+A `--diseaseProgressionScaling` a tünetessé válást és a kórházba kerülést is szorozza, ezért a súlyosság csökkentése
+d-vel a tünetmentes arányt tovább növelné.
+
+`make_progressions.py` új mappát ír (`inputConfigFiles/progressions_lit2026/`): a tünetmentes ág × 0,673 (cél: 37,5%
+d = 0,94 mellett), a tünetesek kórházba kerülése ugyanennyivel kisebb, így a fertőzésenkénti kórházi arány, az intenzív
+osztályos arány és az IFR korcsoportonként változatlan (`PARAMS.md`). A kórházi súlyosság gombja ezután a
+`--hosp-scale` (mátrixban), nem d.
+
+További irodalmi értékek (`--los-hosp 7 --los-rh 8 --inf-i2 0.32`):
+- **Kórházi ápolási idő:** I5_h, I6_h 7 nap, R_h 8 nap, így kb. 8 nap felvételenként (Iuliano 2022: átlag 8,0 nap,
+  2020–21 tele; most 11–14 nap az R_h-val). A delta ugyanennyi (Iuliano: 7,6 vs 8,0 nap).
+- **I2 fertőzőképessége:** 0,32 (Buitrago-Garcia 2022, másodlagos fertőzési arány aránya; most 0,75).
+- **Alfa** (`make_alpha_closures.py`): 2021-01-03-tól 14 napig kis napi behurcolás a 2021-02-02-i impulzus helyett
+  (Róka et al. 2022: január elején jelent meg, kb. 6 hét alatt domináns).
+
+A rövidebb ápolási idő kb. 30%-kal kevesebb bent fekvőt ad; a `progressions_lit2026_h145` (1,45-szörös kórházba
+kerülés, halálozási szorzó 0,69) ezt pótolja, a kórházi halálozás ekkor kb. 13% (Iuliano: 12,9%).
+A `refit_eval.py` a bent fekvőket az R_h-val együtt is számolja (`H_Rh_*`), mert az irodalmi ápolási idő a teljes
+bent töltött idő.
+
 ## Lépések
 
 | kör | mit illesztünk | célok | fájl |
 |---|---|---|---|
+| 0 | irodalmi szerkezet (progresszió, ápolási idő, I2, alfa megjelenése) ellenőrzése | kórházi görbe, alfa > 50% febr. közepén, tünetmentes arány, IFR | `scenarios_round0.yaml` |
 | 1 | vad típus: fertőzőképesség × lefolyás (3 × 3 rács + a mostani érték) | 2. hullám kórházi csúcsa és alakja, átfertőződés | `scenarios_step1.yaml` |
 | 2 | vad típus: halálozási szorzó | 2. hullám halálozása | (az 1. kör után) |
 | 3 | alfa: fertőzőképesség × lefolyás, majd halálozás | 3. hullám kórházi csúcsa, halálozása | (a 2. kör után) |
