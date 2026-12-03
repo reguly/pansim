@@ -65,12 +65,21 @@ terjeszt, az I2 pedig kisebb arányú és kevésbé fertőző lett (közösségi
 Az alfa időzítése ezért ebből a körből nem ítélhető meg. A `_h145` halálozási szorzója hibásan csak a vad típusra volt
 0,69 (az alfán 1,03 maradt, így az IFR 1,45%); a 0b körtől minden variáns x 0,69.
 
+**A 0b kör eredménye** (kórházi fertőzőképesség 0,1): f = 1,25 (vad típus 1,225) mellett a 2. hullám kórházi csúcsa
+0,99–1,03, halálozása 1,03–1,06; a 3. hullám túl erős (kórházi csúcs 1,23–1,37). Az alfa febr. 7–9-én éri el az 50%-ot,
+a januári behurcolás és az impulzus között a különbség a futások szórásán belül van. IFR 0,97–1,02%, tünetmentes 0,36.
+A 2. hullám csúcsa kb. 15 nappal korábbi a valósnál (baseline: 6 nap); ez nyitott.
+A kórházi fertőzőképesség 1,0 (a HCW-kiesés miatt) a régi progresszióval a 2. hullám csúcsát kb. 1,35-szörösére emelte,
+ezért az 1b körtől 1,0-n rögzítjük, és erre illesztjük a vad típust és az alfát. A HCW-kiesés így illesztési cél, nem
+független validáció (a 4. lépés helyett).
+
 ## Lépések
 
 | kör | mit illesztünk | célok | fájl |
 |---|---|---|---|
 | 0 | irodalmi szerkezet (progresszió, ápolási idő, I2, alfa megjelenése) ellenőrzése | kórházi görbe, alfa > 50% febr. közepén, tünetmentes arány, IFR | `scenarios_round0.yaml` |
 | 0b | terjedés visszaállítása: minden variáns fertőzőképessége x f (1,15 / 1,25 / 1,35), impulzus vagy januári alfa | 2. hullám fertőzése és kórházi csúcsa a baseline szintjén | `scenarios_round0b.yaml` |
+| 1b | kórházi fertőzőképesség 1,0 rögzítve; vad típus 1,13 / 1,17 / 1,21 x alfa 2,10 / 2,30, januári alfa, 10 futás | mindkét hullám kórházi csúcsa és halálozása, HCW-kiesés | `scenarios_round1b.yaml` |
 | 1 | vad típus: fertőzőképesség × lefolyás (3 × 3 rács + a mostani érték) | 2. hullám kórházi csúcsa és alakja, átfertőződés | `scenarios_step1.yaml` |
 | 2 | vad típus: halálozási szorzó | 2. hullám halálozása | (az 1. kör után) |
 | 3 | alfa: fertőzőképesség × lefolyás, majd halálozás | 3. hullám kórházi csúcsa, halálozása | (a 2. kör után) |

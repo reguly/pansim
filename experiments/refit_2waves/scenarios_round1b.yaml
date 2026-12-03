@@ -1,0 +1,24 @@
+# panSim újraillesztés, 1b kör (README.md): kórházi fertőzőképesség 1,0, és erre a vad típus és az alfa szorzója.
+#
+# A 0b kör (kórházi fertőzőképesség 0,1) alapján f = 1,25 (vad típus 1,225) adta a 2. hullám kórházi csúcsát (0,99-1,03),
+# a 3. hullám viszont túl erős volt (1,23-1,37). Az SZTE-validáció szerint a HCW-kiesést a kórházi fertőzőképesség 1,0
+# adja vissza; a régi progresszióval ez a kizárólagos JEK mellett a 2. hullám kórházi csúcsát kb. 1,35-szörösére emelte
+# (0,89 -> 1,20), a 3. hullámét kb. 10%-kal csökkentette (0,92 -> 0,81). Ezért a fertőzőképességet most rögzítjük
+# 1,0-n, és erre illesztjük a vad típust és az alfát. A HCW-kiesés így illesztési cél lesz, nem független validáció.
+#
+# Rács: vad típus 1,13 / 1,17 / 1,21 (a 0b-beli f = 1,15 / 1,19 / 1,23), alfa 2,10 / 2,30 (alfa/vad arány kb. 1,7-2,0;
+# irodalom 1,3-2,0). A delta és a későbbi variánsok minden forgatókönyvben a validált érték x 1,2 (2.46,3.096,5.184,8.16,8.16),
+# a 2021-06-30-i illesztési végpontig nem játszanak szerepet.
+# Közös: progressions_lit2026_h145 (kórházi fertőzőképesség 1,0), halálozási szorzó minden variánsra x 0,69,
+# januári alfa-behurcolás (closure_alphaJan_hi), kizárólagos JEK, a JEK dolgozóit mérve.
+#
+# Futtatás a repó gyökeréből, 10 futással (a 0b-ben az 5 futás zaja összemérhető volt a különbségekkel; kb. 2 óra):
+#   N_RUNS=10 SCENARIOS=experiments/refit_2waves/scenarios_round1b.yaml sbatch experiments/refit_2waves/run_refit.sbatch
+# Kiértékelés:  python experiments/refit_2waves/refit_eval.py --elotag r1b_
+
+r1b_w113_a210: "--hcwFocus 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitals 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitalsExclusive 1 --progression inputConfigFiles/progressions_lit2026_h145/transition_config_hospInf10.json --diseaseProgressionDeathScaling 0.69,0.7107,0.897,0.414,0.414,0.414,0.414 --closures inputConfigFiles/closure_alphaJan_hi.json --infectiousnessMultiplier 1.13,2.10,2.46,3.096,5.184,8.16,8.16"
+r1b_w113_a230: "--hcwFocus 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitals 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitalsExclusive 1 --progression inputConfigFiles/progressions_lit2026_h145/transition_config_hospInf10.json --diseaseProgressionDeathScaling 0.69,0.7107,0.897,0.414,0.414,0.414,0.414 --closures inputConfigFiles/closure_alphaJan_hi.json --infectiousnessMultiplier 1.13,2.30,2.46,3.096,5.184,8.16,8.16"
+r1b_w117_a210: "--hcwFocus 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitals 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitalsExclusive 1 --progression inputConfigFiles/progressions_lit2026_h145/transition_config_hospInf10.json --diseaseProgressionDeathScaling 0.69,0.7107,0.897,0.414,0.414,0.414,0.414 --closures inputConfigFiles/closure_alphaJan_hi.json --infectiousnessMultiplier 1.17,2.10,2.46,3.096,5.184,8.16,8.16"
+r1b_w117_a230: "--hcwFocus 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitals 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitalsExclusive 1 --progression inputConfigFiles/progressions_lit2026_h145/transition_config_hospInf10.json --diseaseProgressionDeathScaling 0.69,0.7107,0.897,0.414,0.414,0.414,0.414 --closures inputConfigFiles/closure_alphaJan_hi.json --infectiousnessMultiplier 1.17,2.30,2.46,3.096,5.184,8.16,8.16"
+r1b_w121_a210: "--hcwFocus 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitals 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitalsExclusive 1 --progression inputConfigFiles/progressions_lit2026_h145/transition_config_hospInf10.json --diseaseProgressionDeathScaling 0.69,0.7107,0.897,0.414,0.414,0.414,0.414 --closures inputConfigFiles/closure_alphaJan_hi.json --infectiousnessMultiplier 1.21,2.10,2.46,3.096,5.184,8.16,8.16"
+r1b_w121_a230: "--hcwFocus 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitals 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitalsExclusive 1 --progression inputConfigFiles/progressions_lit2026_h145/transition_config_hospInf10.json --diseaseProgressionDeathScaling 0.69,0.7107,0.897,0.414,0.414,0.414,0.414 --closures inputConfigFiles/closure_alphaJan_hi.json --infectiousnessMultiplier 1.21,2.30,2.46,3.096,5.184,8.16,8.16"
