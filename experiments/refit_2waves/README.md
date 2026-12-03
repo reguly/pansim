@@ -59,11 +59,18 @@ kerülés, halálozási szorzó 0,69) ezt pótolja, a kórházi halálozás ekko
 A `refit_eval.py` a bent fekvőket az R_h-val együtt is számolja (`H_Rh_*`), mert az irodalmi ápolási idő a teljes
 bent töltött idő.
 
+**A 0. kör eredménye:** a tünetmentes arány 0,36, az IFR 1,06% (`r0_lit`, Levin: kb. 1,1%), de a 2. hullám 14%-ról 3%-ra
+esett. Ok: a tünetes ágensek (I3, I4) napirendje szinte csak otthon töltött idő, így a közösségben főleg az I1 és az I2
+terjeszt, az I2 pedig kisebb arányú és kevésbé fertőző lett (közösségi fertőző személynap 4,6 helyett 3,5, kb. −25%).
+Az alfa időzítése ezért ebből a körből nem ítélhető meg. A `_h145` halálozási szorzója hibásan csak a vad típusra volt
+0,69 (az alfán 1,03 maradt, így az IFR 1,45%); a 0b körtől minden variáns x 0,69.
+
 ## Lépések
 
 | kör | mit illesztünk | célok | fájl |
 |---|---|---|---|
 | 0 | irodalmi szerkezet (progresszió, ápolási idő, I2, alfa megjelenése) ellenőrzése | kórházi görbe, alfa > 50% febr. közepén, tünetmentes arány, IFR | `scenarios_round0.yaml` |
+| 0b | terjedés visszaállítása: minden variáns fertőzőképessége x f (1,15 / 1,25 / 1,35), impulzus vagy januári alfa | 2. hullám fertőzése és kórházi csúcsa a baseline szintjén | `scenarios_round0b.yaml` |
 | 1 | vad típus: fertőzőképesség × lefolyás (3 × 3 rács + a mostani érték) | 2. hullám kórházi csúcsa és alakja, átfertőződés | `scenarios_step1.yaml` |
 | 2 | vad típus: halálozási szorzó | 2. hullám halálozása | (az 1. kör után) |
 | 3 | alfa: fertőzőképesség × lefolyás, majd halálozás | 3. hullám kórházi csúcsa, halálozása | (a 2. kör után) |

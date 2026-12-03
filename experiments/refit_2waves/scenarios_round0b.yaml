@@ -1,0 +1,27 @@
+# panSim újraillesztés, 0b kör (README.md): a terjedés visszaállítása az irodalmi szerkezettel.
+#
+# A 0. kör tanulsága: a tünetes ágensek (I3, I4) napirendje szinte csak otthon töltött idő, ezért a közösségben főleg az
+# I1 és az I2 terjeszt. Az új szerkezetben az I2 kisebb arányú (0,53 -> 0,36) és kevésbé fertőző (0,75 -> 0,32), így a
+# közösségi terjesztés kb. 25%-kal kisebb (I1 3 + I2 1,59 = 4,6 helyett 3 + 0,46 = 3,5 fertőző személynap),
+# és a 2. hullám 14%-ról 3%-ra esett.
+#
+# Itt minden variáns fertőzőképességi szorzója ugyanazzal az f-fel szorzódik (a variánsok egymáshoz viszonyított ereje
+# változatlan; ez egyenértékű a -k szorzásával): f = 1,15 / 1,25 / 1,35 (felső becslés 1 / 0,755 = 1,32).
+# Alap: 0.98,1.85,2.05,2.58,4.32,6.8,6.8 (PARAM_SET=validated).
+#
+# Progresszió: progressions_lit2026_h145 (tünetmentes kb. 36%, ápolási idő kb. 8 nap, I2 0,32, 1,45-szörös kórházba
+# kerülés). A halálozási szorzó most MINDEN variánsra x 0,69 (a 0. körben csak a vad típusra, ezért nőtt ott az IFR):
+# alapértelmezés 1.0,1.03,1.3,0.6,0.6,0.6,0.6 x 0,69.
+# Alfa: az eddigi 2021-02-02-i impulzus, illetve a januári behurcolás nagy aránnyal (closure_alphaJan_hi, napi 1e-5,
+# 2021-01-03-tól 14 napig; a sbatch elkészíti, ha hiányzik).
+#
+# Futtatás a repó gyökeréből:
+#   SCENARIOS=experiments/refit_2waves/scenarios_round0b.yaml sbatch experiments/refit_2waves/run_refit.sbatch
+# Kiértékelés:  python experiments/refit_2waves/refit_eval.py --elotag r0b_
+
+r0b_f115: "--hcwFocus 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitals 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitalsExclusive 1 --progression inputConfigFiles/progressions_lit2026_h145/transition_config.json --diseaseProgressionDeathScaling 0.69,0.7107,0.897,0.414,0.414,0.414,0.414 --infectiousnessMultiplier 1.127,2.1275,2.3575,2.967,4.968,7.82,7.82"
+r0b_f115_aJanhi: "--hcwFocus 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitals 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitalsExclusive 1 --progression inputConfigFiles/progressions_lit2026_h145/transition_config.json --diseaseProgressionDeathScaling 0.69,0.7107,0.897,0.414,0.414,0.414,0.414 --infectiousnessMultiplier 1.127,2.1275,2.3575,2.967,4.968,7.82,7.82 --closures inputConfigFiles/closure_alphaJan_hi.json"
+r0b_f125: "--hcwFocus 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitals 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitalsExclusive 1 --progression inputConfigFiles/progressions_lit2026_h145/transition_config.json --diseaseProgressionDeathScaling 0.69,0.7107,0.897,0.414,0.414,0.414,0.414 --infectiousnessMultiplier 1.225,2.3125,2.5625,3.225,5.4,8.5,8.5"
+r0b_f125_aJanhi: "--hcwFocus 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitals 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitalsExclusive 1 --progression inputConfigFiles/progressions_lit2026_h145/transition_config.json --diseaseProgressionDeathScaling 0.69,0.7107,0.897,0.414,0.414,0.414,0.414 --infectiousnessMultiplier 1.225,2.3125,2.5625,3.225,5.4,8.5,8.5 --closures inputConfigFiles/closure_alphaJan_hi.json"
+r0b_f135: "--hcwFocus 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitals 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitalsExclusive 1 --progression inputConfigFiles/progressions_lit2026_h145/transition_config.json --diseaseProgressionDeathScaling 0.69,0.7107,0.897,0.414,0.414,0.414,0.414 --infectiousnessMultiplier 1.323,2.4975,2.7675,3.483,5.832,9.18,9.18"
+r0b_f135_aJanhi: "--hcwFocus 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitals 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitalsExclusive 1 --progression inputConfigFiles/progressions_lit2026_h145/transition_config.json --diseaseProgressionDeathScaling 0.69,0.7107,0.897,0.414,0.414,0.414,0.414 --infectiousnessMultiplier 1.323,2.4975,2.7675,3.483,5.832,9.18,9.18 --closures inputConfigFiles/closure_alphaJan_hi.json"
