@@ -1,6 +1,5 @@
 # HCW interventions experiment
 
-*(A Hungarian-language summary of the results and their evaluation is in `README.hu.md`.)*
 
 Question: how do NPI/vaccination configurations change healthcare-worker (HCW) infection and
 absence?
@@ -45,7 +44,7 @@ doesn't matter" without checking which days it was actually active.
 
 ## `baseline`
 
-`results/baseline/` is reused from `experiments/validation_1yr/results/sim/` (identical
+`results/baseline/` was reused from the former `experiments/validation_1yr/results/sim/` (identical
 `PARAM_SET=validated` config, no overrides) rather than re-run: runs 01-19 copied verbatim, run 20
 (which crashed in the original batch) regenerated on the HPC machine with the identical command,
 `all_runs.tsv` rebuilt from all 20 - already complete, nothing more to do here.
@@ -80,9 +79,9 @@ scratch run's `config.txt` `cmd:` line has the override flag), `all_runs.tsv` sh
 
 For each non-baseline scenario, each of `mean_hci`, `mean_hce`, `hce_hci_ratio`, `peak_hci`,
 `hcw_infections`, `days_above_thr`, `prevalence_RR`, `incidence_RR`
-(all per-run summary statistics, defined in `hcw/metrics.py:per_run`) is compared against
+(all per-run summary statistics, defined in `pansim_common/hcw_metrics.py:per_run`) is compared against
 baseline's same-metric values across the 20 runs each, via a two-sided Mann-Whitney U test
-(`hcw/metrics.py:mann_whitney_vs_baseline`) plus a rank-biserial effect size (positive = scenario
+(`pansim_common/hcw_metrics.py:mann_whitney_vs_baseline`) plus a rank-biserial effect size (positive = scenario
 stochastically larger than baseline; sign verified against synthetic data, see that function's
 docstring). `hce_hci_ratio` = a run's total new HCW infections divided by its mean HCI (an
 incidence-per-unit-of-average-prevalence measure, not a day-by-day ratio - HCI is an integer
@@ -97,7 +96,7 @@ across every row at once, stricter, supplementary). `significant_q05` = `q_withi
 
 panSim's population-wide columns (`S`, `E`, `I1`.., `Q`, `NI`) count *every* agent, healthcare
 workers included - so naively comparing HCI/HCE against those raw columns compares HCWs to a
-group that still contains those same HCWs (double-counting). `hcw/metrics.py` fixes this by
+group that still contains those same HCWs (double-counting). `pansim_common/hcw_metrics.py` fixes this by
 building a genuinely separate "rest of population" (HCWs excluded) to compare against, then
 computes a proper per-capita **relative risk**: RR > 1 means HCWs are disproportionately
 affected, RR < 1 means less so, RR = 1 means no difference from the rest of the population.

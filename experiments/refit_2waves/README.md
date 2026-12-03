@@ -100,11 +100,14 @@ N_RUNS=20 WEEKS=52 SCENARIOS=... sbatch experiments/refit_2waves/run_refit.sbatc
 Az eredményeket (`experiments/refit_2waves/results/`) kézzel kell átmásolni, utána helyben:
 
 ```
-python experiments/refit_2waves/refit_eval.py [--cel-arany 0.15]
+scp -r "cl:~/PanSim/pansim/experiments/refit_2waves/results/r1b_*" ./experiments/refit_2waves/results/
+python experiments/refit_2waves/refit_eval.py [--elotag r1b_] [--cel-arany 0.15]
 ```
 
 A kimenet `outputs/refit_eval.csv`, `.md` és `.png`, gitignored, mert az SZTE-görbe bizalmas. A két referencia
-(validált baseline és `covidExcl_focusJEK_hospInf10`, 20-20 futás) mindig bekerül.
+(validált baseline és `covidExcl_focusJEK_hospInf10`, 20-20 futás) mindig bekerül. A lezárt körök futásai
+(`s1_*`, `r0_*`) helyben az `experiments/_archiv/refit_2waves/results/` alatt vannak; a `--elotag` és a `--csak`
+ott is keres (pl. `--elotag r0_`).
 
 ## Nyitott kérdések
 

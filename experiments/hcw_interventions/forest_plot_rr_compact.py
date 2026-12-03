@@ -1,12 +1,13 @@
-"""Compact version of forest_plot_rr.py --all: same data and content (forest plot, ratio and CI
-column, colour legend, scenario key), laid out as a wide, short figure (7 x ~4 in) so that fonts stay readable
-without rescaling. Include it with \\includegraphics[width=\\linewidth]{forest_plot_rr_all_compact.pdf}.
+"""Forest plot of the HCW vulnerability under each scenario: incidence ratio of healthcare workers vs the rest of
+the population (per-capita daily new infections, mean over the 20 runs of the per-run ratio, 95% bootstrap CI).
+Colour compares each CI with 1 (below: HCWs less affected, above: more affected, including 1: equal risk).
+Laid out as a wide, short figure (7 x ~4 in) so that fonts stay readable without rescaling. Include it with \\includegraphics[width=\\linewidth]{forest_plot_rr_all_compact.pdf}.
 The figure title is left to the LaTeX caption.
 
 Reads outputs/uncertainty_ci.csv (run uncertainty.py first).
 Usage: python forest_plot_rr_compact.py [--width INCHES] [--no-key | --key-below] [--final-width IN] [--body-pt PT] [out_dir]
---no-key drops the scenario key from the image (it is written to forest_plot_rr_all_scenarios.tex
-by forest_plot_rr.py --all) so the text can be larger on a short figure.
+--no-key drops the scenario key from the image so the text can be larger on a short figure; the key is always
+written to forest_plot_rr_all_scenarios.tex as a LaTeX table.
 """
 import sys
 import textwrap
@@ -225,6 +226,12 @@ for k, ln in enumerate(side_cap):
     if k == 0:
         ln = r"$\mathbf{Figure\ 1.}$" + ln[len("Figure 1."):]
     fig.text(0.01, 1 - y / H, ln, fontsize=CAP_FS, va="top", ha="left")
+
+tex = [r"\begin{tabular}{@{}ll@{}}", r"\hline", r"ID & Scenario \\ \hline",
+       r"Baseline & Actual policies, calibrated to real data from Szeged \\"]
+tex += [f"S{NUMBER[sc]} & {LABELS[sc].replace('%', chr(92) + '%')} " + "\\\\" for sc in sorted(LABELS, key=NUMBER.get)]
+tex += [r"\hline", r"\end{tabular}"]
+(out / "forest_plot_rr_all_scenarios.tex").write_text("\n".join(tex) + "\n")
 
 name = "forest_plot_rr_all_compact" + ("_nokey" if no_key else "_keybelow" if key_below else "")
 fig.savefig(out / f"{name}.pdf", bbox_inches="tight", pad_inches=0.03)

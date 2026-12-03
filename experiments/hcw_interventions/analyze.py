@@ -10,14 +10,15 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 
-from hcw import load, metrics, plots
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from pansim_common import hcw_metrics as metrics, plots, sim  # noqa: E402
 
 here = Path(__file__).parent
 results_dir = Path(sys.argv[1]) if len(sys.argv) > 1 else here / "results"
 out = Path(sys.argv[2]) if len(sys.argv) > 2 else here / "outputs"
 out.mkdir(parents=True, exist_ok=True)
 
-df = load.load_all(results_dir)
+df = sim.load_all(results_dir)
 runs = metrics.per_run(df)
 runs.to_csv(out / "per_run.csv", index=False)
 metrics.summarize(runs).to_csv(out / "summary.csv")

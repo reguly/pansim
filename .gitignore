@@ -29,12 +29,12 @@ libcudacxx
 experiments/*/results/
 results_*/
 
-experiments/validation_1yr/results/
-experiments/validation_1yr/outputs/
 experiments/hcw_interventions/outputs/
+# outdated runs and outputs, kept locally only
+experiments/_archiv/
 
 # Confidential Hungarian HCW data (NDA)
-experiments/validation_1yr/data/hungarian_data/
+experiments/data/
 experiments/hcw_interventions/ODE/kalibracio_kimenet/
 experiments/hcw_interventions/ODE/egyenletek/
 experiments/hcw_interventions/ODE/egyenletek_kepek/

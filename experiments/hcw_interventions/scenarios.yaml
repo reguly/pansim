@@ -1,5 +1,5 @@
 # scenario name -> extra panSim flags (appended after the default run of run_20_sims.sh)
-# "baseline" must stay first; it is reused as-is from experiments/validation_1yr/results/sim
+# "baseline" must stay first; it was reused as-is from the former experiments/validation_1yr/results/sim
 # (identical PARAM_SET=validated config, no overrides) rather than being re-run - see
 # README.md.
 #

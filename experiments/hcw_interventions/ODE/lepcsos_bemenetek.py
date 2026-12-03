@@ -32,25 +32,23 @@ A két futáscsomag 3-5 %-on belül egyezik (pl. HCI-összeg 519 vs 512, H-csúc
 
 Futtatás: python lepcsos_bemenetek.py   (kimenet: SIHDR_HCW_lepcsos_bemenetek.csv ugyanitt)
 """
-import pandas as pd
 
 import kalibracio as K
-from hcw import load
+from pansim_common import sim
 
 OUT = K.HERE / "SIHDR_HCW_lepcsos_bemenetek.csv"
 HCI_SPLIT = ["HCWH", "HCWD", "HCWQI", "HCWQN", "HCWU"]
 
 
 def main():
-    df = load.load_scenario(K.REPO / "experiments/hcw_interventions/results/baseline")
-    mut = df["MUT"].str.split(",", expand=True).astype(float)
-    df["alfa_arany"], df["delta_arany"] = mut[0]/100, mut[1]/100
+    df = sim.load_scenario(K.HERE.parent / "results/baseline")
+    df["alfa_arany"], df["delta_arany"] = sim.variant_share(df, 0)/100, sim.variant_share(df, 1)/100
     df["oltas_napi"] = df["VAC"]
     imm_vad = df["IMM"].str.split(",", expand=True)[0].astype(float)
     df["panSim_S"] = K.N_ALL - imm_vad
     df["panSim_S_allapot"] = df["S"]
     df["panSim_I"] = df[["E", "I1", "I2", "I3", "I4"]].sum(axis=1)
-    df["panSim_H"] = df["I5_h"] + df["I6_h"]
+    df["panSim_H"] = sim.hosp(df)
     df["panSim_D"] = df["D1"]
     df["panSim_R"] = imm_vad - df["panSim_I"] - df["panSim_H"] - df["D1"] - df["D2"]
     df["panSim_D2"] = df["D2"]
@@ -63,7 +61,7 @@ def main():
     m = df.groupby("day")[cols].mean()
     m.insert(m.columns.get_loc("panSim_HCE") + 1, "panSim_HCE_kum", m["panSim_HCE"].cumsum() - m["panSim_HCE"].iloc[0])
     # Pontos HCI és a nem fertőzött karanténosok a results_hci_split/baseline futásaiból
-    sp = load.load_scenario(K.REPO / "experiments/hcw_interventions/results_hci_split/baseline")
+    sp = sim.load_scenario(K.HERE.parent / "results_hci_split/baseline")
     assert (sp[HCI_SPLIT].sum(axis=1)*100 // K.N_h == sp["HCI"]).all(), "a HCI-bontás nem adja ki a HCI-t"
     sp["panSim_HCI_pontos"] = 100*sp[HCI_SPLIT].sum(axis=1)/K.N_h
     sp["panSim_HCW_QN"] = 100*sp["HCWQN"]/K.N_h

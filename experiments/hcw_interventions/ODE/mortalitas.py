@@ -38,7 +38,7 @@ def main():
     datum = K.START + pd.to_timedelta(m.index, "D")
 
     # panSim: futásonkénti kumulált halálozás
-    df = K.load_scenario(K.REPO / "experiments/hcw_interventions/results/baseline")
+    df = K.load_scenario(K.HERE.parent / "results/baseline")
     futas = df.pivot_table(index="day", columns="run", values="D1")
     futas = futas - futas.iloc[0]
 

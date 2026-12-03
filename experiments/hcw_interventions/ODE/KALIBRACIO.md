@@ -11,14 +11,14 @@ A cél: ugyanaz az ODE adja vissza
     178 746 fős populációjára skálázva (×178 746 / 9,7 M);
   - HCW-szinten az SZTE „COVID miatt kieső dolgozók” görbéjét. Ezt Röst G. diájáról kézzel
     olvastuk le, ±0,3 százalékpont pontossággal. **Bizalmas**, ezért a git által figyelmen kívül
-    hagyott `experiments/validation_1yr/data/hungarian_data/szte_kieso_digitalizalt.csv` fájlban van.
+    hagyott `experiments/data/hungarian_data/szte_kieso_digitalizalt.csv` fájlban van.
 
 Az időablak a panSim alapesettel azonos: 2020-09-23-tól 364 nap. A populáció is a panSimé:
 N_c = 168 610, N_h = 10 136.
 
 ## 1. Mi változott az ODE-ben
 
-Az egyenletek a `SIHDR_HCW_v3.py` 5–6. pontjának egyenletei. A v3 egyetlen hullámot ír le, állandó
+Az egyenletek a `SIHDR_HCW_v3.py` 5–6. pontjának egyenletei (a v3 `.m` és `.py` a repóból kikerült, a git-előzményben megvan, pl. `git show 74440b1:experiments/hcw_interventions/ODE/SIHDR_HCW_v3.py`). A v3 egyetlen hullámot ír le, állandó
 β-val, ezért négy bővítés kellett. Mind kikapcsolható. Kikapcsolva a szkript visszaadja a v3
 eredményét: civil csúcs 25,03%, HCW-csúcs 15,48%, 7148 kumulált HCW-fertőzés. A v3 ugyanezekre
 25,04%-ot, 15,52%-ot és 7145-öt ad. A kis eltérés a szigorúbb integrátor-tűrésből jön. A kórházi kimenet

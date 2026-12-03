@@ -8,7 +8,7 @@ or 14 (doctor/health centre).
 
 These are simulation constants (fixed by the input population, not printed per-day in the tsv
 output), needed to properly compare healthcare workers against the REST of the population
-(excluding HCWs, not the whole population which already includes them) - see hcw/metrics.py.
+(excluding HCWs, not the whole population which already includes them) - see pansim_common/hcw_metrics.py.
 
 IMPORTANT: --disableTourists defaults to 1 (include/agentsList.h:97-99) and none of this
 experiment's scenarios override it, so agent typeID 9 ("tourist", src/runtime/agentsListRuntime.cpp:83)

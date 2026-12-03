@@ -8,21 +8,17 @@ import numpy as np
 import pandas as pd
 from scipy.stats import mannwhitneyu
 
+from .config import N_ALL, N_CIV, N_HCW
+
 # Population-wide compartments, summed, mirror panSim's own HCI definition (infected OR
 # quarantined, src/runtime/simulationOrchestration.cpp:669-687) but for everyone.
 _INFECTED_COLS = ["E", "I1", "I2", "I3", "I4", "I5_h", "I6_h"]
 _POPULATION_COLS = _INFECTED_COLS + ["S", "R_h", "R", "D1", "D2"]
 
-# Simulation constants for the validated dataset (inputRealExample/agents1.json + locations0.json,
-# used by every scenario in this experiment) - derived via compute_population_constants.py, which
-# replicates flagHealthcareWorkers() exactly against the actual input files, INCLUDING that
-# --disableTourists defaults to on (agent typeID 9 never enters the simulation): 184745 raw
-# agents, 5999 of them tourists, leaving 178746 - confirmed to match all_runs.tsv's actual day-0
-# S+E+...+D2 sum exactly. Re-run that script and update these if a scenario ever uses different
-# input data.
-TOTAL_POPULATION = 178_746
-HEALTHCARE_WORKER_COUNT = 10_136
-NON_HCW_POPULATION = TOTAL_POPULATION - HEALTHCARE_WORKER_COUNT
+# Population constants of the validated dataset (config.py, from hcw_interventions/compute_population_constants.py).
+TOTAL_POPULATION = N_ALL
+HEALTHCARE_WORKER_COUNT = N_HCW
+NON_HCW_POPULATION = N_CIV
 
 
 def add_population_columns(df: pd.DataFrame) -> pd.DataFrame:

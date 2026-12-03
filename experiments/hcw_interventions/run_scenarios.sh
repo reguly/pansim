@@ -8,7 +8,7 @@
 #
 # A scenario whose $RESULTS_ROOT/<name>/all_runs.tsv already exists is skipped (unless FORCE=1),
 # so this script is safe to re-run after an interruption, and "baseline" - provisioned once from
-# experiments/validation_1yr - is never re-simulated.
+# the former experiments/validation_1yr batch - is never re-simulated.
 #
 # Each scenario is 20 runs x 52 weeks by default (~1h observed previously); scenarios run
 # sequentially, not in parallel, since the target HPC allocation is a fixed core count

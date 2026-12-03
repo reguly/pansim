@@ -1,6 +1,6 @@
 """panSim újraillesztés (README.md): minden forgatókönyv a valós adathoz mérve, hullámonként.
 
-Célok (koronahun, a szimulált populációra skálázva; kalibracio.load_real):
+Célok (koronahun, a szimulált populációra skálázva; pansim_common.real.load_real):
   - kórházi COVID-betegek (I5_h + I6_h): csúcs és csúcsnap hullámonként, korreláció és RMSE 2021-06-30-ig;
   - COVID-halálozás (D1) hullámonként;
   - átfertőződés: a szimulált új fertőzések (NI) a populáció %-ában, és a regisztrált esetek / szimulált fertőzések
@@ -13,6 +13,7 @@ Használat (bárhonnan):
   python refit_eval.py                       # results/ minden forgatókönyve + a referenciák
   python refit_eval.py --cel-arany 0.15      # a regisztrált / fertőzés célarány (pl. szeroprevalenciából)
   python refit_eval.py --csak s1_ref s1_inf115_prog070
+  python refit_eval.py --elotag r1b_         # csak ezek (a --csak és az --elotag az archívumban is keres)
 Kimenet (outputs/ git-ignored, az SZTE-görbe bizalmas): outputs/refit_eval.csv, .md, .png
 """
 import argparse
@@ -27,87 +28,58 @@ import numpy as np
 import pandas as pd
 
 here = Path(__file__).resolve().parent
-REPO = here.parent.parent
-sys.path.insert(0, str(here.parent / "hcw_interventions"))
-sys.path.insert(0, str(here.parent / "hcw_interventions/ODE"))
-from hcw import load  # noqa: E402
-import kalibracio as K  # noqa: E402
+sys.path.insert(0, str(here.parent))
+from pansim_common import config as C, metrics, real as R, sim  # noqa: E402
+from pansim_common.metrics import fmt  # noqa: E402
+from pansim_common.plots import GRID, INK, INK2  # noqa: E402
 
 RESULTS = here / "results"
 OUT = here / "outputs"
-SZTE_CSV = here.parent / "validation_1yr/data/hungarian_data/szte_kieso_digitalizalt.csv"
-KORONA_XLSX = REPO / "korona_hun.xlsx"
-START = pd.Timestamp("2020-09-23")  # panSim 0. nap
-END_DAY = 280                       # 2021-06-30
-N_POP = 178_746
-HU_POP = 9_700_000
-WAVES = {"w2": (0, 130), "w3": (131, END_DAY)}
-PLATEAU = ("2020-09-29", "2020-10-27")
-# Referenciák: a mostani validált beállítás (kizárólagos JEK nélkül és vele, 20 futás)
+START, END_DAY, N_POP, WAVES = C.START, C.FIT_END_DAY, C.N_ALL, C.WAVES
+# Referenciák: a validált beállítás (kizárólagos JEK nélkül és vele, 20 futás)
 REFERENCES = {
-    "ref_validalt_baseline": REPO / "experiments/hcw_interventions/results_hci_split/baseline",
-    "ref_covidExcl_JEK_hospInf10": REPO / "experiments/szte_covid_center/results/covidExcl_focusJEK_hospInf10",
+    "ref_validalt_baseline": C.EXPERIMENTS / "hcw_interventions/results_hci_split/baseline",
+    "ref_covidExcl_JEK_hospInf10": C.EXPERIMENTS / "szte_covid_center/results/covidExcl_focusJEK_hospInf10",
 }
-INK, INK2, GRID = "#0b0b0b", "#52514e", "#e1e0d9"
-
-
-def registered_cumulative():
-    """A regisztrált esetek kumulált száma a 0. naptól, napra, a populációra skálázva."""
-    x = pd.read_excel(KORONA_XLSX, sheet_name="koronahun", header=0)
-    reg = x.set_index(x.columns[0])[x.columns[1]].astype(float)
-    days = START + pd.to_timedelta(np.arange(END_DAY + 1), "D")
-    reg = reg.reindex(reg.index.union(days)).ffill().reindex(days)
-    reg_before = float(x.set_index(x.columns[0])[x.columns[1]].loc[:START - pd.Timedelta(days=1)].dropna().iloc[-1])
-    return (reg.to_numpy() - reg_before) * N_POP / HU_POP
 
 
 def scenario_metrics(name, df, real, reg, szte, cel_arany):
     d = df[df["day"] <= END_DAY]
     m = d.groupby("day").mean(numeric_only=True)
-    n_runs = d["run"].nunique()
-    h = (m["I5_h"] + m["I6_h"]).to_numpy()
+    h = sim.hosp(m).to_numpy()
     D = m["D1"].to_numpy() - m["D1"].iloc[0]
     ni = m["NI"].to_numpy()
-    rh, rd = real["hosp"].to_numpy(), real["deaths"].to_numpy()
-    ok = ~np.isnan(rh)
-    row = {"forgatokonyv": name, "futas": n_runs}
+    row = {"forgatokonyv": name, "futas": d["run"].nunique()}
     for w, (a, b) in WAVES.items():
         inf_w = ni[a:b + 1].sum()
-        reg_w = reg[b] - (reg[a - 1] if a > 0 else 0.0)
         row[f"fertozes_{w}_pct"] = 100 * inf_w / N_POP
-        row[f"reg_per_fert_{w}"] = reg_w / inf_w
-        row[f"H_csucs_{w}_arany"] = h[a:b + 1].max() / np.nanmax(rh[a:b + 1])
-        row[f"H_csucsnap_{w}_elteres"] = int(np.argmax(h[a:b + 1]) - np.nanargmax(rh[a:b + 1]))
-        row[f"hal_{w}_arany"] = (D[b] - D[a - 1 if a > 0 else 0]) / (rd[b] - rd[a - 1 if a > 0 else 0])
+        row[f"reg_per_fert_{w}"] = (reg[b] - (reg[a - 1] if a > 0 else 0.0)) / inf_w
+    hm = metrics.wave_metrics(h, D, real["hosp"], real["deaths"])
+    row.update({k: v for k, v in hm.items() if k.endswith(("_arany", "_elteres"))})
     # kórházban lévők az intenzív osztály utáni lábadozókkal (R_h) együtt: az irodalmi ápolási idő a teljes bent
     # töltött időt jelenti, ezért a 2026-os progressziónál ezt érdemes a koronahunhoz mérni
-    h_rh = h + m["R_h"].to_numpy()
-    for w, (a, b) in WAVES.items():
-        row[f"H_Rh_csucs_{w}_arany"] = h_rh[a:b + 1].max() / np.nanmax(rh[a:b + 1])
+    hrh = metrics.wave_metrics(h + m["R_h"].to_numpy(), D, real["hosp"], real["deaths"])
+    row.update({f"H_Rh_csucs_{w}_arany": hrh[f"H_csucs_{w}_arany"] for w in WAVES})
     row["fertozes_ossz_pct"] = 100 * ni.sum() / N_POP
     row["reg_per_fert_ossz"] = reg[END_DAY] / ni.sum()
-    row["hal_ossz_arany"] = D[END_DAY] / rd[END_DAY]
+    row["hal_ossz_arany"] = D[END_DAY] / real["deaths"].iloc[END_DAY]
     row["IFR_pct"] = 100 * D[END_DAY] / ni.sum()
     # tünetmentes arány: I2, I3, I4 átlagos hossza egyaránt 4 nap, így a személynapok aránya az ágak aránya
     row["tunetmentes_arany"] = m["I2"].sum() / (m["I2"] + m["I3"] + m["I4"]).sum()
     if "MUT" in d:
-        alfa = d["MUT"].astype(str).str.split(",").str[0].astype(float).groupby(d["day"]).mean()
-        row["alfa50_datum"] = (START + pd.Timedelta(days=int((alfa >= 50).idxmax()))).date() if (alfa >= 50).any() else None
-    row["H_r"] = np.corrcoef(h[ok], rh[ok])[0, 1]
-    row["H_rmse"] = float(np.sqrt(np.mean((h[ok] - rh[ok]) ** 2)))
+        alfa = sim.variant_share(d, 0).groupby(d["day"]).mean()
+        row["alfa50_datum"] = C.day_to_date(int((alfa >= 50).idxmax())).date() if (alfa >= 50).any() else None
+    fs = metrics.fit_stats(h, real["hosp"])
+    row["H_r"], row["H_rmse"] = fs["r"], fs["rmse"]
     if cel_arany:
         row["reg_per_fert_elteres"] = row["reg_per_fert_ossz"] / cel_arany
     curves = {"hosp": h, "deaths": D, "cum_inf_pct": 100 * np.cumsum(ni) / N_POP}
     if "FHCW" in m:
-        a = 100 * (m["FHCWH"] + m["FHCWD"] + m["FHCWQI"] + m["FHCWQN"]) / m["FHCW"]
-        a.index = START + pd.to_timedelta(a.index, "D")
-        w2 = a.loc[:START + pd.Timedelta(days=WAVES["w2"][1])]
+        a = sim.focus_absence(m)
+        a.index = C.day_to_date(a.index)
+        am = metrics.absence_metrics(a, szte, waves={"w2": WAVES["w2"]})
         row["mert_kor_fo"] = int(m["FHCW"].iloc[0])
-        row["kieses_csucs"] = w2.max()
-        row["kieses_csucs_datum"] = w2.idxmax().date()
-        row["kieses_plato"] = a.loc[PLATEAU[0]:PLATEAU[1]].mean()
-        obs = szte.loc[START:START + pd.Timedelta(days=WAVES["w2"][1])]
-        row["kieses_rmse_w2"] = float(np.sqrt(((a.reindex(obs.index) - obs) ** 2).mean()))
+        row.update({k: am[k] for k in ("kieses_csucs", "kieses_csucs_datum", "kieses_plato", "kieses_rmse_w2")})
         curves["absence"] = a
     return row, curves
 
@@ -122,30 +94,26 @@ def main():
     args = ap.parse_args()
 
     OUT.mkdir(exist_ok=True)
-    real = K.load_real().loc[:END_DAY]
-    reg = registered_cumulative()
-    szte = pd.read_csv(SZTE_CSV, comment="#", parse_dates=["datum"]).set_index("datum")["kieso_szazalek"]
+    real = R.load_real().loc[:END_DAY]
+    reg = R.registered_cumulative(END_DAY)
+    szte = R.load_szte()
 
     dirs = {} if args.nincs_referencia else {k: v for k, v in REFERENCES.items() if (v / "all_runs.tsv").exists()}
-    if RESULTS.exists():
-        for p in sorted(RESULTS.iterdir()):
-            if ((p / "all_runs.tsv").exists() and (not args.csak or p.name in args.csak)
-                    and (not args.elotag or p.name.startswith(args.elotag))):
-                dirs[p.name] = p
+    roots = [RESULTS, sim.archived(RESULTS)] if (args.csak or args.elotag) else [RESULTS]
+    dirs.update(sim.scenario_dirs(*roots, names=args.csak or None, prefix=args.elotag))
     if not dirs:
         sys.exit(f"Nincs kiértékelhető futás: {RESULTS} üres, és a referenciák sincsenek meg.")
 
     rows, curves = [], {}
     for name, path in dirs.items():
-        row, c = scenario_metrics(name, load.load_scenario(path), real, reg, szte, args.cel_arany)
+        row, c = scenario_metrics(name, sim.load_scenario(path), real, reg, szte, args.cel_arany)
         rows.append(row)
         curves[name] = c
     t = pd.DataFrame(rows)
-    real_row = {"forgatokonyv": "VALÓS", "H_csucs_w2_arany": np.nanmax(real["hosp"].to_numpy()[:131]),
-                "H_csucs_w3_arany": np.nanmax(real["hosp"].to_numpy()[131:]), "hal_ossz_arany": real["deaths"].iloc[-1],
-                "kieses_csucs": szte.loc[START:START + pd.Timedelta(days=130)].max(),
-                "kieses_plato": szte.loc[PLATEAU[0]:PLATEAU[1]].mean(),
-                "reg_per_fert_ossz": args.cel_arany}
+    rh = real["hosp"].to_numpy()
+    real_row = {"forgatokonyv": "VALÓS", "H_csucs_w2_arany": np.nanmax(rh[:WAVES["w3"][0]]),
+                "H_csucs_w3_arany": np.nanmax(rh[WAVES["w3"][0]:]), "hal_ossz_arany": real["deaths"].iloc[-1],
+                **metrics.szte_reference(szte), "reg_per_fert_ossz": args.cel_arany}
     t.round(3).to_csv(OUT / "refit_eval.csv", index=False)
     write_md(t, real_row, args.cel_arany)
     with pd.option_context("display.width", 250, "display.max_columns", 60):
@@ -154,10 +122,6 @@ def main():
           f"halálozás {real_row['hal_ossz_arany']:.0f} fő, regisztrált eset {reg[END_DAY]:.0f} "
           f"({100 * reg[END_DAY] / N_POP:.1f}%), SZTE-csúcs {real_row['kieses_csucs']:.1f}%")
     plot(curves, real, szte, reg)
-
-
-def fmt(v, d=2):
-    return "–" if v is None or pd.isna(v) else f"{v:.{d}f}".replace(".", ",")
 
 
 def write_md(t, real, cel):

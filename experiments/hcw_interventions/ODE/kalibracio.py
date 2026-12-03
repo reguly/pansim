@@ -2,7 +2,7 @@
   (A) a panSim alapesetéhez (results/baseline, 20 futás átlaga), és
   (B) a valós adatokhoz (korona_hun.xlsx: kórházi ápoltak és halálozás; SZTE: kieső dolgozók).
 
-Az egyenletek a SIHDR_HCW_v3.py egyenletei (5-6. pont). Négy bővítést kapott, ezek kikapcsolva
+Az egyenletek a SIHDR_HCW_v3.py egyenletei (5-6. pont; a fájl a git-előzményben, 74440b1). Négy bővítést kapott, ezek kikapcsolva
 (c = 1, v = 1, nincs oltás, kappa = 0) pontosan a v3-at adják (lásd ellenorzes_v3()):
   1) c(t): a közösségi kontaktusok időfüggő szorzója (zárások, iskolák, kijárási tilalom).
      Csak a közösségi fertőzési erőkre hat; a kórházi tagokra nem (a kórházakat nem zárták be).
@@ -36,7 +36,7 @@ Megfigyelt mennyiségek:
 
 Futtatás: python kalibracio.py   (kimenet: ODE/kalibracio_kimenet/)
 A valós SZTE-adat bizalmas, a git által figyelmen kívül hagyott
-experiments/validation_1yr/data/hungarian_data/ mappából olvassuk; ha nincs meg, a (B) kihagyja.
+experiments/data/hungarian_data/ mappából olvassuk; ha nincs meg, a (B) kihagyja.
 """
 import json
 import sys
@@ -53,20 +53,21 @@ import matplotlib.dates as mdates  # noqa: E402
 import matplotlib.pyplot as plt  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
-REPO = HERE.parents[2]
-sys.path.insert(0, str(HERE.parent))
-from hcw.load import load_scenario  # noqa: E402
+sys.path.insert(0, str(HERE.parents[1]))
+from pansim_common import config as C  # noqa: E402
+from pansim_common.metrics import fit_stats as metrics, window_peak  # noqa: E402,F401  (a többi ODE-szkriptnek)
+from pansim_common.plots import REAL, SIM  # noqa: E402
+from pansim_common.real import load_real  # noqa: E402,F401  (K.load_real)
+from pansim_common import sim  # noqa: E402
+from pansim_common.sim import load_scenario  # noqa: E402,F401  (K.load_scenario)
 
+REPO = C.REPO
 OUT = HERE / "kalibracio_kimenet"
-SZTE_CSV = REPO / "experiments/validation_1yr/data/hungarian_data/szte_kieso_digitalizalt.csv"
-
-START = pd.Timestamp("2020-09-23")     # a panSim 0. napja
-T = 363                                # a panSim alapeset utolsó napja (364 nap, 52 hét)
-N_ALL = 178746                         # panSim (agents1.json) teljes populáció
-N_h = 10136                            # ebből egészségügyi dolgozó (12-es és 14-es munkahely)
-N_c = N_ALL - N_h
-HUNGARY_POPULATION = 9_700_000         # mint a validation_1yr-ben
-SZTE_UNTIL = pd.Timestamp("2021-06-10")  # utána a görbe 0 nov. közepéig: hiányzó adat, nem valós 0
+START = C.START                        # a panSim 0. napja
+T = C.LAST_DAY                         # a panSim alapeset utolsó napja (364 nap, 52 hét)
+N_ALL = C.N_ALL                        # panSim (agents1.json) teljes populáció
+N_h = C.N_HCW                          # ebből egészségügyi dolgozó (12-es és 14-es munkahely)
+N_c = C.N_CIV
 
 # Változatlanul a v3-ból átvett értékek (ahol nem kalibrálunk)
 V3 = dict(beta=1/3, omega=1/180, tau_I=1/8, p_D=0.3, tau_H_c=1/10, tau_H_h=1/10, p_H_c=0.25,
@@ -223,10 +224,9 @@ def ellenorzes_v3():
 
 # %% 3. Bemenetek: panSim alapeset
 def load_sim():
-    df = load_scenario(REPO / "experiments/hcw_interventions/results/baseline")
-    mut = df["MUT"].str.split(",", expand=True).astype(float)
-    df["alpha"], df["delta"] = mut[0]/100, mut[1]/100
-    df["hosp"] = df["I5_h"] + df["I6_h"]
+    df = sim.load_scenario(HERE.parent / "results/baseline")
+    df["alpha"], df["delta"] = sim.variant_share(df, 0)/100, sim.variant_share(df, 1)/100
+    df["hosp"] = sim.hosp(df)
     df["I0"] = df[["E", "I1", "I2", "I3", "I4"]].sum(axis=1)
     cols = ["hosp", "NI", "HCE", "HCI", "VAC", "alpha", "delta", "D1", "I0", "R", "R_h", "H"]
     m = df.groupby("day")[cols].mean()
@@ -251,26 +251,7 @@ def make_inputs(day, alpha, delta, doses, hcw_doses_until=None):
                 vax_h_frac=np.minimum(np.cumsum(u_h)/N_h, 1.0))
 
 
-# %% 4. Bemenetek: valós adatok
-def load_real():
-    k = pd.read_excel(REPO / "korona_hun.xlsx", sheet_name="koronahun", header=0)
-    k = k.iloc[:, [0, 3, 19, 32]]
-    k.columns = ["date", "deaths_cum", "hosp", "vacc1_cum"]
-    k["date"] = pd.to_datetime(k["date"], errors="coerce")
-    k = k.dropna(subset=["date"]).drop_duplicates("date").set_index("date").apply(pd.to_numeric, errors="coerce")
-    idx = pd.date_range(START, periods=T + 1)
-    k = k.reindex(idx).interpolate(limit_area="inside")
-    scale = N_ALL / HUNGARY_POPULATION
-    r = pd.DataFrame(index=pd.RangeIndex(T + 1, name="day"))
-    r["hosp"] = k["hosp"].values*scale
-    r["deaths"] = (k["deaths_cum"].values - k["deaths_cum"].iloc[0])*scale
-    r["doses"] = np.diff(k["vacc1_cum"].fillna(0).values, prepend=0.0).clip(0)*scale
-    if SZTE_CSV.exists():
-        s = pd.read_csv(SZTE_CSV, comment="#", parse_dates=["datum"]).set_index("datum")["kieso_szazalek"]
-        s = s[s.index <= SZTE_UNTIL]
-        s = s.reindex(pd.date_range(s.index[0], s.index[-1])).interpolate()
-        r["szte"] = s.reindex(idx).values
-    return r
+# %% 4. Bemenetek: valós adatok: pansim_common.real.load_real (hosp, deaths, doses, szte)
 
 
 # %% 5. Kalibráció
@@ -340,18 +321,6 @@ def fit(targets, base, free, x0_fun, inp, priors=None, smooth=0.5, label="", c_i
     return p
 
 
-def metrics(mod, obs):
-    ok = ~np.isnan(obs) & ~np.isnan(mod)
-    m, o = mod[ok], obs[ok]
-    return dict(r=float(np.corrcoef(m, o)[0, 1]), rmse=float(np.sqrt(np.mean((m - o)**2))),
-                peak_obs=float(o.max()), peak_mod=float(m.max()))
-
-
-def window_peak(series, a, b):
-    s = pd.Series(np.asarray(series), index=START + pd.to_timedelta(np.arange(len(series)), "D"))[a:b]
-    return round(float(s.max()), 2), str(s.idxmax().date())
-
-
 # %% 6. Ábrák
 def plot(o, panels, title, path):
     dates = START + pd.to_timedelta(o.index, "D")
@@ -373,8 +342,6 @@ def plot(o, panels, title, path):
     plt.close(fig)
 
 
-SIM = dict(color="#2a78d6", lw=2)
-REAL = dict(color="#222222", lw=2)
 ODE_A = dict(color="#e8710a", lw=2, ls="--")
 ODE_B = dict(color="#1a9e77", lw=2, ls="--")
 

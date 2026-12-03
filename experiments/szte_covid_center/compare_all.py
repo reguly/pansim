@@ -4,9 +4,10 @@ Rounds 1-3 (README.md): redirection to the JEK (+ mild cases, + Korányi), the i
 patients (hospInf 0.1-1.0) and the exclusive COVID centre (covidExcl). Each scenario is compared with
   - the SZTE HCW absence curve (confidential): wave-2 peak of the mean curve (+ 5-95 % of per-run peaks), peak date,
     Sept-Oct plateau, RMSE on the SZTE dates in waves 2 and 3;
-  - the city against korona_hun.xlsx scaled to the simulated city (kalibracio.load_real): hospitalised COVID patients
+  - the city against korona_hun.xlsx scaled to the simulated city (pansim_common.real.load_real): hospitalised COVID patients
     (peak per wave, correlation, RMSE), COVID deaths (per wave and total), new infections in the year.
 The earlier baseline (hcw_interventions/results_hci_split/baseline) has no focus-HCW columns: city only.
+The round 1-2 runs (covidCenter*) are read from the local archive (experiments/_archiv/szte_covid_center/results).
 
 "eltérés" = geometric mean of the model/real ratios of the HCW peak, the plateau, both hospital peaks and the total
 deaths (exp(mean |ln ratio|) - 1): 0 = all five hit, 0.2 = off by 20 % on average.
@@ -29,19 +30,15 @@ from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.lines import Line2D
 
 here = Path(__file__).resolve().parent
-sys.path.insert(0, str(here.parent / "hcw_interventions"))
-sys.path.insert(0, str(here.parent / "hcw_interventions/ODE"))
-from hcw import load  # noqa: E402
-import kalibracio as K  # noqa: E402
+sys.path.insert(0, str(here.parent))
+from pansim_common import config as C, metrics, real as R, sim  # noqa: E402
+from pansim_common.metrics import fmt  # noqa: E402
+from pansim_common.plots import GRID, INK, INK2  # noqa: E402
 
 RESULTS = here / "results"
 OLD = here.parent / "hcw_interventions/results_hci_split/baseline"
 OUT = here / "outputs"
-SZTE_CSV = here.parent / "validation_1yr/data/hungarian_data/szte_kieso_digitalizalt.csv"
-START = pd.Timestamp("2020-09-23")  # panSim day 0
-END_DAY = 280  # 2021-06-30
-W2, W3 = (0, 130), (131, END_DAY)  # 2020-09-23..2021-01-31, 2021-02-01..2021-06-30
-PLATEAU = ("2020-09-29", "2020-10-27")
+START, END_DAY = C.START, C.FIT_END_DAY
 
 # scenario -> (round, placement of the COVID patients, infectiousness of I5_h/I6_h, measured HCW group)
 SCEN = {
@@ -66,7 +63,6 @@ SCEN = {
 # colour = placement family (reference palette, first three categorical slots + neutral grey)
 FAMILY = {"nincs": "#898781", "irányítva": "#2a78d6", "irányítva + enyhe": "#1baf7a",
           "irányítva + Korányi": "#1baf7a", "kizárólagos": "#eb6834"}
-INK, INK2, GRID = "#0b0b0b", "#52514e", "#e1e0d9"
 
 
 def label(s):
@@ -74,33 +70,26 @@ def label(s):
     return f"{place} · {fmt(inf, 1)} · {group or 'csak város'}"
 
 
-def fmt(v, d=2):
-    return "–" if pd.isna(v) else f"{v:.{d}f}".replace(".", ",")
-
-
 def main():
     OUT.mkdir(exist_ok=True)
-    old = load.load_scenario(OLD)
-    old.insert(0, "scenario", "korabbi_baseline")
-    df = pd.concat([old, load.load_all(RESULTS)], ignore_index=True)
-    df = df[df["scenario"].isin(SCEN)].copy()
-    missing = [s for s in SCEN if s not in set(df["scenario"])]
+    frames = []
+    dirs = {"korabbi_baseline": OLD, **sim.scenario_dirs(RESULTS, sim.archived(RESULTS), names=set(SCEN))}
+    for name, path in dirs.items():
+        d = sim.load_scenario(path)
+        d.insert(0, "scenario", name)
+        frames.append(d)
+    df = pd.concat(frames, ignore_index=True)
+    missing = [s for s in SCEN if s not in dirs]
     if missing:
         print("hiányzó forgatókönyvek:", missing)
-    df["date"] = START + pd.to_timedelta(df["day"], "D")
-    df["hosp"] = df["I5_h"] + df["I6_h"]
+    df["hosp"] = sim.hosp(df)
     if "FHCW" in df:
-        df["absence"] = 100 * (df["FHCWH"] + df["FHCWD"] + df["FHCWQI"] + df["FHCWQN"]) / df["FHCW"]
+        df["absence"] = sim.focus_absence(df)
 
-    szte = pd.read_csv(SZTE_CSV, comment="#", parse_dates=["datum"]).set_index("datum")["kieso_szazalek"]
-    real = K.load_real().loc[:END_DAY]
-    rh, rd = real["hosp"].to_numpy(), real["deaths"].to_numpy()
-    ok = ~np.isnan(rh)
-    szte_peak = szte.loc[START:START + pd.Timedelta(days=W2[1])].max()
-    szte_peak_date = szte.loc[START:START + pd.Timedelta(days=W2[1])].idxmax()
-    szte_plateau = szte.loc[PLATEAU[0]:PLATEAU[1]].mean()
+    szte = R.load_szte()
+    real = R.load_real().loc[:END_DAY]
 
-    names = [s for s in SCEN if s in set(df["scenario"])]
+    names = [s for s in SCEN if s in dirs]
     mean = df.groupby(["scenario", "day"])[["hosp", "D1", "absence"]].mean()
     rows = []
     for s in names:
@@ -112,36 +101,23 @@ def main():
                "FHCW": int(d["FHCW"].iloc[0]) if group else np.nan}
         if group:
             a = m["absence"]
-            a.index = START + pd.to_timedelta(a.index, "D")
-            w2 = a.loc[:START + pd.Timedelta(days=W2[1])]
-            pk = d[d["day"] <= W2[1]].groupby("run")["absence"].max()
-            row.update(kieses_csucs=w2.max(), kieses_csucs_q05=pk.quantile(0.05),
-                       kieses_csucs_q95=pk.quantile(0.95), kieses_csucs_datum=w2.idxmax().date(),
-                       csucs_keses_nap=(w2.idxmax() - szte_peak_date).days,
-                       plato=a.loc[PLATEAU[0]:PLATEAU[1]].mean())
-            for w, (lo, hi) in {"w2": W2, "w3": W3}.items():
-                obs = szte.loc[START + pd.Timedelta(days=lo):START + pd.Timedelta(days=hi)]
-                row[f"kieses_rmse_{w}"] = float(np.sqrt(((a.reindex(obs.index) - obs) ** 2).mean()))
-            row["kieses_csucs_arany"] = row["kieses_csucs"] / szte_peak
-            row["plato_arany"] = row["plato"] / szte_plateau
-        row.update(
-            H_csucs_w2=h[W2[0]:W2[1] + 1].max(), H_csucs_w3=h[W3[0]:W3[1] + 1].max(),
-            H_csucs_w2_arany=h[W2[0]:W2[1] + 1].max() / np.nanmax(rh[W2[0]:W2[1] + 1]),
-            H_csucs_w3_arany=h[W3[0]:W3[1] + 1].max() / np.nanmax(rh[W3[0]:W3[1] + 1]),
-            H_r=np.corrcoef(h[ok], rh[ok])[0, 1], H_rmse=float(np.sqrt(np.mean((h[ok] - rh[ok]) ** 2))),
-            hal_w2_arany=(D[W2[1]] - D[W2[0]]) / (rd[W2[1]] - rd[W2[0]]),
-            hal_w3_arany=(D[W3[1]] - D[W2[1]]) / (rd[W3[1]] - rd[W2[1]]),
-            hal_ossz=D[END_DAY], hal_ossz_arany=D[END_DAY] / rd[END_DAY],
-            uj_fertozes_ev=d.groupby("run")["NI"].sum().mean())
+            a.index = C.day_to_date(a.index)
+            run_peaks = d[d["day"] <= C.WAVES["w2"][1]].groupby("run")["absence"].max()
+            row.update(metrics.absence_metrics(a, szte, run_peaks))
+        row.update(metrics.wave_metrics(h, D, real["hosp"], real["deaths"]))
+        fs = metrics.fit_stats(h, real["hosp"])
+        row.update(H_r=fs["r"], H_rmse=fs["rmse"], hal_ossz=D[END_DAY],
+                   hal_ossz_arany=D[END_DAY] / real["deaths"].iloc[END_DAY],
+                   uj_fertozes_ev=d.groupby("run")["NI"].sum().mean())
         if group:
-            r = [row[k] for k in ("kieses_csucs_arany", "plato_arany", "H_csucs_w2_arany", "H_csucs_w3_arany",
-                                  "hal_ossz_arany")]
-            row["elteres"] = float(np.exp(np.mean(np.abs(np.log(r)))) - 1)
+            row["elteres"] = metrics.deviation([row[k] for k in ("kieses_csucs_arany", "kieses_plato_arany",
+                                                                 "H_csucs_w2_arany", "H_csucs_w3_arany",
+                                                                 "hal_ossz_arany")])
         rows.append(row)
     t = pd.DataFrame(rows)
-    real_row = {"scenario": "VALÓS", "kieses_csucs": szte_peak, "kieses_csucs_datum": szte_peak_date.date(),
-                "plato": szte_plateau, "H_csucs_w2": np.nanmax(rh[W2[0]:W2[1] + 1]),
-                "H_csucs_w3": np.nanmax(rh[W3[0]:W3[1] + 1]), "hal_ossz": rd[END_DAY]}
+    rh = real["hosp"].to_numpy()
+    real_row = {"scenario": "VALÓS", **metrics.szte_reference(szte), "H_csucs_w2": np.nanmax(rh[:C.WAVES["w3"][0]]),
+                "H_csucs_w3": np.nanmax(rh[C.WAVES["w3"][0]:]), "hal_ossz": real["deaths"].iloc[END_DAY]}
     t_out = pd.concat([t, pd.DataFrame([real_row])], ignore_index=True)
     t_out.round(3).to_csv(OUT / "osszes_osszevetes.csv", index=False)
     write_md(t, real_row)
@@ -159,7 +135,7 @@ def write_md(t, real):
              f"{fmt(r.kieses_csucs)} ({fmt(r.kieses_csucs_q05, 1)}–{fmt(r.kieses_csucs_q95, 1)})"),
             ("csúcs késése (nap)", lambda r: "–" if pd.isna(r.get("csucs_keses_nap")) else
              f"{int(r.csucs_keses_nap):+d}"),
-            ("plató %", lambda r: fmt(r.get("plato"))), ("RMSE 2. h.", lambda r: fmt(r.get("kieses_rmse_w2"))),
+            ("plató %", lambda r: fmt(r.get("kieses_plato"))), ("RMSE 2. h.", lambda r: fmt(r.get("kieses_rmse_w2"))),
             ("H-csúcs 2. h. / valós", lambda r: fmt(r.H_csucs_w2_arany)),
             ("H-csúcs 3. h. / valós", lambda r: fmt(r.H_csucs_w3_arany)), ("H r", lambda r: fmt(r.H_r, 3)),
             ("halálozás 2. h. / valós", lambda r: fmt(r.hal_w2_arany)),
@@ -171,24 +147,24 @@ def write_md(t, real):
     for _, r in t.iterrows():
         lines.append("| " + " | ".join(str(f(r)) for _, f in cols) + " |")
     lines.append(f"| **VALÓS** | | | | | {fmt(real['kieses_csucs'], 1)} ({real['kieses_csucs_datum']}) | 0 | "
-                 f"{fmt(real['plato'])} | | 1 ({real['H_csucs_w2']:.0f} fő) | 1 ({real['H_csucs_w3']:.0f} fő) | | 1 | 1 | "
+                 f"{fmt(real['kieses_plato'])} | | 1 ({real['H_csucs_w2']:.0f} fő) | 1 ({real['H_csucs_w3']:.0f} fő) | | 1 | 1 | "
                  f"1 ({real['hal_ossz']:.0f} fő) | | |")
     (OUT / "osszes_osszevetes.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 def heatmap(t):
     """Every scenario x metric as model / real on a log2 diverging scale (blue = too low, red = too high)."""
-    metrics = [("kieses_csucs_arany", "kiesés\ncsúcsa"), ("plato_arany", "kiesés\nplatója"),
+    cols = [("kieses_csucs_arany", "kiesés\ncsúcsa"), ("kieses_plato_arany", "kiesés\nplatója"),
                ("H_csucs_w2_arany", "kórházi\ncsúcs 2. h."), ("H_csucs_w3_arany", "kórházi\ncsúcs 3. h."),
                ("hal_w2_arany", "halálozás\n2. h."), ("hal_w3_arany", "halálozás\n3. h."),
                ("hal_ossz_arany", "halálozás\nösszesen")]
-    vals = t[[m for m, _ in metrics]].to_numpy(float)
+    vals = t[[m for m, _ in cols]].to_numpy(float)
     z = np.clip(np.log2(vals), -1, 1)
     cmap = LinearSegmentedColormap.from_list("div", ["#2a78d6", "#f0efec", "#e34948"])
     fig, ax = plt.subplots(figsize=(13, 0.48 * len(t) + 2.4))
     ax.imshow(np.ma.masked_invalid(z), cmap=cmap, vmin=-1, vmax=1, aspect="auto")
     for i in range(len(t)):
-        for j, (m, _) in enumerate(metrics):
+        for j, (m, _) in enumerate(cols):
             v = vals[i, j]
             if np.isnan(v):
                 ax.text(j, i, "–", ha="center", va="center", color=INK2, fontsize=9)
@@ -196,17 +172,17 @@ def heatmap(t):
             txt = fmt(v)
             if m == "kieses_csucs_arany":
                 txt = f"{fmt(t['kieses_csucs'].iloc[i], 1)}%"
-            elif m == "plato_arany":
-                txt = f"{fmt(t['plato'].iloc[i], 1)}%"
+            elif m == "kieses_plato_arany":
+                txt = f"{fmt(t['kieses_plato'].iloc[i], 1)}%"
             ax.text(j, i, txt, ha="center", va="center", fontsize=9,
                     color="white" if abs(z[i, j]) > 0.65 else INK)
     # per-row overall deviation in a right-hand column
     for i, e in enumerate(t["elteres"]):
-        ax.text(len(metrics) - 0.35, i, "–" if pd.isna(e) else f"{fmt(100 * e, 0)}%", ha="left", va="center",
+        ax.text(len(cols) - 0.35, i, "–" if pd.isna(e) else f"{fmt(100 * e, 0)}%", ha="left", va="center",
                 fontsize=9, color=INK, fontweight="bold" if not pd.isna(e) and e == t["elteres"].min() else None)
-    ax.text(len(metrics) - 0.35, -0.85, "átlagos\neltérés", ha="left", va="bottom", fontsize=9, color=INK2)
-    ax.set_xticks(range(len(metrics)))
-    ax.set_xticklabels([lab for _, lab in metrics], fontsize=9, color=INK2)
+    ax.text(len(cols) - 0.35, -0.85, "átlagos\neltérés", ha="left", va="bottom", fontsize=9, color=INK2)
+    ax.set_xticks(range(len(cols)))
+    ax.set_xticklabels([lab for _, lab in cols], fontsize=9, color=INK2)
     ax.xaxis.tick_top()
     ax.set_yticks(range(len(t)))
     ax.set_yticklabels([label(s) for s in t["scenario"]], fontsize=9)
@@ -220,7 +196,7 @@ def heatmap(t):
         if rounds[i] != rounds[i - 1]:
             ax.axhline(i - 0.5, color="white", lw=3)
     ax.axvline(1.5, color="white", lw=6)
-    ax.set_xlim(-0.5, len(metrics) + 0.6)
+    ax.set_xlim(-0.5, len(cols) + 0.6)
     for sp in ax.spines.values():
         sp.set_visible(False)
     ax.tick_params(length=0)

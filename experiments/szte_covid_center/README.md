@@ -70,7 +70,7 @@ Egyetlen futás, csak a működés ellenőrzése. A kapcsolók nélküli futás 
 
 ## Eredmény (6 forgatókönyv x 20 futás, 2026-11-25)
 
-`python analyze_szte.py` → `outputs/` (git-ignored, mert az SZTE-görbe bizalmas). Kiesés = pozitív +
+`analyze_szte.py` (a kör saját elemző szkriptje 2026-12-03-án kikerült (a git-előzményben, `74440b1`); minden kör számait a `compare_all.py` egyesíti, a régi kimenetek és az 1–2. kör futásai az `experiments/_archiv/szte_covid_center/` alatt vannak (helyben).) Kiesés = pozitív +
 kontaktkarantén, a 2. hullám csúcsa:
 
 | forgatókönyv | kör | csúcs | fertőzés / 100 fő, 2. hullám |
@@ -88,7 +88,7 @@ kiesés-definíció, vagy általánosan alulbecsült kórházi HCW-fertőzés.
 
 ### Összevetés a korábbi baseline-nal (összes HCW, 10 136 fő)
 
-`python compare_baseline.py` → `outputs/szte_vs_baseline.png` (+ `.csv`, `_weekly.csv`). A korábbi baseline a
+`compare_baseline.py` (kikerült, lásd fent). A korábbi baseline a
 `hcw_interventions/results_hci_split/baseline` (20 futás). Éves HCW-fertőzés a korábbi baseline arányában
 (bootstrap 95% CI) és a kiesés 2. hullámbeli csúcsa:
 
@@ -129,7 +129,7 @@ SCENARIOS_FILE=experiments/szte_covid_center/scenarios_hospinf.yaml ./experiment
 SCENARIOS=experiments/szte_covid_center/scenarios_hospinf.yaml sbatch experiments/szte_covid_center/run_szte.sbatch
 ```
 
-Elemzés: `python analyze_hospinf.py` → `outputs/hospinf_summary.csv`, `outputs/hospinf.png` (kiesés az
+Elemzés: `analyze_hospinf.py` (kikerült, lásd fent; kiesés az
 SZTE-görbéhez képest, a 2. hullám csúcsa a fertőzőképesség függvényében, a városi COVID-halálozás
 hullámonként a skálázott valós adathoz képest). A fertőzőképesség emelése a nem COVID-os kórházi betegeket is
 fertőzi, így a városi járványt és a halálozást is növelheti: ha a halálozás illeszkedése romlik, azt az
@@ -138,7 +138,7 @@ eredménynél külön jelezni kell.
 ## 3. kör: kizárólagos COVID-centrum (exclusive)
 
 **Kérdés:** a 2. kör szerint 1,0-s fertőzőképességnél a modell visszaadja az SZTE-kiesést, de a városi
-kórházi görbe és a halálozás túllő a koronahun-adaton (`compare_koronahun.py`). A kórház egyetlen keveredési
+kórházi görbe és a halálozás túllő a koronahun-adaton (`compare_all.py`). A kórház egyetlen keveredési
 tér, ezért a COVID-betegek a nem COVID-os fekvőbetegeket is fertőzik, akik elbocsátás után hazaviszik a
 fertőzést. A valóságban a COVID-centrum a nem COVID-os ellátást nagyrészt átadta. Ha a JEK-ben csak COVID-betegek
 és dolgozók vannak, megmarad-e az SZTE-illeszkedés úgy, hogy a városi görbe nem lő túl?

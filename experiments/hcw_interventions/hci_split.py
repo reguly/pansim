@@ -31,15 +31,17 @@ import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 from scipy import stats  # noqa: E402
 
-from hcw import load, metrics  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from pansim_common import config as C, hcw_metrics as metrics, real, sim  # noqa: E402
+from pansim_common.metrics import window_peak  # noqa: E402
 
 here = Path(__file__).parent
 results_dir = Path(sys.argv[1]) if len(sys.argv) > 1 else here / "results_hci_split"
 out = Path(sys.argv[2]) if len(sys.argv) > 2 else here / "outputs" / "hci_split"
 out.mkdir(parents=True, exist_ok=True)
 
-START = pd.Timestamp("2020-09-23")          # panSim day 0 (--startDate 267)
-N_H = metrics.HEALTHCARE_WORKER_COUNT
+START = C.START
+N_H = C.N_HCW
 SPLIT = ["HCWH", "HCWD", "HCWQI", "HCWQN", "HCWU"]
 LABELS = {"HCWH": "hospitalized", "HCWD": "diagnosed, isolating",
           "HCWQI": "contact-quarantined, infected", "HCWQN": "contact-quarantined, not infected",
@@ -50,11 +52,9 @@ ORDER = ["baseline", "hcwNoQuarantine", "hcwNoQuarantineMar21", "quarantine0"]
 SCEN_COLOURS = {"baseline": "#222222", "hcwNoQuarantine": "#2a78d6",
                 "hcwNoQuarantineMar21": "#1a9e77", "quarantine0": "#d62728"}
 WAVES = {"wave2": ("2020-09-23", "2021-01-31"), "wave3": ("2021-02-01", "2021-06-30")}
-SZTE_UNTIL = pd.Timestamp("2021-06-10")  # after this the digitized curve is 0 = missing data, not real 0
-SZTE_CSV = here.parents[1] / "experiments/validation_1yr/data/hungarian_data/szte_kieso_digitalizalt.csv"
 ODE_PARAMS = here / "ODE/kalibracio_kimenet/parameterek.json"
 
-df = load.load_all(results_dir)
+df = sim.load_all(results_dir)
 missing = [c for c in SPLIT if c not in df.columns]
 if missing:
     sys.exit(f"{results_dir}: no HCI split columns {missing} - re-run with a panSim built at 5fce584 or later")
@@ -82,13 +82,6 @@ for name, d in df.groupby("scenario"):
 
 mean = df.groupby(["scenario", "day"])[SPLIT + ["absent_pos", "absent_all", "HCE"]].mean()
 dates = lambda idx: START + pd.to_timedelta(np.asarray(idx), "D")  # noqa: E731
-
-
-def window_peak(s: pd.Series, a: str, b: str):
-    s = pd.Series(s.to_numpy(), index=dates(s.index))[a:b]
-    if s.empty:
-        return np.nan, ""
-    return round(float(s.max()), 2), str(s.idxmax().date())
 
 
 def mean_ci(x: pd.Series):
@@ -165,20 +158,19 @@ if mb is not None:
              label="panSim: positives + contact quarantine")
     ax1.fill_between(dates(mb.index), 100 * mb["absent_pos"] / N_H, 100 * mb["absent_all"] / N_H,
                      color="#b9a3d6", alpha=0.3, lw=0)
-if SZTE_CSV.exists():
-    szte = pd.read_csv(SZTE_CSV, comment="#", parse_dates=["datum"])
-    szte = szte[szte["datum"] <= SZTE_UNTIL]
-    ax1.plot(szte["datum"], szte["kieso_szazalek"], color="#222222", lw=2, label="SZTE absent staff (real)")
+if C.SZTE_CSV.exists():
+    szte = real.load_szte()
+    ax1.plot(szte.index, szte.values, color="#222222", lw=2, label="SZTE absent staff (real)")
 if ODE_PARAMS.exists():
     sys.path.insert(0, str(here / "ODE"))
     import karanten_kiserlet as KK  # noqa: E402
     import kalibracio as K  # noqa: E402
     _, pB = KK.load_params()
-    m_sim, real = K.load_sim(), K.load_real()
+    m_sim, obs = K.load_sim(), K.load_real()
     day = m_sim.index.values.astype(float)
-    inp_B = K.make_inputs(day, m_sim["alpha"].values, m_sim["delta"].values, real["doses"].values,
+    inp_B = K.make_inputs(day, m_sim["alpha"].values, m_sim["delta"].values, obs["doses"].values,
                           hcw_doses_until=(94, 130))
-    oB = K.simulate(pB, inp_B, K.initial_state(pB["I0"], real["hosp"].iloc[0],
+    oB = K.simulate(pB, inp_B, K.initial_state(pB["I0"], obs["hosp"].iloc[0],
                                                m_sim["R"].iloc[0] + m_sim["R_h"].iloc[0], 0.0, I_h0_pct=pB["I_h0_pct"]))
     ax1.plot(dates(oB.index), oB["kieso_pct"], color="#1a9e77", lw=1.5, ls="--", label="ODE (B), fitted to SZTE")
 ax1.set_title("Baseline: absent HCWs under two definitions", loc="left", fontsize=11)

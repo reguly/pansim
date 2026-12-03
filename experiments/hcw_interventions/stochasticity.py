@@ -24,7 +24,8 @@ import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 from scipy import stats  # noqa: E402
 
-from hcw import load, metrics  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from pansim_common import config as C, hcw_metrics as metrics, sim  # noqa: E402
 
 here = Path(__file__).parent
 results_dir = Path(sys.argv[1]) if len(sys.argv) > 1 else here / "results"
@@ -32,8 +33,8 @@ second_baseline = Path(sys.argv[2]) if len(sys.argv) > 2 else here / "results_hc
 out = Path(sys.argv[3]) if len(sys.argv) > 3 else here / "outputs" / "stochasticity"
 out.mkdir(parents=True, exist_ok=True)
 
-START = pd.Timestamp("2020-09-23")
-WAVE2_END = 131                         # 2021-02-01: wave 2 = days 0-130, wave 3 = days 131-
+START = C.START
+WAVE2_END = C.WAVES["w3"][0]            # 2021-02-01: wave 2 = days 0-130, wave 3 = days 131-
 LABELS = {"total_infections": "total infections", "hcw_infections": "HCW infections",
           "deaths": "COVID deaths", "peak_hosp_wave2": "hospital peak, wave 2",
           "peak_hosp_wave3": "hospital peak, wave 3", "peak_day_wave2": "day of hospital peak, wave 2",
@@ -42,7 +43,7 @@ LABELS = {"total_infections": "total infections", "hcw_infections": "HCW infecti
 
 def add_derived(df: pd.DataFrame) -> pd.DataFrame:
     df = df.copy()
-    df["hosp"] = df["I5_h"] + df["I6_h"]
+    df["hosp"] = sim.hosp(df)
     return df
 
 
@@ -64,7 +65,7 @@ def per_run_metrics(df: pd.DataFrame) -> pd.DataFrame:
     return out_.merge(rr, on=["scenario", "run"])
 
 
-df = add_derived(load.load_all(results_dir))
+df = add_derived(sim.load_all(results_dir))
 runs = per_run_metrics(df)
 cols = list(LABELS)
 
@@ -106,7 +107,7 @@ print(eff.round(3).to_string(index=False))
 
 # ---------- 3. replication: two independent baseline batches ----------
 if (second_baseline / "all_runs.tsv").exists():
-    df2 = add_derived(load.load_scenario(second_baseline))
+    df2 = add_derived(sim.load_scenario(second_baseline))
     df2.insert(0, "scenario", "baseline_rerun")
     runs2 = per_run_metrics(df2)
     rep = []

@@ -2,7 +2,8 @@
 
 **Kiindulás:** a témavezetői visszajelzés szerint az (A) illesztés néhány paramétere nem reális, és túl sok a
 szabad paraméter. Ez a jegyzet összegyűjti a rögzítéshez elérhető forrásokat, és leírja a csökkentett illesztést
-(`kalibracio_csokkentett.py`, MATLAB: `SIHDR_HCW_csokkentett.m`).
+(`kalibracio_csokkentett.py`, MATLAB: `SIHDR_HCW_csokkentett.m`; mindkettő kikerült a repóból, a git-előzményben
+megvan: `git show 74440b1:experiments/hcw_interventions/ODE/kalibracio_csokkentett.py`).
 
 ## 1. Források a repóban
 
@@ -124,6 +125,6 @@ Illeszkedés (korreláció; RMSE):
 - A 12 napos kórházi idő (T42_LOS12) a kórházi görbét túllövi és a halálozást tovább csökkenti; a panSim-hez
   a 10 nap illik.
 
-Kimenetek (git-ignored): `kalibracio_kimenet/csokkentett/` (`parameterek_osszevetes.csv`, `illeszkedes.csv`,
+Kimenetek (git-ignored, archiválva: `experiments/_archiv/hcw_interventions/ODE/kalibracio_kimenet/csokkentett/`): (`parameterek_osszevetes.csv`, `illeszkedes.csv`,
 `parameterek.json`, `csokkentett_illesztes.png`). MATLAB: `SIHDR_HCW_csokkentett.m` (`valtozat = 'T42'` vagy
 `'R42_LOS10'`), az eredmény a Pythonnal egyezik.
