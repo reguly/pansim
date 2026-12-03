@@ -1,0 +1,20 @@
+# panSim újraillesztés, 1c kör (README.md): finomrács a vad típus és az alfa szorzójára, kórházi fertőzőképesség 1,0.
+#
+# Az 1b kör (10 futás) alapján:
+#   - vad típus 1,13: a 2. hullám kórházi csúcsa 0,93-0,97, halálozása 0,96; 1,17: 1,09-1,10 -> cél kb. 1,14-1,15;
+#   - HCW-kiesés csúcsa 1,13 mellett 10,2-10,6% nov. 11-én (SZTE: 10,0%, nov. 9.), a plató 4,3-4,4% (SZTE: 3,2%);
+#   - az alfa nagyon érzékeny: 1,13 mellett 2,10 -> 3. hullám kórházi csúcsa 0,77, 2,30 -> 1,50; cél kb. 2,15-2,17.
+# Rács: vad típus 1,14 / 1,16 x alfa 2,14 / 2,17 / 2,20. Minden más az 1b-vel azonos (delta és később: validált x 1,2,
+# progressions_lit2026_h145 kórházi fertőzőképesség 1,0, halálozási szorzó minden variánsra x 0,69, januári
+# alfa-behurcolás, kizárólagos JEK, a JEK dolgozóit mérve).
+#
+# Futtatás a repó gyökeréből, 10 futással (kb. 2 óra):
+#   N_RUNS=10 SCENARIOS=experiments/refit_2waves/scenarios_round1c.yaml sbatch experiments/refit_2waves/run_refit.sbatch
+# Kiértékelés:  python experiments/refit_2waves/refit_eval.py --elotag r1c_
+
+r1c_w114_a214: "--hcwFocus 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitals 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitalsExclusive 1 --progression inputConfigFiles/progressions_lit2026_h145/transition_config_hospInf10.json --diseaseProgressionDeathScaling 0.69,0.7107,0.897,0.414,0.414,0.414,0.414 --closures inputConfigFiles/closure_alphaJan_hi.json --infectiousnessMultiplier 1.14,2.14,2.46,3.096,5.184,8.16,8.16"
+r1c_w114_a217: "--hcwFocus 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitals 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitalsExclusive 1 --progression inputConfigFiles/progressions_lit2026_h145/transition_config_hospInf10.json --diseaseProgressionDeathScaling 0.69,0.7107,0.897,0.414,0.414,0.414,0.414 --closures inputConfigFiles/closure_alphaJan_hi.json --infectiousnessMultiplier 1.14,2.17,2.46,3.096,5.184,8.16,8.16"
+r1c_w114_a220: "--hcwFocus 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitals 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitalsExclusive 1 --progression inputConfigFiles/progressions_lit2026_h145/transition_config_hospInf10.json --diseaseProgressionDeathScaling 0.69,0.7107,0.897,0.414,0.414,0.414,0.414 --closures inputConfigFiles/closure_alphaJan_hi.json --infectiousnessMultiplier 1.14,2.20,2.46,3.096,5.184,8.16,8.16"
+r1c_w116_a214: "--hcwFocus 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitals 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitalsExclusive 1 --progression inputConfigFiles/progressions_lit2026_h145/transition_config_hospInf10.json --diseaseProgressionDeathScaling 0.69,0.7107,0.897,0.414,0.414,0.414,0.414 --closures inputConfigFiles/closure_alphaJan_hi.json --infectiousnessMultiplier 1.16,2.14,2.46,3.096,5.184,8.16,8.16"
+r1c_w116_a217: "--hcwFocus 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitals 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitalsExclusive 1 --progression inputConfigFiles/progressions_lit2026_h145/transition_config_hospInf10.json --diseaseProgressionDeathScaling 0.69,0.7107,0.897,0.414,0.414,0.414,0.414 --closures inputConfigFiles/closure_alphaJan_hi.json --infectiousnessMultiplier 1.16,2.17,2.46,3.096,5.184,8.16,8.16"
+r1c_w116_a220: "--hcwFocus 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitals 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitalsExclusive 1 --progression inputConfigFiles/progressions_lit2026_h145/transition_config_hospInf10.json --diseaseProgressionDeathScaling 0.69,0.7107,0.897,0.414,0.414,0.414,0.414 --closures inputConfigFiles/closure_alphaJan_hi.json --infectiousnessMultiplier 1.16,2.20,2.46,3.096,5.184,8.16,8.16"

@@ -73,6 +73,13 @@ A kórházi fertőzőképesség 1,0 (a HCW-kiesés miatt) a régi progresszióva
 ezért az 1b körtől 1,0-n rögzítjük, és erre illesztjük a vad típust és az alfát. A HCW-kiesés így illesztési cél, nem
 független validáció (a 4. lépés helyett).
 
+**Az 1b kör eredménye** (10 futás): vad típus 1,13 mellett a 2. hullám kórházi csúcsa 0,93–0,97, halálozása 0,96, a
+HCW-kiesés csúcsa 10,2–10,6% nov. 11-én (SZTE: 10,0%, nov. 9.). A plató 4,3–4,4% (SZTE: 3,2%), kb. 35%-kal több.
+A 3. hullám nagyon érzékeny az alfára: 2,10 -> 0,77, 2,30 -> 1,50 (kórházi csúcs), és a vad típussal is csökken
+(nagyobb 2. hullám, kevesebb fogékony). Becsült cél: vad típus 1,14–1,15, alfa 2,15–2,17 (1c kör). A 2. hullám kórházi
+csúcsa 12–18 nappal korábbi a koronahunnál, miközben a HCW-kiesés csúcsa napra egyezik az SZTE-vel (nyitott: lehet,
+hogy Szeged korábban tetőzött az országnál).
+
 ## Lépések
 
 | kör | mit illesztünk | célok | fájl |
@@ -80,6 +87,7 @@ független validáció (a 4. lépés helyett).
 | 0 | irodalmi szerkezet (progresszió, ápolási idő, I2, alfa megjelenése) ellenőrzése | kórházi görbe, alfa > 50% febr. közepén, tünetmentes arány, IFR | `scenarios_round0.yaml` |
 | 0b | terjedés visszaállítása: minden variáns fertőzőképessége x f (1,15 / 1,25 / 1,35), impulzus vagy januári alfa | 2. hullám fertőzése és kórházi csúcsa a baseline szintjén | `scenarios_round0b.yaml` |
 | 1b | kórházi fertőzőképesség 1,0 rögzítve; vad típus 1,13 / 1,17 / 1,21 x alfa 2,10 / 2,30, januári alfa, 10 futás | mindkét hullám kórházi csúcsa és halálozása, HCW-kiesés | `scenarios_round1b.yaml` |
+| 1c | finomrács: vad típus 1,14 / 1,16 x alfa 2,14 / 2,17 / 2,20, 10 futás | mint az 1b | `scenarios_round1c.yaml` |
 | 1 | vad típus: fertőzőképesség × lefolyás (3 × 3 rács + a mostani érték) | 2. hullám kórházi csúcsa és alakja, átfertőződés | `scenarios_step1.yaml` |
 | 2 | vad típus: halálozási szorzó | 2. hullám halálozása | (az 1. kör után) |
 | 3 | alfa: fertőzőképesség × lefolyás, majd halálozás | 3. hullám kórházi csúcsa, halálozása | (a 2. kör után) |
