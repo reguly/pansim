@@ -80,6 +80,39 @@ A 3. hullám nagyon érzékeny az alfára: 2,10 -> 0,77, 2,30 -> 1,50 (kórházi
 csúcsa 12–18 nappal korábbi a koronahunnál, miközben a HCW-kiesés csúcsa napra egyezik az SZTE-vel (nyitott: lehet,
 hogy Szeged korábban tetőzött az országnál).
 
+**Az 1c kör eredménye** (10 futás): a vad típus 1,14 (2. hullám kórházi csúcsa 0,94–1,00, halálozása 0,95–1,00,
+HCW-kiesés csúcsa 10,3–11,0% nov. 12–13-án, plató 4,2–4,6%). Az 1,16 túl nagy 2. hullámot ad (1,05–1,12), és a
+kimerülés miatt a 3. hullám 0,60–0,80-ra esik. Vad típus 1,14 mellett az alfa 2,14 / 2,17 / 2,20 a 3. hullámban
+0,95 / 1,08 / 1,00 (halálozás 0,87 / 0,96 / 0,95): a különbség a szóráson belül van. A 3. hullám futásonkénti
+kórházi csúcsának szórása 0,21–0,41 (a referenciáké 0,11–0,13), és erősen függ attól, mikor éri el az alfa az 50%-ot
+(r = −0,65 … −0,91; jan. 30. – márc. 3.). Ok: a januári behurcolás (`closure_alphaJan_hi`, napi kb. 1,5 eset, összesen
+kb. 20) kevés esetből indul, így a megtelepedés ideje véletlenszerű. Az alfa átlagosan febr. 5-én éri el az 50%-ot,
+kb. 10 nappal a valós előtt. Az átfertőződés 2021-06-30-ig 28–30%, a regisztrált / fertőzés arány 0,27–0,29
+(a régi baseline-é 0,27).
+
+**A 2. hullám alakja** (`plot_candidate.py`): a csúcs magassága stimmel, de a modell túl gyorsan fut fel és ürül, a
+decemberi platót nem adja vissza (a kórházban lévők jan. 31-én a csúcs 24%-a, a valóságban 44%, a régi
+baseline-ban 45%). A korlátozások minden futásban azonosak, így ezt az újraillesztés változtatásai okozzák:
+
+| futás | új fertőzések napi változása decemberben | kórházi csúcs | jan. 31. / csúcs |
+|---|---|---|---|
+| régi baseline | −1,0%/nap | dec. 2. | 0,45 |
+| régi progresszió, kizárólagos JEK (`s1_ref`) | −1,2%/nap | nov. 23. | 0,37 |
+| ugyanez, kórházi fertőzőképesség 1,0 | −1,8%/nap | nov. 29. | 0,29 |
+| új progresszió (`r0b_f125`) | −2,1%/nap | nov. 23. | 0,18 |
+| új progresszió, kórházi fertőzőképesség 1,0 (`r1c_w114_a220`) | −2,3%/nap | nov. 20. | 0,24 |
+| valós | | dec. 8. | 0,44 |
+
+Két fő ok valószínű:
+- **Rövidebb generációs idő:** a tünetesek otthon maradnak, és az I2 ritkább és kevésbé fertőző, így a terjedés
+  a fertőzés első napjaira (I1) tolódik (durva becslés: kb. 5,2 helyett kb. 4,3 nap; irodalom: kb. 5 nap). Azonos
+  októberi növekedéshez kisebb reprodukciós szám kell, és a novemberi lezárás jobban 1 alá viszi.
+- **Rövidebb kórházi tartózkodás:** I5_h, I6_h 7 nap a régi 10 helyett, így a kórházban lévők száma szorosabban
+  követi a fertőzéseket.
+
+Kisebb hatású a kizárólagos JEK (a többi kórház fertőzési láncai, amelyekre a lezárás nem hat, eltűnnek) és a
+kórházi fertőzőképesség 1,0. A 2a kör csak a kórházi tartózkodást változtatja.
+
 ## Lépések
 
 | kör | mit illesztünk | célok | fájl |
@@ -88,6 +121,7 @@ hogy Szeged korábban tetőzött az országnál).
 | 0b | terjedés visszaállítása: minden variáns fertőzőképessége x f (1,15 / 1,25 / 1,35), impulzus vagy januári alfa | 2. hullám fertőzése és kórházi csúcsa a baseline szintjén | `scenarios_round0b.yaml` |
 | 1b | kórházi fertőzőképesség 1,0 rögzítve; vad típus 1,13 / 1,17 / 1,21 x alfa 2,10 / 2,30, januári alfa, 10 futás | mindkét hullám kórházi csúcsa és halálozása, HCW-kiesés | `scenarios_round1b.yaml` |
 | 1c | finomrács: vad típus 1,14 / 1,16 x alfa 2,14 / 2,17 / 2,20, 10 futás | mint az 1b | `scenarios_round1c.yaml` |
+| 2a | a 2. hullám alakja: kórházi tartózkodás (I5_h, I6_h) 10 / 12 nap a 7 helyett, azonos kórházi betegnappal és IFR-rel, az `r1c_w114_a220` alapján, 10 futás | kórházi csúcs ideje, jan. 31. / csúcs | `scenarios_round2a.yaml` |
 | 1 | vad típus: fertőzőképesség × lefolyás (3 × 3 rács + a mostani érték) | 2. hullám kórházi csúcsa és alakja, átfertőződés | `scenarios_step1.yaml` |
 | 2 | vad típus: halálozási szorzó | 2. hullám halálozása | (az 1. kör után) |
 | 3 | alfa: fertőzőképesség × lefolyás, majd halálozás | 3. hullám kórházi csúcsa, halálozása | (a 2. kör után) |
@@ -110,6 +144,7 @@ Az eredményeket (`experiments/refit_2waves/results/`) kézzel kell átmásolni,
 ```
 scp -r "cl:~/PanSim/pansim/experiments/refit_2waves/results/r1b_*" ./experiments/refit_2waves/results/
 python experiments/refit_2waves/refit_eval.py [--elotag r1b_] [--cel-arany 0.15]
+python experiments/refit_2waves/plot_candidate.py [r1c_w114_a220]   # egy forgatókönyv és a valós adatok, 4 panel
 ```
 
 A kimenet `outputs/refit_eval.csv`, `.md` és `.png`, gitignored, mert az SZTE-görbe bizalmas. A két referencia

@@ -58,5 +58,5 @@ def focus_absence(df: pd.DataFrame) -> pd.Series:
 
 
 def variant_share(df: pd.DataFrame, i: int) -> pd.Series:
-    """Az i. variáns aránya a fertőzöttek között, % (MUT oszlop; 0 = vad, 1 = alfa, 2 = delta, ...)."""
+    """Az i. variáns aránya a fertőzöttek között, % (MUT oszlop; 0 = alfa, 1 = delta, ...; a vad típus nincs benne)."""
     return df["MUT"].astype(str).str.split(",").str[i].astype(float)

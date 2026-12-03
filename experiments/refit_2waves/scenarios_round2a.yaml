@@ -1,0 +1,20 @@
+# panSim újraillesztés, 2a kör (README.md): a 2. hullám alakja, a kórházi tartózkodás hosszának hatása.
+#
+# Az 1c legjobb jelöltje (r1c_w114_a220) a 2. hullám kórházi csúcsát 18 nappal korábban hozza, és utána túl gyorsan
+# ürül (jan. 31. / csúcs 0,24, valós 0,44; a régi baseline-é 0,45). Az egyik ok a rövidebb kórházi tartózkodás:
+# I5_h, I6_h 7 nap (Iuliano 2022) a régi 10 helyett. Itt csak ezt változtatjuk, 10 és 12 napra.
+#
+# Hogy a kórházi betegnap (és vele a kórházi fertőzés a JEK-en) és az IFR ne változzon, a kórházba kerülés és a
+# halálozási szorzó együtt mozog (make_progressions.py):
+#   r1c (h145):  7 nap, hosp_scale 1,45,   halálozási szorzó 0,69   x (1,0; 1,03; 1,3; 0,6; ...)
+#   los10:      10 nap, hosp_scale 1,015,  halálozási szorzó 0,9857 x ugyanez   (1,45 x 7 / 10;  0,69 x 1,45 / 1,015)
+#   los12:      12 nap, hosp_scale 0,8458, halálozási szorzó 1,1829 x ugyanez   (1,45 x 7 / 12;  0,69 x 1,45 / 0,8458)
+# Az R_h marad 8 nap; minden más az r1c_w114_a220-szal azonos (vad típus 1,14, alfa 2,20, kórházi fertőzőképesség
+# 1,0, januári alfa-behurcolás, kizárólagos JEK). Az összevetés alapja az r1c_w114_a220 (10 futás).
+#
+# Futtatás a repó gyökeréből, 10 futással (kb. 40 perc):
+#   N_RUNS=10 SCENARIOS=experiments/refit_2waves/scenarios_round2a.yaml sbatch experiments/refit_2waves/run_refit.sbatch
+# Kiértékelés:  python experiments/refit_2waves/refit_eval.py --csak r1c_w114_a220 r2a_los10 r2a_los12
+
+r2a_los10: "--hcwFocus 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitals 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitalsExclusive 1 --progression inputConfigFiles/progressions_lit2026_los10/transition_config_hospInf10.json --diseaseProgressionDeathScaling 0.9857,1.0153,1.2814,0.5914,0.5914,0.5914,0.5914 --closures inputConfigFiles/closure_alphaJan_hi.json --infectiousnessMultiplier 1.14,2.20,2.46,3.096,5.184,8.16,8.16"
+r2a_los12: "--hcwFocus 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitals 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitalsExclusive 1 --progression inputConfigFiles/progressions_lit2026_los12/transition_config_hospInf10.json --diseaseProgressionDeathScaling 1.1829,1.2184,1.5378,0.7097,0.7097,0.7097,0.7097 --closures inputConfigFiles/closure_alphaJan_hi.json --infectiousnessMultiplier 1.14,2.20,2.46,3.096,5.184,8.16,8.16"
