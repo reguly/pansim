@@ -1,11 +1,15 @@
 """panSim újraillesztés (README.md): minden forgatókönyv a valós adathoz mérve, hullámonként.
 
 Célok (koronahun, a szimulált populációra skálázva; pansim_common.real.load_real):
-  - kórházi COVID-betegek (I5_h + I6_h): csúcs és csúcsnap hullámonként, korreláció és RMSE 2021-06-30-ig;
-  - COVID-halálozás (D1) hullámonként;
+  - kórházi COVID-betegek (I5_h + I6_h): csúcs és csúcsnap hullámonként, korreláció és RMSE 2021-06-30-ig, és ha a
+    futás 52 hetes, a teljes évre is (2021-09-20-ig: H_r_ev, H_rmse_ev);
+  - COVID-halálozás (D1) hullámonként, összesen 2021-06-30-ig és a teljes évre (hal_ev_arany);
   - átfertőződés: a szimulált új fertőzések (NI) a populáció %-ában, és a regisztrált esetek / szimulált fertőzések
     aránya (korona_hun.xlsx, "Regisztrált esetek száma"); a célarány a --cel-arany kapcsolóval adható meg.
-Validáció (nem illesztési cél): a mért HCW-kör (FHCW, --hcwFocus) kiesése az SZTE-görbe mellett.
+  - a mért HCW-kör (FHCW, --hcwFocus) kiesése az SZTE-görbéhez, csak a 2020 őszi hullámban (a 3. körtől: a későbbi
+    SZTE-adat kevésbé megbízható, mert a dolgozók gyakran betegen is dolgoztak): csúcs, plató, RMSE.
+Összesített eltérés (átlagos relatív eltérés, metrics.deviation): pop_elteres a kórházi csúcsokból és a halálozásból
+(2. és 3. hullám, teljes év), kieses_elteres az őszi kiesés csúcsából és platójából.
 
 Hullámok: 2. = 0-130. nap (2020-09-23 - 2021-01-31), 3. = 131-280. nap (2021-02-01 - 2021-06-30).
 
@@ -39,13 +43,16 @@ START, END_DAY, N_POP, WAVES = C.START, C.FIT_END_DAY, C.N_ALL, C.WAVES
 # Referenciák: a validált beállítás (kizárólagos JEK nélkül és vele, 20 futás)
 REFERENCES = {
     "ref_validalt_baseline": C.EXPERIMENTS / "hcw_interventions/results_hci_split/baseline",
+    "ref_baseline_JEK": C.EXPERIMENTS / "szte_covid_center/results/baseline_focusJEK",
     "ref_covidExcl_JEK_hospInf10": C.EXPERIMENTS / "szte_covid_center/results/covidExcl_focusJEK_hospInf10",
 }
 
 
-def scenario_metrics(name, df, real, reg, szte, cel_arany):
+def scenario_metrics(name, df, real_full, reg, szte, cel_arany):
+    real = real_full.loc[:END_DAY]
     d = df[df["day"] <= END_DAY]
-    m = d.groupby("day").mean(numeric_only=True)
+    m_full = df[df["day"] <= C.LAST_DAY].groupby("day").mean(numeric_only=True)
+    m = m_full.loc[:END_DAY]
     h = sim.hosp(m).to_numpy()
     D = m["D1"].to_numpy() - m["D1"].iloc[0]
     ni = m["NI"].to_numpy()
@@ -73,14 +80,24 @@ def scenario_metrics(name, df, real, reg, szte, cel_arany):
     row["H_r"], row["H_rmse"] = fs["r"], fs["rmse"]
     if cel_arany:
         row["reg_per_fert_elteres"] = row["reg_per_fert_ossz"] / cel_arany
-    curves = {"hosp": h, "deaths": D, "cum_inf_pct": 100 * np.cumsum(ni) / N_POP}
+    h_full = sim.hosp(m_full).to_numpy()
+    D_full = m_full["D1"].to_numpy() - m_full["D1"].iloc[0]
+    if m_full.index.max() >= C.LAST_DAY:
+        fe = metrics.fit_stats(h_full, real_full["hosp"])
+        row["H_r_ev"], row["H_rmse_ev"] = fe["r"], fe["rmse"]
+        row["hal_ev_arany"] = D_full[C.LAST_DAY] / real_full["deaths"].iloc[C.LAST_DAY]
+    curves = {"hosp": h_full, "deaths": D_full, "cum_inf_pct": 100 * np.cumsum(m_full["NI"].to_numpy()) / N_POP}
     if "FHCW" in m:
-        a = sim.focus_absence(m)
+        a = sim.focus_absence(m_full)
         a.index = C.day_to_date(a.index)
         am = metrics.absence_metrics(a, szte, waves={"w2": WAVES["w2"]})
         row["mert_kor_fo"] = int(m["FHCW"].iloc[0])
-        row.update({k: am[k] for k in ("kieses_csucs", "kieses_csucs_datum", "kieses_plato", "kieses_rmse_w2")})
+        row.update({k: am[k] for k in ("kieses_csucs", "kieses_csucs_datum", "csucs_keses_nap", "kieses_plato",
+                                       "kieses_rmse_w2", "kieses_csucs_arany", "kieses_plato_arany")})
+        row["kieses_elteres"] = metrics.deviation([am["kieses_csucs_arany"], am["kieses_plato_arany"]])
         curves["absence"] = a
+    row["pop_elteres"] = metrics.deviation([row["H_csucs_w2_arany"], row["H_csucs_w3_arany"], row["hal_w2_arany"],
+                                            row["hal_w3_arany"], row.get("hal_ev_arany", row["hal_ossz_arany"])])
     return row, curves
 
 
@@ -94,7 +111,8 @@ def main():
     args = ap.parse_args()
 
     OUT.mkdir(exist_ok=True)
-    real = R.load_real().loc[:END_DAY]
+    real_full = R.load_real()
+    real = real_full.loc[:END_DAY]
     reg = R.registered_cumulative(END_DAY)
     szte = R.load_szte()
 
@@ -106,7 +124,7 @@ def main():
 
     rows, curves = [], {}
     for name, path in dirs.items():
-        row, c = scenario_metrics(name, sim.load_scenario(path), real, reg, szte, args.cel_arany)
+        row, c = scenario_metrics(name, sim.load_scenario(path), real_full, reg, szte, args.cel_arany)
         rows.append(row)
         curves[name] = c
     t = pd.DataFrame(rows)
@@ -121,13 +139,14 @@ def main():
     print(f"\nValós: kórházi csúcs {real_row['H_csucs_w2_arany']:.0f} / {real_row['H_csucs_w3_arany']:.0f} fő, "
           f"halálozás {real_row['hal_ossz_arany']:.0f} fő, regisztrált eset {reg[END_DAY]:.0f} "
           f"({100 * reg[END_DAY] / N_POP:.1f}%), SZTE-csúcs {real_row['kieses_csucs']:.1f}%")
-    plot(curves, real, szte, reg)
+    plot(curves, real_full, szte, R.registered_cumulative(C.LAST_DAY))
 
 
 def write_md(t, real, cel):
     head = ["forgatókönyv", "futás", "fertőzés 2. / 3. h. (% pop.)", "regisztrált / fertőzés", "kórházi csúcs 2. / 3. h.",
             "csúcsnap eltérés 2. / 3. h. (nap)", "halálozás 2. / 3. h.", "halálozás össz.", "H r",
-            "kórházi csúcs R_h-val 2. / 3. h.", "IFR (%)", "tünetmentes", "alfa > 50%", "kiesés csúcs (plató)"]
+            "kórházi csúcs R_h-val 2. / 3. h.", "IFR (%)", "tünetmentes", "alfa > 50%", "kiesés csúcs (plató)",
+            "H r / RMSE (teljes év)", "halálozás (teljes év)", "eltérés pop. / kiesés"]
     lines = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
     for _, r in t.iterrows():
         kies = "–" if pd.isna(r.get("kieses_csucs")) else f"{fmt(r.kieses_csucs, 1)}% ({fmt(r.kieses_plato, 1)}%)"
@@ -138,19 +157,21 @@ def write_md(t, real, cel):
             f"{r.H_csucsnap_w2_elteres:+d} / {r.H_csucsnap_w3_elteres:+d}",
             f"{fmt(r.hal_w2_arany)} / {fmt(r.hal_w3_arany)}", fmt(r.hal_ossz_arany), fmt(r.H_r, 3),
             f"{fmt(r.H_Rh_csucs_w2_arany)} / {fmt(r.H_Rh_csucs_w3_arany)}", fmt(r.IFR_pct),
-            fmt(r.tunetmentes_arany), str(r.get("alfa50_datum") or "–"), kies]) + " |")
+            fmt(r.tunetmentes_arany), str(r.get("alfa50_datum") or "–"), kies,
+            f"{fmt(r.get('H_r_ev'), 3)} / {fmt(r.get('H_rmse_ev'), 1)}", fmt(r.get("hal_ev_arany")),
+            f"{fmt(r.pop_elteres)} / {fmt(r.get('kieses_elteres'))}"]) + " |")
     lines.append(f"| **VALÓS** | | | {fmt(cel) if cel else 'nincs még célérték'} | 1 / 1 | 0 / 0 | 1 / 1 | 1 | | "
                  f"1 / 1 | Levin kb. 1,1 | 0,19–0,40 | 2021. febr. közepe (szennyvíz) | "
-                 f"{fmt(real['kieses_csucs'], 1)}% ({fmt(real['kieses_plato'], 1)}%) |")
+                 f"{fmt(real['kieses_csucs'], 1)}% ({fmt(real['kieses_plato'], 1)}%) | 1 / 0 | 1 | 0 / 0 |")
     (OUT / "refit_eval.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 def plot(curves, real, szte, reg):
     names = list(curves)
     cmap = plt.get_cmap("viridis", max(len(names), 2))
-    ref_styles = iter([(INK2, "--"), ("#eb6834", ":")])
+    ref_styles = iter([(INK2, "--"), ("#eb6834", ":"), ("#9b9a94", "-.")])
     style = {n: next(ref_styles) if n.startswith("ref_") else (cmap(i), "-") for i, n in enumerate(names)}
-    dates = START + pd.to_timedelta(np.arange(END_DAY + 1), "D")
+    dates = START + pd.to_timedelta(np.arange(C.LAST_DAY + 1), "D")
     fig, axes = plt.subplots(2, 2, figsize=(16, 10), facecolor="#fcfcfb")
     panels = [(axes[0, 0], "hosp", real["hosp"].to_numpy(), "kórházi COVID-betegek (fő)"),
               (axes[0, 1], "deaths", real["deaths"].to_numpy(), "kumulált COVID-halálozás (fő)"),
@@ -171,7 +192,8 @@ def plot(curves, real, szte, reg):
             ax.plot(a.index, a, color=c, ls=ls, lw=1.6, label=n)
     ax.plot(szte.loc[:dates[-1]].index, szte.loc[:dates[-1]], color=INK, lw=2.4, marker="o", ms=3, label="SZTE (valós)")
     ax.set_ylabel("kieső dolgozók a mért körben (%)", color=INK2)
-    ax.set_title("Validáció: HCW-kiesés (nem illesztési cél)", fontsize=10, color=INK)
+    ax.axvline(C.day_to_date(WAVES["w2"][1]), color=GRID, lw=1, ls=":")
+    ax.set_title("HCW-kiesés: illesztési cél csak 2021-01-31-ig", fontsize=10, color=INK)
     axes[0, 0].legend(fontsize=7, frameon=False, ncol=2)
     for a in axes.ravel():
         a.grid(alpha=0.4, color=GRID)
@@ -179,7 +201,7 @@ def plot(curves, real, szte, reg):
         a.set_facecolor("#fcfcfb")
         for sp in ("top", "right"):
             a.spines[sp].set_visible(False)
-    fig.suptitle("panSim újraillesztés: forgatókönyvek a valós adat mellett (futások átlaga, 2020-09-23 – 2021-06-30)",
+    fig.suptitle("panSim újraillesztés: forgatókönyvek a valós adat mellett (futások átlaga, 2020-09-23 – 2021-09-20)",
                  fontsize=12, color=INK)
     fig.tight_layout()
     fig.savefig(OUT / "refit_eval.png", dpi=130, facecolor="#fcfcfb")

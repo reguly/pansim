@@ -1,0 +1,28 @@
+# panSim újraillesztés, 3. kör (README.md): vissza a validált progresszióhoz, új célokkal.
+#
+# Új célok (2026-12-04-i visszajelzés): az SZTE-kiesés csak a 2020 őszi hullámban megbízható (később a dolgozók
+# gyakran betegen is dolgoztak), ezért a HCW-cél csak 2021-01-31-ig számít; a populáció a koronahunhoz a teljes
+# megfigyelt évben (2021-09-20-ig).
+#
+# Kiindulás: covidExcl_focusJEK_hospInf10 (validált progresszió, kizárólagos JEK, kórházi fertőzőképesség 1,0).
+# Az őszi kiesést ez hozza a legjobban (csúcs 9,1% / 10,0%, plató 3,3% / 3,2%, RMSE 1,53), a teljes éves halálozás
+# 1,00, de a 2. hullám túl nagy (kórházi csúcs 1,18, halálozás 1,22), a 3. túl kicsi (0,79 / 0,83).
+# Az irodalmi progresszió (r0-r2a körök) a 2. hullám alakját rontja, a platót 35%-kal túllövi; azt félretesszük.
+#
+# Rács: vad típus 0,93 / 0,95 / 0,97 (most 0,98) x alfa 1,85 / 1,95, kórházi fertőzőképesség 1,0; és két
+# forgatókönyv 0,7-es kórházi fertőzőképességgel, a mostani vad típussal. Minden más a validált beállítás
+# (progressions_Jun17_tune, alfa-impulzus 2021-02-02-n, delta és később 2,05,2,58,...; a halálozási szorzó nincs
+# megadva, mint a validált futásokban), kizárólagos JEK, a JEK dolgozóit mérve.
+#
+# Futtatás a repó gyökeréből, 10 futás x 52 hét (kb. 3,5 óra):
+#   N_RUNS=10 WEEKS=52 SCENARIOS=experiments/refit_2waves/scenarios_round3.yaml sbatch experiments/refit_2waves/run_refit.sbatch
+# Kiértékelés:  python experiments/refit_2waves/refit_eval.py --elotag r3_
+
+r3_w093_a185: "--hcwFocus 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitals 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitalsExclusive 1 --progression inputConfigFiles/progressions_Jun17_tune/transition_config_hospInf10.json --infectiousnessMultiplier 0.93,1.85,2.05,2.58,4.32,6.8,6.8"
+r3_w093_a195: "--hcwFocus 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitals 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitalsExclusive 1 --progression inputConfigFiles/progressions_Jun17_tune/transition_config_hospInf10.json --infectiousnessMultiplier 0.93,1.95,2.05,2.58,4.32,6.8,6.8"
+r3_w095_a185: "--hcwFocus 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitals 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitalsExclusive 1 --progression inputConfigFiles/progressions_Jun17_tune/transition_config_hospInf10.json --infectiousnessMultiplier 0.95,1.85,2.05,2.58,4.32,6.8,6.8"
+r3_w095_a195: "--hcwFocus 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitals 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitalsExclusive 1 --progression inputConfigFiles/progressions_Jun17_tune/transition_config_hospInf10.json --infectiousnessMultiplier 0.95,1.95,2.05,2.58,4.32,6.8,6.8"
+r3_w097_a185: "--hcwFocus 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitals 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitalsExclusive 1 --progression inputConfigFiles/progressions_Jun17_tune/transition_config_hospInf10.json --infectiousnessMultiplier 0.97,1.85,2.05,2.58,4.32,6.8,6.8"
+r3_w097_a195: "--hcwFocus 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitals 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitalsExclusive 1 --progression inputConfigFiles/progressions_Jun17_tune/transition_config_hospInf10.json --infectiousnessMultiplier 0.97,1.95,2.05,2.58,4.32,6.8,6.8"
+r3_h07_w098_a185: "--hcwFocus 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitals 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitalsExclusive 1 --progression inputConfigFiles/progressions_Jun17_tune/transition_config_hospInf07.json --infectiousnessMultiplier 0.98,1.85,2.05,2.58,4.32,6.8,6.8"
+r3_h07_w098_a195: "--hcwFocus 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitals 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitalsExclusive 1 --progression inputConfigFiles/progressions_Jun17_tune/transition_config_hospInf07.json --infectiousnessMultiplier 0.98,1.95,2.05,2.58,4.32,6.8,6.8"

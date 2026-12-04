@@ -4,6 +4,12 @@
 az átfertőződése reális, és ellenőrzésként az SZTE-kiesést is hozza. Ez lesz az új baseline, és erre kalibráljuk
 újra az ODE-t.
 
+**Módosított célok (2026-12-04, a 3. körtől):** az SZTE-kiesés csak a 2020 őszi hullámban megbízható (később a
+dolgozók gyakran betegen is dolgoztak, hogy az ellátás ne álljon le), ezért a HCW-cél csak 2021-01-31-ig számít
+(csúcs, plató, RMSE). A populációs görbék a koronahunhoz a teljes megfigyelt évben (2021-09-20-ig) illeszkedjenek.
+A kizárólagos COVID-centrum (JEK) marad. A `refit_eval.py` ehhez a teljes éves mutatókat (`H_r_ev`, `H_rmse_ev`,
+`hal_ev_arany`) és két összesített eltérést (`pop_elteres`, `kieses_elteres`) is számol.
+
 ## Miért kell?
 
 - **A kizárólagos JEK nem elég.** A kizárólagos JEK és az 1,0-s kórházi fertőzőképesség
@@ -113,6 +119,44 @@ Két fő ok valószínű:
 Kisebb hatású a kizárólagos JEK (a többi kórház fertőzési láncai, amelyekre a lezárás nem hat, eltűnnek) és a
 kórházi fertőzőképesség 1,0. A 2a kör csak a kórházi tartózkodást változtatja.
 
+**A 2a kör eredménye** (10 futás): a kórházi tartózkodás nem okozza az alakhibát. 10 nappal a 2. hullám kórházi
+csúcsa 3 nappal későbbi (nov. 23.), a szintek változatlanok (0,98 / 1,04, halálozás 1,02 / 0,93, RMSE 22,1 -> 19,9),
+de a jan. 31. / csúcs arány ugyanúgy 0,24, mert az új fertőzések decemberben ugyanolyan gyorsan fogynak
+(−2,2%/nap). A maradék ok tehát a terjedés időbelisége (generációs idő, a tünetesek viselkedése).
+
+**Állapothossz-korlát** (`src/tools/progressionMatrices/basicLengthAbstract.cpp`): a panSim az állapot hosszát
+csonkolt geometriai eloszlásból sorsolja: k ~ Geom(p), újrasorsolás, amíg k > `maxlength`, a hossz k + 1 nap. A p-t
+betöltéskor secant-módszer keresi úgy, hogy az átlag az `avgLength` legyen. `maxlength` = 20 mellett az átlag
+legfeljebb kb. 11 nap lehet. Nagyobb `avgLength`-nél a secant elszáll (p kb. 1e19, NaN), a `p > 1` ellenőrzés
+figyelmeztetés nélkül p = 1 / avgLength-re állítja vissza, és a csonkolás miatt a tényleges átlag jóval kisebb:
+
+| `avgLength` (max 20) | tényleges átlag | medián | megjegyzés |
+|---|---|---|---|
+| 7 | 7,2 nap | 6 | rendben |
+| 10 | 10,4 nap | 10 | majdnem egyenletes 1–21 nap között |
+| 12 | 8,0 nap | 7 | `r2a_los12`: kórházi betegnap x 0,65, ezért esett a szint 0,60-ra |
+| 14 | 8,4 nap | 7 | a validált progresszió R_h-ja (`progressions_Jun17_tune`, `progressions`) |
+
+A secant a betöltéskor k <= max - 1-gyel számol, a sorsolás k <= max-ot enged, ezért a tényleges átlag kicsit nagyobb a
+megadottnál (7 -> 7,2). Kb. 10 napnál hosszabb állapothoz a `maxlength`-et is növelni kell.
+A validált progresszióban ugyanez érinti az R-t is (`avgLength` 21, `maxlength` 42: tényleges átlag kb. 15 nap).
+
+**A 3. kör kiindulása** (a módosított célokkal újraértékelve, 20 futás, 52 hét):
+
+| beállítás | kórház r / RMSE (év) | halálozás (év) | 2. h. kórház / halálozás | 3. h. kórház / halálozás | kiesés csúcsa | plató | kiesés RMSE (ősz) |
+|---|---|---|---|---|---|---|---|
+| `covidExcl_focusJEK_hospInf10` | 0,97 / 18,2 | 1,00 | 1,18 / 1,22 | 0,79 / 0,83 | 9,1% (+10 nap) | 3,3% | 1,53 |
+| `baseline_focusJEK` | 0,99 / 11,2 | 1,00 | 0,99 / 1,11 | 0,86 / 0,91 | 3,3% (+20 nap) | 0,9% | 4,28 |
+| `r2a_los10` (2021-06-30-ig) | 0,96 / 19,7 | 0,97 | 0,98 / 1,02 | 1,04 / 0,93 | 10,4% (+3 nap) | 4,3% | 2,07 |
+| SZTE | | | | | 10,0% (nov. 9.) | 3,2% | |
+
+Az őszi kiesést a `covidExcl_focusJEK_hospInf10` hozza a legjobban, és a teljes éves halálozása is pontos; csak a
+hullámok megoszlása rossz. Az irodalmi progressziót (0–2a. kör) félretesszük: a 2. hullám alakját rontja, és a platót
+kb. 35%-kal túllövi. Amit ezzel feladunk: az irodalmi tünetmentes arány (0,53 a 0,35–0,40 helyett) és IFR; az
+átfertőződés (kb. 31%) kérdése nyitva marad. A 3. kör a vad típus és az alfa fertőzőképességével a hullámok
+megoszlását hangolja (kevesebb 2. hullámos fertőzés -> több fogékony a 3. hullámra), és a 0,7-es kórházi
+fertőzőképességet is kipróbálja.
+
 ## Lépések
 
 | kör | mit illesztünk | célok | fájl |
@@ -122,6 +166,7 @@ kórházi fertőzőképesség 1,0. A 2a kör csak a kórházi tartózkodást vá
 | 1b | kórházi fertőzőképesség 1,0 rögzítve; vad típus 1,13 / 1,17 / 1,21 x alfa 2,10 / 2,30, januári alfa, 10 futás | mindkét hullám kórházi csúcsa és halálozása, HCW-kiesés | `scenarios_round1b.yaml` |
 | 1c | finomrács: vad típus 1,14 / 1,16 x alfa 2,14 / 2,17 / 2,20, 10 futás | mint az 1b | `scenarios_round1c.yaml` |
 | 2a | a 2. hullám alakja: kórházi tartózkodás (I5_h, I6_h) 10 / 12 nap a 7 helyett, azonos kórházi betegnappal és IFR-rel, az `r1c_w114_a220` alapján, 10 futás | kórházi csúcs ideje, jan. 31. / csúcs | `scenarios_round2a.yaml` |
+| 3 | validált progresszió, kizárólagos JEK; vad típus 0,93 / 0,95 / 0,97 x alfa 1,85 / 1,95 (kórházi fert. 1,0), és kórházi fert. 0,7 a mostani vad típussal; 10 futás x 52 hét | teljes éves kórházi görbe és halálozás, hullámonkénti megoszlás; őszi HCW-kiesés | `scenarios_round3.yaml` |
 | 1 | vad típus: fertőzőképesség × lefolyás (3 × 3 rács + a mostani érték) | 2. hullám kórházi csúcsa és alakja, átfertőződés | `scenarios_step1.yaml` |
 | 2 | vad típus: halálozási szorzó | 2. hullám halálozása | (az 1. kör után) |
 | 3 | alfa: fertőzőképesség × lefolyás, majd halálozás | 3. hullám kórházi csúcsa, halálozása | (a 2. kör után) |
@@ -142,8 +187,8 @@ N_RUNS=20 WEEKS=52 SCENARIOS=... sbatch experiments/refit_2waves/run_refit.sbatc
 Az eredményeket (`experiments/refit_2waves/results/`) kézzel kell átmásolni, utána helyben:
 
 ```
-scp -r "cl:~/PanSim/pansim/experiments/refit_2waves/results/r1b_*" ./experiments/refit_2waves/results/
-python experiments/refit_2waves/refit_eval.py [--elotag r1b_] [--cel-arany 0.15]
+scp -r "cl:~/PanSim/pansim/experiments/refit_2waves/results/r3_*" ./experiments/refit_2waves/results/
+python experiments/refit_2waves/refit_eval.py [--elotag r3_] [--cel-arany 0.15]
 python experiments/refit_2waves/plot_candidate.py [r1c_w114_a220]   # egy forgatókönyv és a valós adatok, 4 panel
 ```
 
