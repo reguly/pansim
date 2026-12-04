@@ -20,7 +20,7 @@ from pansim_common.plots import GRID, INK, INK2, REAL, SIM  # noqa: E402
 
 RESULTS = HERE / "results"
 OUT = HERE / "outputs"
-END = C.FIT_END_DAY  # 2021-06-30
+END = C.LAST_DAY  # 2021-09-20 (a populációs cél a teljes évre szól; a 26 hetes futások addig érnek, ameddig)
 
 
 def band(ax, d, col, scale=1.0):
@@ -81,7 +81,7 @@ def main():
     band(a3, d, "kieses")
     szte = R.load_szte()
     a3.plot(szte.index, szte.values, **REAL)
-    style(a3, f"Kieső dolgozók a JEK-en (n = {int(d['FHCW'].iloc[0])})", "a dolgozók %-a")
+    style(a3, f"Kieső dolgozók a JEK-en (n = {int(d['FHCW'].iloc[0])}); cél csak jan. 31-ig", "a dolgozók %-a")
     p0, p1 = (pd.Timestamp(t) for t in C.PLATEAU)
     a3.axvspan(p0, p1, color=GRID, alpha=0.5, lw=0)
     a3.text(p0 + (p1 - p0) / 2, a3.get_ylim()[1] * 0.97, "plató", ha="center", va="top", fontsize=8, color=INK2)

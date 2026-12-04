@@ -1,0 +1,19 @@
+# panSim újraillesztés, 3b kör (README.md): megerősítés 20 futással a 3. kör legjobbjai között.
+#
+# A 3. körben (10 futás) a vad típus a 2. hullámot állítja (kórházi csúcs 0,93 -> kb. 0,92, 0,95 -> 1,03,
+# 0,97 -> 1,12; a két alfára átlagolva, mert az alfa a 2. hullámra nem hat), az alfa 1,95 túl sok (3. hullám 1,1-1,3,
+# éves halálozás 1,10-1,14), 1,85 kicsit kevés 0,95-nél (0,88). Az őszi kiesés mindenhol 80-89% (csúcs) és 91-97%
+# (plató) az SZTE-hez képest. A 10 futás zaja (hullámcsúcs szórása futásonként 0,08-0,19) a legjobb jelöltek közötti
+# különbséggel azonos nagyságú, ezért itt 20 futás.
+#
+# Rács: vad típus 0,94 / 0,95 x alfa 1,87 / 1,90; minden más a 3. körrel azonos (validált progresszió és alfa-impulzus,
+# kórházi fertőzőképesség 1,0, kizárólagos JEK, a JEK dolgozóit mérve).
+#
+# Futtatás a repó gyökeréből, 20 futás x 52 hét (kb. 3,5 óra):
+#   N_RUNS=20 WEEKS=52 SCENARIOS=experiments/refit_2waves/scenarios_round3b.yaml sbatch experiments/refit_2waves/run_refit.sbatch
+# Kiértékelés:  python experiments/refit_2waves/refit_eval.py --elotag r3b_
+
+r3b_w094_a187: "--hcwFocus 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitals 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitalsExclusive 1 --progression inputConfigFiles/progressions_Jun17_tune/transition_config_hospInf10.json --infectiousnessMultiplier 0.94,1.87,2.05,2.58,4.32,6.8,6.8"
+r3b_w094_a190: "--hcwFocus 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitals 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitalsExclusive 1 --progression inputConfigFiles/progressions_Jun17_tune/transition_config_hospInf10.json --infectiousnessMultiplier 0.94,1.90,2.05,2.58,4.32,6.8,6.8"
+r3b_w095_a187: "--hcwFocus 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitals 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitalsExclusive 1 --progression inputConfigFiles/progressions_Jun17_tune/transition_config_hospInf10.json --infectiousnessMultiplier 0.95,1.87,2.05,2.58,4.32,6.8,6.8"
+r3b_w095_a190: "--hcwFocus 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitals 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitalsExclusive 1 --progression inputConfigFiles/progressions_Jun17_tune/transition_config_hospInf10.json --infectiousnessMultiplier 0.95,1.90,2.05,2.58,4.32,6.8,6.8"

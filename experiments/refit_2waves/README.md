@@ -157,6 +157,37 @@ kb. 35%-kal túllövi. Amit ezzel feladunk: az irodalmi tünetmentes arány (0,5
 megoszlását hangolja (kevesebb 2. hullámos fertőzés -> több fogékony a 3. hullámra), és a 0,7-es kórházi
 fertőzőképességet is kipróbálja.
 
+**A 3. kör eredménye** (10 futás, 52 hét; kiesés az SZTE-hez viszonyítva):
+
+| forgatókönyv | kórházi csúcs 2. / 3. h. | halálozás 2. / 3. h. | halálozás (év) | kórház RMSE (év) | kiesés csúcs / plató | eltérés pop. / kiesés |
+|---|---|---|---|---|---|---|
+| `r3_w093_a185` | 0,90 / 1,03 | 0,95 / 0,96 | 0,97 | 15,3 | 0,80 / 0,96 | 0,05 / 0,15 |
+| `r3_w093_a195` | 0,94 / 1,30 | 1,03 / 1,21 | 1,14 | 28,5 | 0,79 / 0,91 | 0,14 / 0,18 |
+| `r3_w095_a185` | 1,07 / 0,88 | 1,11 / 0,88 | 0,98 | 14,3 | 0,88 / 0,91 | 0,09 / 0,12 |
+| `r3_w095_a195` | 0,98 / 1,20 | 1,02 / 1,15 | 1,10 | 22,7 | 0,82 / 0,96 | 0,10 / 0,13 |
+| `r3_w097_a185` | 1,08 / 0,91 | 1,15 / 0,90 | 1,00 | 11,7 | 0,89 / 0,95 | 0,09 / 0,09 |
+| `r3_w097_a195` | 1,15 / 1,09 | 1,17 / 1,08 | 1,12 | 15,5 | 0,88 / 0,97 | 0,12 / 0,08 |
+| `r3_h07_w098_a185` | 1,11 / 0,88 | 1,20 / 0,86 | 1,00 | 14,9 | 0,82 / 0,83 | 0,12 / 0,22 |
+| `r3_h07_w098_a195` | 1,09 / 1,06 | 1,17 / 1,01 | 1,08 | 12,4 | 0,78 / 0,76 | 0,08 / 0,30 |
+| `baseline_focusJEK` (20 futás) | 0,99 / 0,86 | 1,11 / 0,91 | 1,00 | 11,2 | 0,33 / 0,28 | 0,08 / 2,31 |
+| `covidExcl_focusJEK_hospInf10` (20 futás) | 1,18 / 0,79 | 1,22 / 0,83 | 1,00 | 18,2 | 0,91 / 1,02 | 0,17 / 0,06 |
+
+- Először van olyan beállítás, ami a populációt (eltérés 0,05–0,09) és az őszi kiesést (0,09–0,15) egyszerre hozza.
+- A vad típus a 2. hullámot állítja: a kórházi csúcs a két alfára átlagolva 0,93-nál kb. 0,92, 0,95-nél 1,03,
+  0,97-nél 1,12 (az alfa a 2. hullámra nem hat, az a185 és az a195 közti különbség ott zaj). A 2. hullám halálozása
+  5–7%-kal a kórházi csúcs fölött van, mint a validált baseline-ban.
+- Az alfa 1,95 túl sok (3. hullám 1,1–1,3, éves halálozás 1,10–1,14), az 1,85 0,95-ös vad típusnál kicsit kevés.
+- A 0,7-es kórházi fertőzőképesség kiesik: a kiesés csúcsa és platója is csökken (0,76–0,83), a 2. hullám így is nagy.
+- Zaj: a hullámcsúcs futásonként 0,08–0,19 szórású, a 10 futás átlaga tehát kb. ±0,04. A legjobb jelöltek közti
+  különbség ekkora, ezért a 3b kör 20 futással dönt.
+- Ami marad: a 2. hullám lecsengése december–januárban gyorsabb a valósnál (jan. végén kb. a valós fele), és a
+  kiesés a modellben 0-ról indul, a valóságban októberben már a plató szintjén van (a plató átlaga stimmel, az alakja
+  nem). Mindkettő a validált beállítás régi tulajdonsága.
+
+**3b kör:** vad típus 0,94 / 0,95 x alfa 1,87 / 1,90, 20 futás x 52 hét (`scenarios_round3b.yaml`). Ebből választjuk a
+végső jelöltet (új `PARAM_SET`). A 2. hullám halálozásának túllövése egy vad típusra adott halálozási szorzóval
+(kb. 0,94) korrigálható lenne; mivel a zajjal azonos nagyságú, most kimarad.
+
 ## Lépések
 
 | kör | mit illesztünk | célok | fájl |
@@ -167,6 +198,7 @@ fertőzőképességet is kipróbálja.
 | 1c | finomrács: vad típus 1,14 / 1,16 x alfa 2,14 / 2,17 / 2,20, 10 futás | mint az 1b | `scenarios_round1c.yaml` |
 | 2a | a 2. hullám alakja: kórházi tartózkodás (I5_h, I6_h) 10 / 12 nap a 7 helyett, azonos kórházi betegnappal és IFR-rel, az `r1c_w114_a220` alapján, 10 futás | kórházi csúcs ideje, jan. 31. / csúcs | `scenarios_round2a.yaml` |
 | 3 | validált progresszió, kizárólagos JEK; vad típus 0,93 / 0,95 / 0,97 x alfa 1,85 / 1,95 (kórházi fert. 1,0), és kórházi fert. 0,7 a mostani vad típussal; 10 futás x 52 hét | teljes éves kórházi görbe és halálozás, hullámonkénti megoszlás; őszi HCW-kiesés | `scenarios_round3.yaml` |
+| 3b | megerősítés: vad típus 0,94 / 0,95 x alfa 1,87 / 1,90, 20 futás x 52 hét | mint a 3. kör; a végső jelölt kiválasztása | `scenarios_round3b.yaml` |
 | 1 | vad típus: fertőzőképesség × lefolyás (3 × 3 rács + a mostani érték) | 2. hullám kórházi csúcsa és alakja, átfertőződés | `scenarios_step1.yaml` |
 | 2 | vad típus: halálozási szorzó | 2. hullám halálozása | (az 1. kör után) |
 | 3 | alfa: fertőzőképesség × lefolyás, majd halálozás | 3. hullám kórházi csúcsa, halálozása | (a 2. kör után) |
@@ -187,9 +219,9 @@ N_RUNS=20 WEEKS=52 SCENARIOS=... sbatch experiments/refit_2waves/run_refit.sbatc
 Az eredményeket (`experiments/refit_2waves/results/`) kézzel kell átmásolni, utána helyben:
 
 ```
-scp -r "cl:~/PanSim/pansim/experiments/refit_2waves/results/r3_*" ./experiments/refit_2waves/results/
-python experiments/refit_2waves/refit_eval.py [--elotag r3_] [--cel-arany 0.15]
-python experiments/refit_2waves/plot_candidate.py [r1c_w114_a220]   # egy forgatókönyv és a valós adatok, 4 panel
+scp -r "cl:~/PanSim/pansim/experiments/refit_2waves/results/r3b_*" ./experiments/refit_2waves/results/
+python experiments/refit_2waves/refit_eval.py [--elotag r3b_] [--cel-arany 0.15]
+python experiments/refit_2waves/plot_candidate.py [r3b_w095_a187]   # egy forgatókönyv és a valós adatok, 4 panel, teljes év
 ```
 
 A kimenet `outputs/refit_eval.csv`, `.md` és `.png`, gitignored, mert az SZTE-görbe bizalmas. A két referencia
@@ -202,4 +234,4 @@ ott is keres (pl. `--elotag r0_`).
 1. **Átfertőződési célszám** (`--cel-arany`): a regisztrált esetek és a fertőzések aránya 2021-06-30-ig, vagy
    szeroprevalencia egy adott napon. Peti / irodalom. Enélkül a súlyosság és az átfertőződés nem választható szét.
 2. Témavezetői jóváhagyás az újraillesztésre és arra, hogy a kizárólagos JEK a baseline része legyen.
-3. Illesztési végpont: 2021-06-30 (most) vagy a teljes év.
+3. ~~Illesztési végpont~~: a 3. körtől a teljes év (2021-09-20-ig) a populációra, az SZTE-kiesésre csak 2021-01-31-ig.
