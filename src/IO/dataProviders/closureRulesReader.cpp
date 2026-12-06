@@ -96,6 +96,12 @@ namespace {
         spec.name = legacyString(requireMember(obj, "name", ctx), ctx, "name");
         ctx.setName(spec.name);
         spec.kind = npi::legacyKindFromName(spec.name);
+        // Legacy rules ignore unknown members, but these two would silently be ignored although they look effective.
+        for (const char* typedOnly : { "scope", "adherence" })
+            if (findMember(obj, typedOnly) != nullptr)
+                throw CustomErrors(ctx.where(typedOnly) + ": only typed rules (with a \"type\" member) support '" + typedOnly
+                                   + "'; this legacy rule would ignore it. Write the rule in the typed format "
+                                     "(tools/closure_rules_upgrade.py converts legacy rules)");
         spec.conditionType = legacyString(requireMember(obj, "conditionType", ctx), ctx, "conditionType");
         spec.trigger.type = legacyTriggerType(spec.conditionType, ctx);
         spec.trigger.threshold = legacyNumber<double>(requireMember(obj, "threshold", ctx), ctx, "threshold");

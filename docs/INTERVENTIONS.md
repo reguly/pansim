@@ -113,7 +113,7 @@ Runs are reproducible bit for bit on CPU (for a fixed number of threads) and on 
 
 ## 8. Legacy rules
 
-A rule without `type` has the eight members `name`, `conditionType`, `threshold`, `threshold2`, `parameter`, `closeAfter`, `openAfter`, `locationTypesToClose`. Its `name` selects the intervention: `Masks`, `Curfew`, `HolidayMode`, `QuarantineImmune`, `LockdownNonvacc`, `QuarantinePolicy`, `SchoolAgeRestriction`, `ExposeToMutation`, `ReduceMovement`, `TestingProb`. **Any other name is a generic closure** of `locationTypesToClose` (at most 9 types). This list is frozen: new interventions exist only as typed rules, so that no existing file changes meaning.
+A rule without `type` has the eight members `name`, `conditionType`, `threshold`, `threshold2`, `parameter`, `closeAfter`, `openAfter`, `locationTypesToClose`. Other members are ignored, as before, except `scope` and `adherence`: a legacy rule cannot apply them, so they are an error rather than silently national and fully followed. Its `name` selects the intervention: `Masks`, `Curfew`, `HolidayMode`, `QuarantineImmune`, `LockdownNonvacc`, `QuarantinePolicy`, `SchoolAgeRestriction`, `ExposeToMutation`, `ReduceMovement`, `TestingProb`. **Any other name is a generic closure** of `locationTypesToClose` (at most 9 types). This list is frozen: new interventions exist only as typed rules, so that no existing file changes meaning.
 
 | Legacy member | Meaning | Typed equivalent |
 |---|---|---|

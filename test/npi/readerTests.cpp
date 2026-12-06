@@ -89,8 +89,11 @@ namespace {
         CHECK(m.parameter.empty());
         CHECK(m.locationTypes.empty());
 
-        // Unknown members are ignored in legacy rules
+        // Unknown members are ignored in legacy rules, except the typed-only "scope" and "adherence"
         CHECK(one(legacy("x", "0", ", \"_comment\": \"hello\", \"whatever\": 3")).kind == npi::Kind::CloseLocations);
+        CHECK_THROWS(one(legacy("SchoolAgeRestriction", "14", ", \"scope\": {\"regions\": [\"HU110\"]}")), "rule #0 ('SchoolAgeRestriction')",
+            "member 'scope'", "only typed rules");
+        CHECK_THROWS(one(legacy("venues", "0", ", \"adherence\": 0.5")), "member 'adherence'", "only typed rules");
 
         // Fraction triggers
         auto h = one(

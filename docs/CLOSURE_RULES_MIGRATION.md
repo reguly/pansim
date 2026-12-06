@@ -12,6 +12,7 @@ Differences you may see:
 |---|---|---|
 | A rule without `threshold2` reads it as 0 and prints one warning per file. Before, this was undefined behaviour; the old binary also read 0 in a test. | 590 rules in older files. | `41f3aea` |
 | A missing member other than `threshold2`, `parameter` or `locationTypesToClose`, or a value of the wrong JSON type (e.g. `"threshold": "49"`), is now an error that names the rule and member. Before, it was undefined behaviour or silently 0. | No known file. | `41f3aea` |
+| A legacy rule with a `scope` or `adherence` member is an error (these exist only for typed rules; a legacy rule would ignore them). | No known file. | phase 3 |
 | After a curfew ends, agents are no longer held at their location until the old curfew end every morning (L6). | Runs in which a `Curfew` rule ends. | `cebbaa1` |
 | When the school age limit refuses a school trip and the agent draws another activity, that activity is checked on its own; before, it was always treated as closed (L10). | Runs with `SchoolAgeRestriction` (both Hungarian files). | `d0fb5fc` |
 | CPU runs with more than one thread: the agent lists of the first locations were read from the previous step when location 0 was empty. | Multi-threaded CPU runs. | `7a0cee4` |
