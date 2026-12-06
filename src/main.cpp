@@ -1,5 +1,6 @@
 #include "runtime/simulationRuntime.h"
 #include "timing.h"
+#include "util.h"
 
 #include <iostream>
 
@@ -19,6 +20,7 @@ int main(int argc, char** argv) {
         bootstrap.engine->runSimulation();
         END_PROFILING("runSimulation");
         Timing::report();
+        Util::releaseBuffers();
     } catch (const std::exception& e) {
         std::cerr << e.what();
         return EXIT_FAILURE;

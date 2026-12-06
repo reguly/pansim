@@ -11,6 +11,15 @@ thrust::device_vector<unsigned> Util::reduced_keys;
 thrust::device_vector<float> Util::reduced_values_float;
 thrust::device_vector<unsigned> Util::reduced_values_unsigned;
 
+void Util::releaseBuffers() {
+    reduced_keys.clear();
+    reduced_keys.shrink_to_fit();
+    reduced_values_float.clear();
+    reduced_values_float.shrink_to_fit();
+    reduced_values_unsigned.clear();
+    reduced_values_unsigned.shrink_to_fit();
+}
+
 template <>
 thrust::device_vector<float>& Util::getBuffer(float valtype) {
     return reduced_values_float;

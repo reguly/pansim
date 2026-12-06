@@ -38,6 +38,9 @@ public:
     static thrust::device_vector<float> reduced_values_float;
     template <typename Count_t>
     static thrust::device_vector<Count_t>& getBuffer(Count_t valtype);
+    // Frees the static reduction buffers. Call before the program exits: static device vectors destroyed after
+    // the CUDA runtime has unloaded abort with cudaErrorCudartUnloading.
+    static void releaseBuffers();
     static void updatePerLocationAgentLists(const thrust::device_vector<unsigned>& locationOfAgents,
         thrust::device_vector<unsigned>& locationIdsOfAgents,
         thrust::device_vector<unsigned>& locationAgentList,
