@@ -246,8 +246,41 @@ namespace {
             "cannot be combined");
     }
 
+    void phase3() {
+        auto oh = one(typed("openingHours", "\"locationTypes\": [5, 6], \"closedFrom\": \"23:00\", \"closedUntil\": \"06:00\""));
+        CHECK(oh.kind == npi::Kind::OpeningHours && oh.closedFrom == 23 * 60 && oh.closedUntil == 360 && !oh.includeEssential);
+        CHECK_THROWS(one(typed("openingHours", "\"locationTypes\": [5], \"closedFrom\": \"23:00\", \"closedUntil\": \"23:00\"")),
+            "must differ");
+        CHECK_THROWS(one(typed("openingHours", "\"locationTypes\": [5], \"closedFrom\": \"23:00\"")), "'closedUntil'", "missing");
+
+        auto sc = one(typed("closeLocations", "\"locationTypes\": [5], \"scope\": {\"regions\": [\"HU110\", \"ES511\"]}"));
+        CHECK((sc.scopeRegions == std::vector<std::string>{ "HU110", "ES511" }));
+        CHECK(one(typed("closeLocations", "\"locationTypes\": [5]")).scopeRegions.empty());
+        CHECK(one(typed("curfew", "\"from\": \"20:00\", \"until\": \"05:00\", \"scope\": {\"regions\": [\"A\"]}, \"adherence\": 0.8"))
+                  .adherence == 0.8);
+        CHECK(one(typed("stayHome", "\"target\": {\"ageMin\": 65}")).adherence == 1.0);
+        CHECK(one(typed("stayHome", "\"target\": {\"vaccinated\": false}")).targetVaccinated == 0);
+        CHECK(one(typed("stayHome", "\"target\": {\"vaccinated\": true}")).targetVaccinated == 1);
+        CHECK(one(typed("stayHome", "\"target\": {\"ageMin\": 1}")).targetVaccinated == -1);
+        CHECK_THROWS(one(typed("schoolAgeLimit", "\"minAgeExcluded\": 14, \"scope\": {\"regions\": [\"A\"]}")),
+            "'scope'", "not supported for type 'schoolAgeLimit'");
+        CHECK_THROWS(one(typed("closeLocations", "\"locationTypes\": [5], \"adherence\": 0.5")), "'adherence'",
+            "not supported for type 'closeLocations'");
+        CHECK_THROWS(one(typed("closeLocations", "\"locationTypes\": [5], \"scope\": {\"regions\": []}")), "non-empty array");
+        CHECK_THROWS(one(typed("closeLocations", "\"locationTypes\": [5], \"scope\": [\"A\"]")), "expected an object");
+        CHECK_THROWS(one(typed("closeLocations", "\"locationTypes\": [5], \"scope\": {\"region\": [\"A\"]}")), "unknown member 'region'");
+        CHECK_THROWS(one(typed("stayHome", "\"target\": {\"ageMin\": 65}, \"adherence\": 1.2")), "'adherence'", "outside");
+        std::string codes;
+        for (int k = 0; k < 65; k++) codes += std::string(k ? "," : "") + "\"R" + std::to_string(k) + "\"";
+        CHECK_THROWS(read(typed("closeLocations", "\"locationTypes\": [5], \"scope\": {\"regions\": [" + codes + "]}")),
+            "65 distinct region codes", "at most 64");
+        std::string locRules;
+        for (int k = 0; k < 17; k++) locRules += std::string(k ? "," : "") + typed("capacityLimit", "\"locationTypes\": [5], \"share\": 0.5");
+        CHECK_THROWS(read(locRules), "17 accessCertificate, capacityLimit and openingHours rules", "at most 16");
+    }
+
     void typedErrors() {
-        CHECK_THROWS(one(typed("capacity", "")), "unknown intervention type 'capacity'", "closeLocations", "capacityLimit");
+        CHECK_THROWS(one(typed("capacity", "")), "unknown intervention type 'capacity'", "closeLocations", "capacityLimit", "openingHours");
         CHECK_THROWS(one("{\"type\": \"holidayMode\"}"), "'trigger'", "missing");
         CHECK_THROWS(one("{\"type\": \"holidayMode\", \"trigger\": {\"type\": \"weekly\"}}"), "unknown trigger type 'weekly'");
         CHECK_THROWS(one("{\"type\": \"holidayMode\", \"trigger\": {\"type\": \"dateRange\", \"startDay\": 3}}"), "'durationDays'", "missing");
@@ -310,6 +343,7 @@ int main(int argc, char** argv) {
     typedRules();
     typedErrors();
     newInterventions();
+    phase3();
     std::cout << (failures == 0 ? "npiReaderTests: all " : "npiReaderTests: FAILED ") << (failures == 0 ? checks : failures)
               << (failures == 0 ? " checks passed" : " of " + std::to_string(checks) + " checks failed") << '\n';
     return failures == 0 ? 0 : 1;

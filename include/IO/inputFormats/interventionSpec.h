@@ -25,8 +25,9 @@ namespace npi {
         Masks,               // infectiousness multiplier on chosen location types
         Teleworking,         // share of workers who stay home
         StayHome,            // targeted agents only make allowed trips
-        AccessCertificate,   // only immune agents may enter chosen location types
-        CapacityLimit        // per-visit thinning to a share of normal occupancy
+        AccessCertificate,   // only vaccinated (or recovered) agents may enter chosen location types
+        CapacityLimit,       // per-visit thinning to a share of normal occupancy
+        OpeningHours         // chosen location types closed in a daily time window
     };
 
     enum class TriggerType { AfterDays, HospitalizedFraction, NewDeadFraction };
@@ -74,7 +75,12 @@ namespace npi {
         unsigned targetAgeMax = 255;
         std::vector<int> targetPreconditions;      // empty: any
         std::vector<int> targetAgentTypes;         // empty: any (agent type IDs)
+        int targetVaccinated = -1;                 // -1: any, 0: never vaccinated, 1: vaccinated at least once
         std::vector<int> allowLocationTypes;
+        unsigned closedFrom = 0;                   // openingHours: minutes after midnight
+        unsigned closedUntil = 0;                  // openingHours: minutes after midnight
+        std::vector<std::string> scopeRegions;     // empty: everywhere; otherwise region codes (--regions file)
+        double adherence = 1.0;                    // share of targeted agents who comply (fixed per agent and rule)
     };
 
     // Value of the "type" member for each kind.
@@ -96,6 +102,7 @@ namespace npi {
         case Kind::StayHome: return "stayHome";
         case Kind::AccessCertificate: return "accessCertificate";
         case Kind::CapacityLimit: return "capacityLimit";
+        case Kind::OpeningHours: return "openingHours";
         }
         return "unknown";
     }
@@ -115,10 +122,23 @@ namespace npi {
         Kind::Teleworking,
         Kind::StayHome,
         Kind::AccessCertificate,
-        Kind::CapacityLimit };
+        Kind::CapacityLimit,
+        Kind::OpeningHours };
 
-    // At most this many stayHome rules per file (they are evaluated per agent in the movement kernel).
-    constexpr int maxStayHomeRules = 8;
+    // Limits on typed rules per file: they are evaluated in fixed-size arrays on the device.
+    constexpr int maxStayHomeRules = 8;     // stayHome
+    constexpr int maxTeleworkRules = 8;     // teleworking
+    constexpr int maxLocationRules = 16;    // accessCertificate + capacityLimit + openingHours
+    constexpr int maxCloseRules = 32;       // closeLocations
+    constexpr int maxMasksRules = 16;       // masks
+    constexpr int maxScopeCodes = 64;       // distinct region codes in "scope" members
+
+    // Kinds that accept "scope" and "adherence".
+    inline bool acceptsScope(Kind k) {
+        return k == Kind::CloseLocations || k == Kind::Masks || k == Kind::AccessCertificate || k == Kind::CapacityLimit
+               || k == Kind::OpeningHours || k == Kind::StayHome || k == Kind::Teleworking || k == Kind::Curfew;
+    }
+    inline bool acceptsAdherence(Kind k) { return k == Kind::StayHome || k == Kind::Curfew || k == Kind::AccessCertificate; }
 
     // Location type ids used by typed rules must be below this bound (they index fixed-size arrays on the device).
     constexpr int maxLocationTypeId = 63;

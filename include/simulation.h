@@ -90,6 +90,7 @@ public:
     unsigned dueWithCOVID;
     double currentMaskValue = 1.0;
     std::map<unsigned, unsigned> agentTypeIdToIndex;// agent type ID (agentTypes.json) -> internal index
+    std::map<std::string, unsigned> locationIdToIndex;// location ID (locations file) -> internal index
     int diagnosticLevel;
     unsigned homeType;
 
@@ -163,9 +164,17 @@ public:
     void toggleLockdownNonvacc(bool enable) { MovementPolicy<Simulation>::lockdownNonvaccActive = enable; }
     // Typed interventions (docs/INTERVENTIONS.md)
     void setNpiMovement(const npi::MovementState& state) { MovementPolicy<Simulation>::npiMovement = state; }
-    void setCurfewOptions(bool sameDayWindow, uint64_t exemptAgentTypes) {
+    void setCurfewOptions(bool sameDayWindow, uint64_t exemptAgentTypes, uint64_t scope = 0, float adherence = 1.0f, uint32_t salt = 0) {
         MovementPolicy<Simulation>::curfewSameDayWindow = sameDayWindow;
         MovementPolicy<Simulation>::curfewExemptAgentTypes = exemptAgentTypes;
+        MovementPolicy<Simulation>::curfewScope = scope;
+        MovementPolicy<Simulation>::curfewAdherence = adherence;
+        MovementPolicy<Simulation>::curfewSalt = salt;
+    }
+    // Region codes (bits) of every location and of every agent's home, for typed rules with a "scope".
+    void setNpiScopes(const thrust::host_vector<uint64_t>& locationScope, const thrust::host_vector<uint64_t>& agentScope) {
+        MovementPolicy<Simulation>::npiLocationScope = locationScope;
+        MovementPolicy<Simulation>::npiAgentScope = agentScope;
     }
     void quarantinePolicy(unsigned newQP) { MovementPolicy<Simulation>::quarantinePolicy = newQP; }
     void updateTestingProbs(const std::string &probs) {TestingPolicy<Simulation>::updateTestingProbs(probs);};

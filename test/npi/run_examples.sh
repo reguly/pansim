@@ -23,6 +23,7 @@ for f in "${REPO_ROOT}"/inputConfigFiles/interventions/*.json; do
     extra=""
     case "${name}" in
         seedVariant) extra="--infectiousnessMultiplier 1,1.5" ;;
+        regional) extra="--regions inputConfigFiles/interventions/regions_example.csv" ;;
         closureJun6*) extra="${JUN6_ARGS}" ;;
     esac
     total=$((total + 1))

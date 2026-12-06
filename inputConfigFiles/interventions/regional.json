@@ -1,0 +1,62 @@
+{
+  "_comment": "Regional measures (needs --regions, e.g. regions_example.csv): venues closed and a partly followed 22:00-05:00 curfew in region R1 only; a stay-home order for never-vaccinated agents living in R2, followed by 80%.",
+  "rules": [
+    {
+      "type": "closeLocations",
+      "name": "R1 venues closed",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 20,
+        "durationDays": 30
+      },
+      "locationTypes": [
+        5,
+        6
+      ],
+      "scope": {
+        "regions": [
+          "R1"
+        ]
+      }
+    },
+    {
+      "type": "curfew",
+      "name": "R1 curfew",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 20,
+        "durationDays": 30
+      },
+      "from": "22:00",
+      "until": "05:00",
+      "scope": {
+        "regions": [
+          "R1"
+        ]
+      },
+      "adherence": 0.9
+    },
+    {
+      "type": "stayHome",
+      "name": "R2 lockdown of unvaccinated",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 20,
+        "durationDays": 30
+      },
+      "target": {
+        "vaccinated": false
+      },
+      "allowLocationTypes": [
+        12,
+        14
+      ],
+      "scope": {
+        "regions": [
+          "R2"
+        ]
+      },
+      "adherence": 0.8
+    }
+  ]
+}

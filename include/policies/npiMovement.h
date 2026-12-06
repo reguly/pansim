@@ -3,59 +3,22 @@
 #include "datatypes.h"
 #include "interventionSpec.h"
 
-// Movement-side state of the typed interventions (docs/INTERVENTIONS.md), computed at midnight by
-// RuleClosure::applyTypedRules and read by the movement kernel. With no typed intervention of these kinds
-// active, anyActive is false and the kernel takes exactly the code path it took before these interventions
-// existed (no extra checks, no random numbers).
+// Movement-side state of the typed interventions (docs/INTERVENTIONS.md), rebuilt by RuleClosure::applyTypedRules
+// whenever the set of active rules changes, and read by the movement kernel. It is a list of the active rules of
+// each kind, so that each rule can carry its own location types, region scope and adherence.
+//
+// With no typed intervention of these kinds active, anyActive is false and the kernel takes exactly the code path it
+// took before these interventions existed (no extra checks, no random numbers).
+//
+// Rules of one kind that apply to the same visit use the same hash draw, so their combination is the most restrictive
+// one: a capacity limit admits the visit if the draw is below the lowest applicable share, teleworking keeps the agent
+// home if the draw is below the highest applicable share.
 namespace npi {
 
     constexpr int maxLocationTypes = maxLocationTypeId + 1;
 
-    struct StayHomeTarget {
-        unsigned ageMin = 0;
-        unsigned ageMax = 255;
-        uint32_t preconditionMask = 0;// 0: any precondition
-        uint64_t agentTypeMask = 0;   // bit = agent type index; 0: any agent type
-        uint64_t allowedTypes = 0;    // location types the targeted agents may still visit (home always)
-    };
-
-    struct MovementState {
-        bool anyActive = false;
-        bool enforceWorkClosure = false;    // closed workplaces keep their workers home
-        float teleworkShare = 0.0f;         // share of workers who do not go to work
-        bool teleworkIncludesEssential = false;
-        uint64_t certificateTypes = 0;      // only vaccinated agents may enter these location types
-        uint64_t certificateEssentialToo = 0;
-        uint64_t certificateRecoveredToo = 0;// recovered agents may enter these types too
-        uint64_t capacityTypes = 0;         // location types with a capacity limit
-        uint64_t capacityEssentialToo = 0;
-        float capacityShare[maxLocationTypes];
-        unsigned numStayHome = 0;
-        StayHomeTarget stayHome[maxStayHomeRules];
-        unsigned day = 0;                   // day index, varies the capacity draws from day to day
-
-        MovementState() {
-            for (int t = 0; t < maxLocationTypes; t++) capacityShare[t] = 1.0f;
-        }
-        bool operator==(const MovementState& o) const {
-            if (anyActive != o.anyActive || enforceWorkClosure != o.enforceWorkClosure || teleworkShare != o.teleworkShare
-                || teleworkIncludesEssential != o.teleworkIncludesEssential || certificateTypes != o.certificateTypes
-                || certificateEssentialToo != o.certificateEssentialToo || certificateRecoveredToo != o.certificateRecoveredToo
-                || capacityTypes != o.capacityTypes
-                || capacityEssentialToo != o.capacityEssentialToo || numStayHome != o.numStayHome)
-                return false;
-            for (int t = 0; t < maxLocationTypes; t++)
-                if (capacityShare[t] != o.capacityShare[t]) return false;
-            for (unsigned k = 0; k < numStayHome; k++) {
-                const StayHomeTarget &a = stayHome[k], &b = o.stayHome[k];
-                if (a.ageMin != b.ageMin || a.ageMax != b.ageMax || a.preconditionMask != b.preconditionMask
-                    || a.agentTypeMask != b.agentTypeMask || a.allowedTypes != b.allowedTypes)
-                    return false;
-            }
-            return true;
-        }
-        bool operator!=(const MovementState& o) const { return !(*this == o); }
-    };
+    // scope: bit k set = region code k of the rule file (see RuleClosure); 0 = everywhere.
+    inline HD bool inScope(uint64_t memberOf, uint64_t scope) { return scope == 0 || (memberOf & scope) != 0; }
 
     // Counter-based hash of three integers to [0,1): the same arguments always give the same value, on CPU and GPU,
     // and evaluating it consumes no random numbers.
@@ -74,5 +37,62 @@ namespace npi {
     // Salts that separate the independent draws.
     constexpr uint32_t teleworkSalt = 0x7E1E0001u;
     constexpr uint32_t capacitySalt = 0xCA9AC17Eu;
+    constexpr uint32_t adherenceSalt = 0x0AD4E5E5u;
+
+    // Whether agent i follows a rule with this adherence; fixed per agent and rule (salt = rule's position in the file).
+    inline HD bool complies(uint32_t agent, uint32_t ruleSalt, float adherence) {
+        return adherence >= 1.0f || unitHash(agent, ruleSalt, adherenceSalt) < adherence;
+    }
+
+    // Whether 'now' (time step of the day) lies in [from, until), the window possibly running over midnight.
+    inline HD bool inDailyWindow(unsigned now, unsigned from, unsigned until) {
+        return from < until ? (from <= now && now < until) : (now >= from || now < until);
+    }
+
+    struct StayHomeTarget {
+        unsigned ageMin = 0;
+        unsigned ageMax = 255;
+        uint32_t preconditionMask = 0;// 0: any precondition
+        uint64_t agentTypeMask = 0;   // bit = agent type index; 0: any agent type
+        int vaccinated = -1;          // -1: any; 0: never vaccinated; 1: vaccinated at least once
+        uint64_t allowedTypes = 0;    // location types the targeted agents may still visit (home always)
+        uint64_t scope = 0;           // agents whose home is in these regions
+        float adherence = 1.0f;
+        uint32_t salt = 0;
+    };
+
+    struct TeleworkRule {
+        float share = 0.0f;
+        bool includeEssential = false;
+        uint64_t scope = 0;// agents whose home is in these regions
+    };
+
+    enum LocationRuleKind : uint8_t { CertificateRule = 0, CapacityRule = 1, OpeningHoursRule = 2 };
+
+    struct LocationRule {
+        uint8_t kind = CertificateRule;
+        uint64_t types = 0;          // location types the rule acts on
+        bool includeEssential = false;
+        uint64_t scope = 0;          // locations in these regions
+        float share = 1.0f;          // capacity: probability of admitting a visit
+        bool acceptRecovered = false;// certificate: recovered agents may enter
+        float adherence = 1.0f;      // certificate: share of agents who comply
+        uint32_t salt = 0;
+        unsigned closedFrom = 0;     // opening hours, in time steps of the day
+        unsigned closedUntil = 0;
+    };
+
+    struct MovementState {
+        bool anyActive = false;
+        bool enforceWorkClosure = false;// closed workplaces keep their workers home
+        bool anyOpeningHours = false;   // agents present when a window starts are sent home
+        unsigned numTelework = 0;
+        TeleworkRule telework[maxTeleworkRules];
+        unsigned numStayHome = 0;
+        StayHomeTarget stayHome[maxStayHomeRules];
+        unsigned numLocationRules = 0;
+        LocationRule locationRules[maxLocationRules];
+        unsigned day = 0;// day index, varies the capacity draws from day to day
+    };
 
 }// namespace npi

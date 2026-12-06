@@ -475,6 +475,7 @@ Simulation<PositionType,
         auto tmp = locs->initLocations(data.acquireLocations(), data.acquireLocationTypes());
         auto cemeteryID = tmp.first;
         auto locationMapping = tmp.second;
+        for (const auto& kv : locationMapping) locationIdToIndex[kv.first] = kv.second;
         locs->initializeArgs(result);
         MovementPolicy<Simulation>::init(data.acquireLocationTypes(), cemeteryID);
         this->hospitalType = data.acquireLocationTypes().hospital;
