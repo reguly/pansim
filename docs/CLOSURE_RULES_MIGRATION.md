@@ -14,8 +14,11 @@ Differences you may see:
 | A missing member other than `threshold2`, `parameter` or `locationTypesToClose`, or a value of the wrong JSON type (e.g. `"threshold": "49"`), is now an error that names the rule and member. Before, it was undefined behaviour or silently 0. | No known file. | `41f3aea` |
 | After a curfew ends, agents are no longer held at their location until the old curfew end every morning (L6). | Runs in which a `Curfew` rule ends. | `cebbaa1` |
 | When the school age limit refuses a school trip and the agent draws another activity, that activity is checked on its own; before, it was always treated as closed (L10). | Runs with `SchoolAgeRestriction` (both Hungarian files). | `d0fb5fc` |
-| CPU runs with more than one thread: the agent lists of the first locations were read from the previous step when location 0 was empty. | Multi-threaded CPU runs (not reproducible before or after). | `7a0cee4` |
+| CPU runs with more than one thread: the agent lists of the first locations were read from the previous step when location 0 was empty. | Multi-threaded CPU runs. | `7a0cee4` |
 | GPU builds with `GPU_ATOMICS=OFF` exit with status 0 instead of aborting at exit. | Scripts checking the exit status. | `3484343` |
+| Runs are reproducible again on GPU (`GPU_ATOMICS=OFF`) and with several CPU threads. Within one step, agents now read location quarantine flags as they were at the start of the step, so an agent no longer sees a quarantine set earlier in the same step by a lower-numbered agent (it is quarantined at its next movement decision). Over 10 seeds no outcome changed significantly (cumulative infections, peak, quarantine-days, deaths; commit message has the intervals). | All runs, by trajectory; not by outcome. | `97ebfab` |
+| An error found while the simulation is set up (e.g. an invalid rule) exits with status 1; it exited with 0. | Scripts checking the exit status. | `b564511` |
+| Fewer `--variantSimilarity`, `--variantSimilarMultiplier`, `--diseaseProgressionScaling` or `--diseaseProgressionDeathScaling` values than variants is an error; the missing entries used to be uninitialised memory. `scripts/runtest*.sh` passed 6 values for 7 variants. | Command lines with short lists. | `da8e0dd` |
 
 ### Measured effect of the two behaviour fixes
 

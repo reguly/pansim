@@ -86,11 +86,12 @@ These are refused when the file is read, with a message that gives the reason.
 
 ## 6. Determinism and tests
 
-On CPU with `--threads 1` a run is reproducible bit for bit. GPU runs and multi-threaded CPU runs are not, probably because several agents can write the state of one location in the same step. So they are checked through properties that must hold in every run (the behaviour tests), not by comparing outputs. Tests (`test/npi/README.md`):
+Runs are reproducible bit for bit on CPU (for a fixed number of threads) and on GPU builds with `GPU_ATOMICS=OFF`. Tests (`test/npi/README.md`):
 
 - `npi_reader`: reading and validation of both formats (131 checks).
-- `npi_golden_cpu`, `npi_golden_cpu_typed`: 34 scenarios against stored outputs, with legacy rules and with the same files converted to typed rules; inert typed rules against the run without rules.
-- `npi_behaviour`: 12 tests of agent positions, step by step, on a fixture population with known attributes, each compared with a run without rules. On GPU builds they run with `--gpu`.
+- `npi_golden_cpu`, `npi_golden_cpu_typed`, `npi_golden_gpu`: 34 scenarios against stored outputs, with legacy rules and with the same files converted to typed rules; inert typed rules against the run without rules.
+- `npi_behaviour`: 12 tests of agent positions, step by step, on a fixture population with known attributes, each compared with a run without rules, on CPU and GPU.
+- `npi_examples`: every example file runs.
 
 ## 7. Legacy rules
 
