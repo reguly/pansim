@@ -1544,10 +1544,12 @@ public:
             curfewTimeConverted = true;
         }
         // If curfew, noone moves before curfew ends. Only while a curfew is active: a curfew that has ended must
-        // not keep holding agents until its old end time every morning. A (typed) curfew window inside one day
-        // holds agents at midnight only if it starts at midnight; otherwise its start time sends them home.
+        // not keep holding agents until its old end time every morning. A (typed) curfew window inside one day is
+        // not held here at all: the step at its start (00:00 included) sends agents home, and agents the curfew
+        // exempts (hospital admissions, the dead) keep moving. (The midnight hold of evening curfews also holds
+        // agents whose non-COVID hospital stay starts at midnight until the curfew ends; legacy quirk L17.)
         unsigned curfewHold = enableCurfew ? curfewEnd : 0u;
-        if (enableCurfew && curfewSameDayWindow && curfewBegin < curfewEnd && curfewBegin != 0) curfewHold = 0u;
+        if (enableCurfew && curfewSameDayWindow && curfewBegin < curfewEnd) curfewHold = 0u;
         thrust::fill(stepsUntilMove.begin(), stepsUntilMove.end(), curfewHold);
         thrust::fill(realThis->agents->stayedHome.begin(), realThis->agents->stayedHome.end(), true);
 
