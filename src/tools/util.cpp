@@ -47,7 +47,9 @@ __global__ void extractOffsets_kernel(unsigned* locOfAgents, unsigned* locationL
 #endif
 void extractOffsets(unsigned* locOfAgents, unsigned* locationListOffsets, unsigned length, unsigned nLocs) {
 #if THRUST_DEVICE_SYSTEM == THRUST_DEVICE_SYSTEM_OMP
-    locationListOffsets[0] = 0;
+    // Locations before the first occupied one are empty: their offsets are all 0. (Only offsets[0] used to be set,
+    // so when location 0 was empty, offsets[1..first] kept the values of the previous step.)
+    for (unsigned j = 0; j <= locOfAgents[0] && j <= nLocs; j++) { locationListOffsets[j] = 0; }
 #pragma omp parallel for
     for (unsigned i = 1; i < length; i++) {
         if (locOfAgents[i - 1] != locOfAgents[i]) {
