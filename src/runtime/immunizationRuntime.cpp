@@ -100,6 +100,20 @@ void Immunization<Simulation>::initializeArgs(const cxxopts::ParseResult& result
     variantSimilarity = splitStringInt(result["variantSimilarity"].as<std::string>(), ',');
     vaccinationGroupLevel = splitStringFloat(result["vaccinationGroupLevel"].as<std::string>(), ',');
     numVariants = sim->infectiousnessMultiplier.size();
+    // One value per variant (as many variants as --infectiousnessMultiplier values). Fewer values used to leave the
+    // remaining entries of fixed-size arrays uninitialised, so results changed from run to run.
+    if (numVariants > MAX_STRAINS)
+        throw CustomErrors("--infectiousnessMultiplier gives " + std::to_string(numVariants) + " variants; at most "
+                           + std::to_string(MAX_STRAINS) + " are supported");
+    auto requirePerVariant = [&](std::size_t given, const char* option) {
+        if (given < numVariants)
+            throw CustomErrors(std::string(option) + " gives " + std::to_string(given) + " values, but there are "
+                               + std::to_string(numVariants) + " variants (--infectiousnessMultiplier); give one value per variant");
+    };
+    requirePerVariant(variantSimilarity.size(), "--variantSimilarity");
+    requirePerVariant(variantSimilarMultiplier.size(), "--variantSimilarMultiplier");
+    requirePerVariant(sim->diseaseProgressionScaling.size(), "--diseaseProgressionScaling");
+    requirePerVariant(sim->diseaseProgressionDeathScaling.size(), "--diseaseProgressionDeathScaling");
 }
 
 template<class Simulation>
