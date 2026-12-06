@@ -17,6 +17,21 @@ if(CUDAToolkit_FOUND AND USE_GPU AND NOT GPU_ATOMICS)
     )
 endif()
 
+# Golden-output regression for closure rules (interventions); see test/npi/README.md.
+if(CUDAToolkit_FOUND AND USE_GPU)
+    if(NOT GPU_ATOMICS)
+        add_test(
+            NAME npi_golden_gpu
+            COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/npi/run_golden.sh $<TARGET_FILE:${MAIN_BINARY}> gpu)
+        set_tests_properties(npi_golden_gpu PROPERTIES LABELS "npi;slow")
+    endif()
+else()
+    add_test(
+        NAME npi_golden_cpu
+        COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/npi/run_golden.sh $<TARGET_FILE:${MAIN_BINARY}> cpu)
+    set_tests_properties(npi_golden_cpu PROPERTIES LABELS "npi")
+endif()
+
 if(NOT ENABLE_GTEST_TESTING)
     return()
 endif()

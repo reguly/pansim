@@ -1,0 +1,14 @@
+{
+  "rules": [
+    {
+      "name": "ReduceMovement",
+      "conditionType": "afterDays",
+      "threshold": 20,
+      "threshold2": 20,
+      "openAfter": 80,
+      "closeAfter": -1,
+      "parameter": 0.3,
+      "locationTypesToClose": []
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "rules": [
+    {
+      "name": "SchoolAgeRestriction",
+      "conditionType": "afterDays",
+      "threshold": 20,
+      "threshold2": 20,
+      "openAfter": 60,
+      "closeAfter": -1,
+      "parameter": 14,
+      "locationTypesToClose": []
+    },
+    {
+      "name": "SchoolAgeRestriction",
+      "conditionType": "afterDays",
+      "threshold": 50,
+      "threshold2": 50,
+      "openAfter": 60,
+      "closeAfter": -1,
+      "parameter": 6,
+      "locationTypesToClose": []
+    }
+  ]
+}

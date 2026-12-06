@@ -1,0 +1,24 @@
+{
+  "rules": [
+    {
+      "name": "QuarantinePolicy",
+      "conditionType": "afterDays",
+      "threshold": 30,
+      "threshold2": 30,
+      "openAfter": 40,
+      "closeAfter": -1,
+      "parameter": 1,
+      "locationTypesToClose": []
+    },
+    {
+      "name": "QuarantinePolicy",
+      "conditionType": "afterDays",
+      "threshold": 70,
+      "threshold2": 70,
+      "openAfter": 40,
+      "closeAfter": -1,
+      "parameter": 4,
+      "locationTypesToClose": []
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+{
+  "rules": [
+    {
+      "name": "Curfew",
+      "conditionType": "afterDays",
+      "threshold": 20,
+      "threshold2": 20,
+      "openAfter": 30,
+      "closeAfter": -1,
+      "parameter": "2000-0500",
+      "locationTypesToClose": []
+    },
+    {
+      "name": "Curfew",
+      "conditionType": "afterDays",
+      "threshold": 50,
+      "threshold2": 50,
+      "openAfter": 20,
+      "closeAfter": -1,
+      "parameter": "2200-0500",
+      "locationTypesToClose": []
+    },
+    {
+      "name": "Curfew",
+      "conditionType": "afterDays",
+      "threshold": 70,
+      "threshold2": 70,
+      "openAfter": 10,
+      "closeAfter": -1,
+      "parameter": "2300-0500",
+      "locationTypesToClose": []
+    }
+  ]
+}

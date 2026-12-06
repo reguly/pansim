@@ -1,0 +1,14 @@
+{
+  "rules": [
+    {
+      "name": "TestingProb",
+      "conditionType": "afterDays",
+      "threshold": 30,
+      "threshold2": 30,
+      "openAfter": 60,
+      "closeAfter": -1,
+      "parameter": "0.00005,0.2,0.04,0.04,0.005,0.05",
+      "locationTypesToClose": []
+    }
+  ]
+}

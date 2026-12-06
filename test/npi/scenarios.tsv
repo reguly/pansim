@@ -1,0 +1,29 @@
+# name	closure rules file (relative to repository root)	extra arguments
+# Every scenario also gets the base arguments set in run_golden.sh.
+norules	inputConfigFiles/noRules.json
+emptyrules	inputConfigFiles/emptyRules.json
+hu_default	inputConfigFiles/closureRules.json
+hu_default_noclosures	inputConfigFiles/closureRules.json	--enableClosures 0
+hu_jun6	inputConfigFiles/closureJun6_real_later3_delta_omicronBA2_earlier8.json	--d_peak_offset -5 --d_offset 15 --trunc 0.7 --infectiousnessMultiplier 1.03,1.79,2.3,2.7,3.8,4.8,3.6 --diseaseProgressionScaling 0.9,1.0,1.2,0.75,0.5,0.45,0.8 --diseaseProgressionDeathScaling 1.0,1.03,1.2,0.6,0.4,0.6,0.6 --immunizationOrder 1,2,3,4,5,6,0,0,7,8 --vaccinationGroupLevel 0.9,0.85,0.9,0.82,0.8,0.75,0.8,0.67,0.4,0.2 --progression inputConfigFiles/progressions_Jun17_tune/transition_config.json --testingProbabilities 0.00007,0.01,0.0005,0.0005,0.005,0.05 --boosterStart 315 --variantSimilarity 0,0,0,1,1,1,1 --variantSimilarMultiplier 0.0,0.0,0.0,0.0,0.2,0.41,0.41
+masks	test/npi/rules/masks.json
+masks_removal	test/npi/rules/masks_removal.json
+curfew_evening	test/npi/rules/curfew_evening.json
+curfew_midnight	test/npi/rules/curfew_midnight.json
+curfew_chain	test/npi/rules/curfew_chain.json
+holiday	test/npi/rules/holiday.json
+quarantine_immune	test/npi/rules/quarantine_immune.json
+lockdown_nonvacc	test/npi/rules/lockdown_nonvacc.json
+quarantine_policy	test/npi/rules/quarantine_policy.json
+school_age	test/npi/rules/school_age.json
+school_age_overlap	test/npi/rules/school_age_overlap.json
+expose_mutation	test/npi/rules/expose_mutation.json
+reduce_movement	test/npi/rules/reduce_movement.json
+reduce_movement_overlap	test/npi/rules/reduce_movement_overlap.json
+testing_prob	test/npi/rules/testing_prob.json
+close_venues	test/npi/rules/close_venues.json
+close_nine_types	test/npi/rules/close_nine_types.json
+close_work	test/npi/rules/close_work.json
+close_school_types	test/npi/rules/close_school_types.json
+trigger_hospitalized	test/npi/rules/trigger_hospitalized.json
+trigger_newdead	test/npi/rules/trigger_newdead.json
+missing_threshold2	test/npi/rules/missing_threshold2.json	

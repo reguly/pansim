@@ -1,0 +1,14 @@
+{
+  "rules": [
+    {
+      "name": "HolidayMode",
+      "conditionType": "afterDays",
+      "threshold": 20,
+      "threshold2": 20,
+      "openAfter": 10,
+      "closeAfter": -1,
+      "parameter": 1.0,
+      "locationTypesToClose": []
+    }
+  ]
+}
