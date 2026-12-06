@@ -11,8 +11,9 @@ two-week run (steps 432-1439; 144 ten-minute steps per day), unless a test says 
 
 Each test prints its measurements, then PASS or FAIL per assertion. Exit status 1 if any assertion fails.
 
---gpu: for a GPU binary. GPU runs are not reproducible (test/npi/README.md), so the checks that a run equals the
-run without rules before the rule starts are skipped; all other assertions must hold on both back ends.
+--gpu: for a binary whose runs are not reproducible (a GPU build with GPU_ATOMICS=ON): the checks that a run
+equals the run without rules before the rule starts are skipped; all other assertions must hold anyway. GPU builds
+with GPU_ATOMICS=OFF are reproducible and need no flag.
 """
 import argparse
 import concurrent.futures
@@ -92,7 +93,7 @@ def run_pansim(binary, pop, name, rules, workdir, weeks=2, seed=SEED, extra=()):
         json.dump({"rules": rules}, f, indent=1)
     dump = os.path.join(d, "dump")
     os.makedirs(dump, exist_ok=True)
-    cmd = [binary, "--seed", str(seed)] + ([] if GPU else ["--threads", "1"]) + ["-w", str(weeks), "-a", os.path.join(pop.dir, "agents.json"),
+    cmd = [binary, "--seed", str(seed), "--threads", "1", "-w", str(weeks), "-a", os.path.join(pop.dir, "agents.json"),
            "-l", os.path.join(pop.dir, "locations.json"), "--closures", rules_file, "--immunizationStart", "100000",
            "--dumpLocationAgentList", dump, "--diags", "1", "--outAgentStat", os.path.join(d, "agentstats.json")] + list(extra)
     res = subprocess.run(cmd, cwd=REPO, capture_output=True, text=True)
@@ -386,7 +387,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("binary")
     ap.add_argument("--only", default="")
-    ap.add_argument("--gpu", action="store_true", help="GPU binary: skip the reproducibility checks")
+    ap.add_argument("--gpu", action="store_true", help="binary with non-reproducible runs: skip the reproducibility checks")
     ap.add_argument("--jobs", type=int, default=os.cpu_count())
     ap.add_argument("--keep", default="")
     args = ap.parse_args()

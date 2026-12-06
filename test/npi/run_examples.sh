@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
 # Runs every example rule file in inputConfigFiles/interventions/ for one week on a small random population.
-# A file passes if the run prints the daily statistics table. (An error found while the simulation is set up,
-# e.g. an unknown agent type in a rule, prints a message and skips the run but still exits with status 0, so
-# the exit status alone is not enough.)
+# A file passes if the run exits with status 0 and prints the daily statistics table.
 #
 # usage: run_examples.sh <panSim-binary>
 set -uo pipefail

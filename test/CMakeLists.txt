@@ -30,8 +30,15 @@ add_test(NAME npi_reader COMMAND npiReaderTests)
 set_tests_properties(npi_reader PROPERTIES LABELS "npi")
 
 # Golden-output regression for closure rules (interventions); see test/npi/README.md.
-# CPU only: GPU runs differ from run to run even with GPU_ATOMICS=OFF, so they cannot be compared byte for byte.
-if(NOT (CUDAToolkit_FOUND AND USE_GPU))
+# GPU builds need GPU_ATOMICS=OFF (the atomic reductions are not reproducible).
+if(CUDAToolkit_FOUND AND USE_GPU)
+    if(NOT GPU_ATOMICS)
+        add_test(
+            NAME npi_golden_gpu
+            COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/npi/run_golden.sh $<TARGET_FILE:${MAIN_BINARY}> gpu)
+        set_tests_properties(npi_golden_gpu PROPERTIES LABELS "npi;slow")
+    endif()
+else()
     add_test(
         NAME npi_golden_cpu
         COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/npi/run_golden.sh $<TARGET_FILE:${MAIN_BINARY}> cpu)
@@ -49,8 +56,10 @@ set_tests_properties(npi_examples PROPERTIES LABELS "npi")
 # Behaviour tests of the typed interventions on a fixture population (Python 3 with NumPy).
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
-    if(CUDAToolkit_FOUND AND USE_GPU)
+    if(CUDAToolkit_FOUND AND USE_GPU AND GPU_ATOMICS)
         set(NPI_BEHAVIOUR_ARGS --gpu --jobs 3)
+    elseif(CUDAToolkit_FOUND AND USE_GPU)
+        set(NPI_BEHAVIOUR_ARGS --jobs 3)
     else()
         set(NPI_BEHAVIOUR_ARGS)
     endif()

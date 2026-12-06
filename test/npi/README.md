@@ -21,11 +21,12 @@ Through CTest (build with `-DENABLE_TESTING=ON`; `ctest -L npi` runs all of them
 |---|---|---|
 | `npi_reader` | `readerTests.cpp`: 131 checks of reading and validating both rule formats. `npiReaderTests FILE...` instead checks that rule files can be read. | any |
 | `npi_golden_cpu` | `run_golden.sh ... cpu`: 34 scenarios against stored outputs, byte for byte. | CPU |
+| `npi_golden_gpu` | `run_golden.sh ... gpu`: the same on the GPU references (label `slow`, about 15 minutes). | GPU, `GPU_ATOMICS=OFF` |
 | `npi_golden_cpu_typed` | `run_golden.sh ... cpu --convert-v2`: the same scenarios with the rule files converted to typed rules. | CPU |
 | `npi_examples` | `run_examples.sh`: every file in `inputConfigFiles/interventions/` runs for a week. | any |
-| `npi_behaviour` | `behaviour/run_behaviour.py`: 12 tests of agent positions on a fixture population. | CPU; GPU with `--gpu` |
+| `npi_behaviour` | `behaviour/run_behaviour.py`: 12 tests of agent positions on a fixture population. | CPU and GPU (`--gpu` only for `GPU_ATOMICS=ON` builds) |
 
-**Only the CPU back end can be compared byte for byte.** GPU runs of the same binary, seed and input differ from run to run, even with `GPU_ATOMICS=OFF`. This was measured on `origin/main` `ccc3d03`: two runs of each of the 27 scenarios on an RTX 4050 all differed, first by one agent in the `H` and `HOM` columns within the first three weeks, and the trajectories then drift apart. A likely cause (not verified) is that the movement kernel lets several agents write the state of one location in the same step (e.g. `quarantineAgent` sets `locationQuarantineUntilPtr[home]`); on one CPU thread those writes are ordered, on the GPU they race. The script still supports `gpu` (separate references, and it accepts the exit-time `cudaErrorCudartUnloading` abort of GPU binaries before commit `3484343`), but GPU changes are checked statistically, not with this script.
+**Back ends.** CPU runs with `--threads 1` and GPU runs built with `GPU_ATOMICS=OFF` are reproducible bit for bit, and each has its own references (`reference/cpu`, `reference/gpu`; they draw random numbers differently). Until commit `97ebfab` neither GPU runs nor multi-threaded CPU runs were reproducible: two of three concurrent GPU runs of the same seed differed within the first week. The causes were races on location quarantine flags inside the movement step, a timing-dependent float summation order in the non-atomic per-location reduction (which also scattered stale values into location 0), and a non-atomic stay-home-with-children selection on CPU threads. Multi-threaded CPU runs are reproducible for a fixed number of threads (each thread has its own random stream). GPU builds with `GPU_ATOMICS=ON` remain non-reproducible by design. The script accepts the exit-time `cudaErrorCudartUnloading` abort of GPU binaries built before commit `3484343`, so older binaries can still be compared.
 
 ### Scenarios
 
@@ -33,7 +34,7 @@ Through CTest (build with `-DENABLE_TESTING=ON`; `ctest -L npi` runs all of them
 |---|---|
 | `norules`, `emptyrules` | No rule / one rule that never fires. |
 | `hu_default`, `hu_default_noclosures` | `inputConfigFiles/closureRules.json`, with and without `--enableClosures 0` (which disables generic closures only). |
-| `hu_jun6` | The 28-rule Hungarian file with the arguments of `scripts/runtest.sh`, except that `--variantSimilarity` and `--variantSimilarMultiplier` get 7 values instead of 6. With 6 values for 7 variants, `immunization.h:204-207` leaves the 7th entry of a local array uninitialised, and the 7th `IMM` column changes from run to run even with `--threads 1`. |
+| `hu_jun6` | The 28-rule Hungarian file with the arguments of `scripts/runtest.sh`. (`--variantSimilarity` and `--variantSimilarMultiplier` get 7 values; the script passed 6 for 7 variants, which left an array entry uninitialised and is now an error, commit `da8e0dd`.) |
 | `masks`, `masks_removal` | Legacy `Masks` with 0.8 and 1.25. |
 | `curfew_evening`, `curfew_midnight`, `curfew_chain` | `Curfew` 20:00-05:00; 00:00-05:00 (confines agents all day in legacy PanSim); three consecutive windows. |
 | `holiday`, `quarantine_immune`, `lockdown_nonvacc`, `quarantine_policy` | The corresponding named rules. |
@@ -58,7 +59,7 @@ References may only change in a commit whose purpose is a behaviour change. Rege
 test/npi/run_golden.sh build/cpu/panSim cpu --update --only 'scenario_a|scenario_b'
 ```
 
-The references were first produced by the unmodified `origin/main` binary at commit `ccc3d03` (g++ 12.4, OpenMP, `--threads 1`). Commits that changed them on purpose: `cebbaa1` (curfew morning hold: curfew_evening, curfew_midnight, curfew_chain) and `d0fb5fc` (school fallback: school_age, school_age_overlap, hu_default, hu_default_noclosures, missing_threshold2, hu_jun6).
+The CPU references were first produced by the unmodified `origin/main` binary at commit `ccc3d03` (g++ 12.4, OpenMP, `--threads 1`). Commits that changed them on purpose: `cebbaa1` (curfew morning hold: curfew_evening, curfew_midnight, curfew_chain), `d0fb5fc` (school fallback: school_age, school_age_overlap, hu_default, hu_default_noclosures, missing_threshold2, hu_jun6) and `97ebfab` (quarantine flags read as at the start of the step: all scenarios). The GPU references were produced after `97ebfab` (CUDA 12.0, sm_89, `GPU_ATOMICS=OFF`) and reproduced by a second run.
 
 `tools/compare_stdout.py OLD.stdout NEW.stdout` summarises how two statistics tables differ (first differing day, cumulative infections, peak).
 
@@ -79,8 +80,8 @@ The references were first produced by the unmodified `origin/main` binary at com
 | `masks` 0.2 | fewer infections than without rules for 3 of 3 seeds |
 | overlapping typed closures / school limits | combined as most restrictive, also after one rule ends |
 
-Most tests also check that positions are identical to the run without rules before day 3 (skipped with `--gpu`, since GPU runs are not reproducible). Days 3-4 and 10-11 are a weekend with the default start day, so the school tests use other days. The GPU run of these tests found the hospital-admission problem of midnight curfews fixed in `68c8fa4`.
+Most tests also check that positions are identical to the run without rules before day 3 (skipped with `--gpu`, for builds whose runs are not reproducible). Days 3-4 and 10-11 are a weekend with the default start day, so the school tests use other days. The GPU run of these tests found the hospital-admission problem of midnight curfews fixed in `68c8fa4`.
 
 ## Examples (`run_examples.sh`)
 
-Runs each file in `inputConfigFiles/interventions/` for a week on 2,000 random agents and requires the daily statistics table. The exit status alone is not enough: an error found while the simulation is set up (e.g. an unknown agent type in a rule) prints a message, skips the run and exits with status 0. That has been so since before this work.
+Runs each file in `inputConfigFiles/interventions/` for a week on 2,000 random agents and requires exit status 0 and the daily statistics table. (Until commit `b564511`, an error found while the simulation was set up, e.g. an unknown agent type in a rule, exited with status 0.)

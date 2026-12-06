@@ -18,8 +18,7 @@ import os
 import random
 
 AGE_RANGE = {1: (0, 2), 2: (3, 6), 3: (7, 14), 4: (15, 18), 5: (19, 25), 6: (20, 64), 7: (20, 64), 8: (20, 95), 9: (18, 80)}
-# No tourists (type 9): their schedule uses location type 15, which inputConfigFiles/locationTypes.json does not
-# define, and PanSim then drops the agent without a warning.
+# No tourists (type 9): PanSim leaves them out by default (--disableTourists 1), which would shift agent indices.
 TYPE_SHARE = {1: 0.03, 2: 0.04, 3: 0.08, 4: 0.06, 5: 0.04, 6: 0.38, 7: 0.07, 8: 0.30}
 PRECOND_SHARE = [("0", 0.79), ("1", 0.07), ("2", 0.07), ("3", 0.05), ("4", 0.02)]
 AGENTS_PER_LOCATION = {4: 15, 5: 60, 6: 250, 7: 40, 8: 40, 9: 150, 10: 120, 12: 400, 14: 150, 15: 100, 22: 300, 44: 300, 1: 200}
