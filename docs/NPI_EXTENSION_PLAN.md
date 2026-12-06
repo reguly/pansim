@@ -29,7 +29,7 @@ Branch `npi-extension`, based on `origin/main` at `ccc3d03` (5 December 2026). I
 
 ### 2.2 Legacy quirks that must be preserved (and documented)
 
-These are behaviours of the current code. All except L6, L10 and L16 are kept as they are for legacy rules (see the note below the table). The new typed interventions define their own semantics (section 4).
+These are behaviours of the current code. All except L6, L10, L16 and L19 are kept as they are for legacy rules (see the note below the table). The new typed interventions define their own semantics (section 4).
 
 | # | Quirk | Where |
 |---|---|---|
@@ -51,8 +51,9 @@ These are behaviours of the current code. All except L6, L10 and L16 are kept as
 | L15 | A numeric `parameter` is converted to a string with default stream formatting (6 significant digits): `10e-5` becomes `"0.0001"`, and any digit beyond the sixth is lost. | `JSONDecoder.h:254-276` |
 | L16 | The JSON decoder has no optional members. In Release builds (`NDEBUG`) a missing member dereferences `end()`, which is undefined behaviour, and a string given for a number silently becomes 0. About 90 local (untracked) rule files written before commit `0a86dd5` lack `threshold2`. | `JSONDecoder.h:365-394, 233-251` |
 | L17 | The midnight hold of an evening curfew also holds agents whose non-COVID hospital stay starts at midnight, until the curfew ends. | `movementPolicies.h` (`planLocations`) |
+| L19 | An agent with 30 to 60 minutes before its next activity window goes to its public space (type 1) without checking whether it is closed, so a closure of type 1 has no effect on waiting agents. Found in December 2026 while checking regional rules on the Szeged population. | `movementPolicies.h` (case 3b of `doMovement`) |
 
-L5, L6, L8 and L10 are defects. L6 and L10 sit in the movement kernel shared by all rules; they are fixed for all rules, as deliberate and measured behaviour changes (decision D1, section 10). L5 and L8 are fixed through v2 options. L16 is not behaviour anyone can rely on. The plan makes a missing `threshold2` default to 0, with a warning. For `afterDays` rules other than `ExposeToMutation` the field is unused. For `ExposeToMutation`, files written before `threshold2` existed had one variant, index 0.
+L5, L6, L8, L10 and L19 are defects. L6, L10 and L19 sit in the movement kernel shared by all rules; they are fixed for all rules, as deliberate and measured behaviour changes (decision D1, section 10). L5 and L8 are fixed through v2 options. L16 is not behaviour anyone can rely on. The plan makes a missing `threshold2` default to 0, with a warning. For `afterDays` rules other than `ExposeToMutation` the field is unused. For `ExposeToMutation`, files written before `threshold2` existed had one variant, index 0.
 
 ### 2.3 Other producers and consumers
 
@@ -146,7 +147,7 @@ Status: **existing** (legacy rule, same mechanism, v2 name), **fixed** (existing
 | `publicTransport` | | | No transport location type or commute leg. | throws | |
 | `capacityLimit` with `maxPersons` / `m2PerPerson` | | | Needs a deterministic per-location occupancy count inside the movement kernel; see section 5. | throws | 4 (option) |
 
-New location types (gym 15, accommodation 16) are data definitions in `locationTypes.json`; no code change is needed because every location rule acts on type ids. They need the synthetic population to carve gyms out of type 8 and add accommodation, which is an input-data task.
+New location types (gym 17, accommodation 16) are data definitions in `locationTypes.json`. Type 15 is taken: the tourist agent type schedules it and the Szeged locations use it for the tourist and commuter boxes, although `locationTypes.json` does not list it (the toolkit proposed 15 for gyms until December 2026). No code change is needed because every location rule acts on type ids; adding a type to `locationTypes.json` only adds a column to the infections-by-location-type lines printed at the end of a run. They need the synthetic population to carve gyms out of type 8 and add accommodation, which is an input-data task.
 
 ## 5. Internal design
 

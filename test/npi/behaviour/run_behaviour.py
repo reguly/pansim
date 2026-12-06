@@ -220,6 +220,54 @@ def t_close_work(binary, pop, wd, base):
     return r
 
 
+def gap_population(wd):
+    """The fixture with one change in the agent types: healthy stay-at-home agents (type 8) shop 8:00-8:10 for 30
+    minutes and have their next activity window at 9:10-9:20. Leaving the shop at 8:30-8:40 they have 30-50 minutes
+    with nothing to do, which PanSim spends at the agent's public space (type 1). With the stock agent types nobody
+    waits there: the activity windows follow each other without gaps."""
+    d = os.path.join(wd, "population_gap")
+    if not os.path.exists(os.path.join(d, "meta.json")):
+        types = json.load(open(os.path.join(REPO, "inputConfigFiles", "agentTypes.json")))
+        for t in types["types"]:
+            if t["ID"] != 8:
+                continue
+            for sch in t["schedulesUnique"]:
+                if sch["WB"] == "W":
+                    sch["schedule"] = [
+                        {"type": 7, "chance": 1.0, "start": 8, "end": 8.1, "duration": 0.3},
+                        {"type": 8, "chance": 1.0, "start": 9.1, "end": 9.2, "duration": 1},
+                        {"type": HOME, "chance": 1.0, "start": 10.2, "end": 24, "duration": 14},
+                    ]
+        os.makedirs(d, exist_ok=True)
+        json.dump(types, open(os.path.join(d, "agentTypes.json"), "w"), indent=1)
+        subprocess.run([sys.executable, os.path.join(HERE, "make_population.py"), d, "--agent-types",
+                        os.path.join(d, "agentTypes.json")], check=True, capture_output=True)
+    return Population(d), ["-A", os.path.join(d, "agentTypes.json")]
+
+
+def t_close_public(binary, pop, wd, base):
+    r = Report("closeLocations [1]: agents wait at home instead of a closed public space (L19, typed and legacy rules)")
+    gpop, extra = gap_population(wd)
+    steps = active_steps()
+    after = np.arange(ACTIVE[1] * STEPS_PER_DAY, 14 * STEPS_PER_DAY)
+    gbase = run_pansim(binary, gpop, "close_public_base", [], wd, extra=extra)
+    legacy = {"name": "public", "conditionType": "afterDays", "threshold": ACTIVE[0], "threshold2": ACTIVE[0], "parameter": 0,
+              "closeAfter": -1, "openAfter": ACTIVE[1] - ACTIVE[0], "locationTypesToClose": [PUBLIC]}
+    typed = {"type": "closeLocations", "trigger": date_range(), "locationTypes": [PUBLIC]}
+    count = lambda run, s: int((gpop.loc_type[run.pos[s]] == PUBLIC).sum())  # noqa: E731
+    r.info("run without rules: agent-steps at public spaces on days 3-9 %d, days 10-13 %d" % (count(gbase, steps), count(gbase, after)))
+    r.check(count(gbase, steps) > 0, "agents wait at public spaces in the run without rules")
+    for label, rule in (("typed", typed), ("legacy", legacy)):
+        run = run_pansim(binary, gpop, "close_public_%s" % label, [rule], wd, extra=extra)
+        if not GPU:
+            first = ACTIVE[0] * STEPS_PER_DAY
+            r.check(np.array_equal(run.pos[:first], gbase.pos[:first]), "%s: positions identical before day %d" % (label, ACTIVE[0]))
+        r.info("%s rule: agent-steps at public spaces on days 3-9 %d, days 10-13 %d" % (label, count(run, steps), count(run, after)))
+        r.check(count(run, steps) == 0, "%s: nobody at a public space while it is closed" % label)
+        r.check(count(run, after) > 0, "%s: public spaces are used again after the rule ends" % label)
+    return r
+
+
 def t_teleworking(binary, pop, wd, base):
     r = Report("teleworking 0.3: the same 30% of non-essential workers stay home every day")
     run = run_pansim(binary, pop, "teleworking", [{"type": "teleworking", "trigger": date_range(), "share": 0.3}], wd)
@@ -379,7 +427,7 @@ def t_overlap_school(binary, pop, wd, base):
     return r
 
 
-TESTS = [t_curfew_midnight, t_curfew_exempt, t_close_work, t_teleworking, t_stayhome_age, t_stayhome_target_and, t_certificate,
+TESTS = [t_curfew_midnight, t_curfew_exempt, t_close_work, t_close_public, t_teleworking, t_stayhome_age, t_stayhome_target_and, t_certificate,
          t_certificate_recovered, t_capacity, t_masks, t_overlap_union, t_overlap_school]
 
 

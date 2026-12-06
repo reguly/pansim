@@ -46,7 +46,7 @@ Rules of one kind that are active on the same day are combined; the "Combination
 
 | `type` | Members | What it does | Combination |
 |---|---|---|---|
-| `closeLocations` | `locationTypes`; `enforceForWorkers` (default `true`) | Closes every non-essential location of the listed types: agents who would go there go to another activity of the same time slot if they have one, otherwise home. Essential locations (`essential: 1` in the locations file) stay open. With `enforceForWorkers`, a closed workplace (the work location type, 4) also keeps its own workers home. A warning is printed if no workplace is essential, since then every worker stays home. | A location type is closed while any active rule closes it. |
+| `closeLocations` | `locationTypes`; `enforceForWorkers` (default `true`) | Closes every non-essential location of the listed types: agents who would go there go to another activity of the same time slot if they have one, otherwise home. Essential locations (`essential: 1` in the locations file) stay open. With `enforceForWorkers`, a closed workplace (the work location type, 4) also keeps its own workers home. Workers reach their workplace through the work slot of their schedule, whatever the type of that location (in the Szeged inputs some work slots point to universities, type 44, or public spaces, type 1): while a rule listing type 4 with `enforceForWorkers` is active, a worker whose work location is closed stays home, whatever its type; without such a rule, workers keep going to closed locations (as with legacy rules, L8). Closing type 1 also stops agents from waiting there between activities (L19). A warning is printed if no workplace is essential, since then every worker stays home. | A location type is closed while any active rule closes it. |
 | `curfew` | `from`, `until` (`"HH:MM"`); `exemptAgentTypes` (default `[7]`) | Agents go home at `from` and stay there until `until`. A window may run over midnight (`20:00`-`05:00`) or lie inside one day (`00:00`-`05:00`). Agents in hospital (COVID or not) and the dead are not affected. Agents of the exempt agent types (IDs in `agentTypes.json`; 7 is the afternoon-shift worker) may stay at or go to their open workplace during the curfew, but nowhere else. Times are rounded down to the 10-minute time step. | The active rule listed last applies (a warning is printed when two `dateRange` curfews overlap). |
 | `holidayMode` | none | Every day follows the Sunday schedule. | Any active rule. |
 | `quarantinePolicy` | `level` 0-4; `revertOnEnd` (default `true`) | Sets the quarantine policy: 0 none, 1 the diagnosed agent, 2 + household, 3 + classroom/workplace, 4 + school. When no rule is active any more, the level returns to `--quarantinePolicy` (with `revertOnEnd: false`, the last level stays). | Highest level. |
@@ -90,7 +90,7 @@ Runs are reproducible bit for bit on CPU (for a fixed number of threads) and on 
 
 - `npi_reader`: reading and validation of both formats (131 checks).
 - `npi_golden_cpu`, `npi_golden_cpu_typed`, `npi_golden_gpu`: 34 scenarios against stored outputs, with legacy rules and with the same files converted to typed rules; inert typed rules against the run without rules.
-- `npi_behaviour`: 12 tests of agent positions, step by step, on a fixture population with known attributes, each compared with a run without rules, on CPU and GPU.
+- `npi_behaviour`: 13 tests of agent positions, step by step, on a fixture population with known attributes, each compared with a run without rules, on CPU and GPU.
 - `npi_examples`: every example file runs.
 
 ## 7. Legacy rules
@@ -130,3 +130,4 @@ Fixed for all rules, legacy included (decision D1 in `docs/NPI_EXTENSION_PLAN.md
 - L6: after a curfew ended, every agent was still held at its location until the old curfew end each morning.
 - L10: when a school trip was refused by the school age limit and the agent drew an alternative activity, the alternative was always treated as closed.
 - L16: a missing member was undefined behaviour (the generic JSON decoder dereferenced an end iterator). Now `threshold2`, `parameter` and `locationTypesToClose` have defaults, and any other missing or wrongly typed member is an error.
+- L19: an agent with 30 to 60 minutes before its next activity window waits at its public space (type 1), and that move did not check closures, so closing type 1 never kept anyone from waiting there. Now the agent waits at home while its public space is closed. With the stock agent types such waits are rare, because activity windows follow each other without gaps.
