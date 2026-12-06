@@ -17,6 +17,18 @@ if(CUDAToolkit_FOUND AND USE_GPU AND NOT GPU_ATOMICS)
     )
 endif()
 
+# Closure-rule reader unit tests (plain C++, no GoogleTest needed); see test/npi/README.md.
+add_executable(npiReaderTests
+    ${CMAKE_CURRENT_SOURCE_DIR}/npi/readerTests.cpp
+    ${PROJECT_SOURCE_DIR}/src/IO/dataProviders/closureRulesReader.cpp)
+target_include_directories(npiReaderTests PRIVATE
+    ${PROJECT_SOURCE_DIR}/include/IO/dataProviders
+    ${PROJECT_SOURCE_DIR}/include/IO/inputFormats
+    ${PROJECT_SOURCE_DIR}/include/tools
+    ${PROJECT_SOURCE_DIR}/rapidjson/include)
+add_test(NAME npi_reader COMMAND npiReaderTests)
+set_tests_properties(npi_reader PROPERTIES LABELS "npi")
+
 # Golden-output regression for closure rules (interventions); see test/npi/README.md.
 if(CUDAToolkit_FOUND AND USE_GPU)
     if(NOT GPU_ATOMICS)

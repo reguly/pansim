@@ -6,51 +6,32 @@
 #   - the SHA-256 of the --outAgentStat JSON
 # against test/npi/reference/<backend>/.
 #
-# usage: run_golden.sh <panSim-binary> <cpu|gpu> [--update] [--jobs N] [--only REGEX] [--keep DIR]
+# usage: run_golden.sh <panSim-binary> <cpu|gpu> [--update] [--convert-v2] [--jobs N] [--only REGEX] [--keep DIR]
 #   --update   write the references instead of comparing (only for intentional behaviour changes)
+#   --convert-v2  run each scenario with its rule file converted to the typed format by
+#              tools/closure_rules_upgrade.py --strict and compare with the same references (lines
+#              "Changing testing rates to ..." are ignored: typed rules print the numbers with %g);
+#              scenarios the converter reports as order-dependent are skipped with the reason
 #   --jobs N   scenarios run in parallel (default: number of cores for cpu, 2 for gpu)
 #   --only RE  run only scenarios whose name matches the extended regex RE
 #   --keep DIR keep the actual outputs (stdout, stderr, agent stats JSON) in DIR
 set -euo pipefail
-
-usage() { sed -n '2,15p' "$0" >&2; exit 2; }
-[[ $# -ge 2 ]] || usage
-BIN="$(realpath "$1")"
-BACKEND="$2"
-shift 2
-[[ "${BACKEND}" == cpu || "${BACKEND}" == gpu ]] || usage
-
-UPDATE=0
-ONLY=""
-KEEP=""
-if [[ "${BACKEND}" == cpu ]]; then JOBS="$(nproc)"; else JOBS=2; fi
-while [[ $# -gt 0 ]]; do
-    case "$1" in
-        --update) UPDATE=1; shift ;;
-        --jobs) JOBS="$2"; shift 2 ;;
-        --only) ONLY="$2"; shift 2 ;;
-        --keep) KEEP="$(realpath -m "$2")"; shift 2 ;;
-        *) usage ;;
-    esac
-done
-
-HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "${HERE}/../.." && pwd)"
-REF_DIR="${HERE}/reference/${BACKEND}"
-OUT_DIR="${KEEP:-$(mktemp -d)}"
-mkdir -p "${OUT_DIR}" "${REF_DIR}"
-[[ -n "${KEEP}" ]] || trap 'rm -rf "${OUT_DIR}"' EXIT
-
-# Base arguments shared by every scenario: 20,000 random agents, 4,000 random locations, 30 weeks.
-BASE_ARGS=(--seed 1234 -w 30 -n 20000 -N 4000 --diags 1)
-[[ "${BACKEND}" == cpu ]] && BASE_ARGS+=(--threads 1)
-
-[[ -x "${BIN}" ]] || { echo "Missing executable: ${BIN}" >&2; exit 2; }
+# The whole script is parsed before it runs (main is called on the last line), so editing this file
+# while a run is in progress cannot change the running copy.
 
 run_one() {
     local name="$1" rules="$2" extra="$3"
     local out="${OUT_DIR}/${name}"
     local report=""
+    if [[ "${CONVERT}" == 1 ]]; then
+        local converted="${out}.typed.json"
+        local why
+        if ! why="$(python3 "${REPO_ROOT}/tools/closure_rules_upgrade.py" --strict "${REPO_ROOT}/${rules}" "${converted}" 2>&1)"; then
+            printf 'skip %s: %s\n' "${name}" "$(echo "${why}" | head -1 | sed "s|${REPO_ROOT}/||")"
+            return 0
+        fi
+        rules="${converted}"
+    fi
     # shellcheck disable=SC2086
     if ! (cd "${REPO_ROOT}" && "${BIN}" "${BASE_ARGS[@]}" --closures "${rules}" ${extra} \
         --outAgentStat "${out}.json" >"${out}.raw" 2>"${out}.stderr"); then
@@ -79,9 +60,16 @@ run_one() {
         printf 'FAIL %s: no reference in %s\n' "${name}" "${REF_DIR}"
         return 1
     fi
-    if ! cmp -s "${REF_DIR}/${name}.stdout" "${out}.stdout"; then
+    local expected="${REF_DIR}/${name}.stdout"
+    if [[ "${CONVERT}" == 1 ]]; then
+        grep -v '^Changing testing rates to ' "${REF_DIR}/${name}.stdout" >"${out}.expected" || true
+        grep -v '^Changing testing rates to ' "${out}.stdout" >"${out}.stdout.f" || true
+        mv "${out}.stdout.f" "${out}.stdout"
+        expected="${out}.expected"
+    fi
+    if ! cmp -s "${expected}" "${out}.stdout"; then
         report+="FAIL ${name}: stdout differs; first differences:"$'\n'
-        report+="$(diff "${REF_DIR}/${name}.stdout" "${out}.stdout" | head -8 | sed 's/^/    /')"$'\n'
+        report+="$(diff "${expected}" "${out}.stdout" | head -8 | sed 's/^/    /')"$'\n'
     fi
     if ! cmp -s "${REF_DIR}/${name}.json.sha256" "${out}.json.sha256"; then
         report+="FAIL ${name}: agent stats JSON differs (sha256)"$'\n'
@@ -92,27 +80,71 @@ run_one() {
     fi
     printf 'ok   %s\n' "${name}"
 }
-export -f run_one
-export BIN BACKEND REPO_ROOT OUT_DIR REF_DIR UPDATE KEEP
-export BASE_ARGS_STR="${BASE_ARGS[*]}"
+main() {
 
-# Bash arrays cannot be exported; rebuild BASE_ARGS inside each worker.
-LIST="$(grep -v -E '^\s*(#|$)' "${HERE}/scenarios.tsv")"
-if [[ -n "${ONLY}" ]]; then LIST="$(echo "${LIST}" | grep -E "^(${ONLY})"$'\t' || true)"; fi
-[[ -n "${LIST}" ]] || { echo "No scenario selected" >&2; exit 2; }
+    usage() { sed -n '2,19p' "$0" >&2; exit 2; }
+    [[ $# -ge 2 ]] || usage
+    BIN="$(realpath "$1")"
+    BACKEND="$2"
+    shift 2
+    [[ "${BACKEND}" == cpu || "${BACKEND}" == gpu ]] || usage
 
-set +e
-echo "${LIST}" | xargs -d '\n' -P "${JOBS}" -I{} bash -c '
-    IFS=$'"'"'\t'"'"' read -r name rules extra <<<"$1"
-    read -r -a BASE_ARGS <<<"${BASE_ARGS_STR}"
-    run_one "${name}" "${rules}" "${extra}"
-' _ {}
-STATUS=${PIPESTATUS[1]}
-set -e
+    UPDATE=0
+    CONVERT=0
+    ONLY=""
+    KEEP=""
+    if [[ "${BACKEND}" == cpu ]]; then JOBS="$(nproc)"; else JOBS=2; fi
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --update) UPDATE=1; shift ;;
+            --convert-v2) CONVERT=1; shift ;;
+            --jobs) JOBS="$2"; shift 2 ;;
+            --only) ONLY="$2"; shift 2 ;;
+            --keep) KEEP="$(realpath -m "$2")"; shift 2 ;;
+            *) usage ;;
+        esac
+    done
 
-TOTAL="$(echo "${LIST}" | wc -l)"
-if [[ "${STATUS}" != 0 ]]; then
-    echo "golden regression (${BACKEND}): FAILED (${TOTAL} scenarios run)"
-    exit 1
-fi
-echo "golden regression (${BACKEND}): all ${TOTAL} scenarios $([[ ${UPDATE} == 1 ]] && echo updated || echo identical)"
+    HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    REPO_ROOT="$(cd "${HERE}/../.." && pwd)"
+    REF_DIR="${HERE}/reference/${BACKEND}"
+    OUT_DIR="${KEEP:-$(mktemp -d)}"
+    mkdir -p "${OUT_DIR}" "${REF_DIR}"
+    [[ -n "${KEEP}" ]] || trap 'rm -rf "${OUT_DIR}"' EXIT
+
+    # Base arguments shared by every scenario: 20,000 random agents, 4,000 random locations, 30 weeks.
+    BASE_ARGS=(--seed 1234 -w 30 -n 20000 -N 4000 --diags 1)
+    [[ "${BACKEND}" == cpu ]] && BASE_ARGS+=(--threads 1)
+
+    [[ -x "${BIN}" ]] || { echo "Missing executable: ${BIN}" >&2; exit 2; }
+    [[ "${UPDATE}" == 1 && "${CONVERT}" == 1 ]] && { echo "--update and --convert-v2 cannot be combined" >&2; exit 2; }
+
+    export -f run_one
+    export BIN BACKEND REPO_ROOT OUT_DIR REF_DIR UPDATE KEEP CONVERT
+    export BASE_ARGS_STR="${BASE_ARGS[*]}"
+
+    # Bash arrays cannot be exported; rebuild BASE_ARGS inside each worker.
+    LIST="$(grep -v -E '^\s*(#|$)' "${HERE}/scenarios.tsv")"
+    if [[ -n "${ONLY}" ]]; then LIST="$(echo "${LIST}" | grep -E "^(${ONLY})"$'\t' || true)"; fi
+    [[ -n "${LIST}" ]] || { echo "No scenario selected" >&2; exit 2; }
+
+    set +e
+    echo "${LIST}" | xargs -d '\n' -P "${JOBS}" -I{} bash -c '
+        IFS=$'"'"'\t'"'"' read -r name rules extra <<<"$1"
+        read -r -a BASE_ARGS <<<"${BASE_ARGS_STR}"
+        run_one "${name}" "${rules}" "${extra}"
+    ' _ {}
+    STATUS=${PIPESTATUS[1]}
+    set -e
+
+    TOTAL="$(echo "${LIST}" | wc -l)"
+    if [[ "${STATUS}" != 0 ]]; then
+        echo "golden regression (${BACKEND}$([[ ${CONVERT} == 1 ]] && echo ", typed conversion" || true)): FAILED (${TOTAL} scenarios run)"
+        exit 1
+    fi
+    MODE="$([[ ${CONVERT} == 1 ]] && echo ", typed conversion" || true)"
+    echo "golden regression (${BACKEND}${MODE}): all ${TOTAL} scenarios $([[ ${UPDATE} == 1 ]] && echo updated || { [[ ${CONVERT} == 1 ]] && echo "identical or skipped" || echo identical; })"
+}
+
+main "$@"
+exit $?

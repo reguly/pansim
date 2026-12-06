@@ -3,6 +3,7 @@
 #include "rapidjson/document.h"
 #include "rapidjson/error/en.h"
 #include <algorithm>
+#include <cctype>
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
@@ -114,6 +115,275 @@ namespace {
         }
         return spec;
     }
+
+    // ---- Typed rules ("type" member), read from the full-precision parse ----
+
+    std::string typedString(const Value& obj, const char* member, const RuleContext& ctx, bool required, const std::string& dflt = "") {
+        const Value* v = findMember(obj, member);
+        if (v == nullptr) {
+            if (required) throw CustomErrors(ctx.where(member) + ": missing");
+            return dflt;
+        }
+        if (!v->IsString()) throw CustomErrors(ctx.where(member) + ": expected a string, got " + typeName(*v));
+        return v->GetString();
+    }
+
+    double typedNumber(const Value& obj, const char* member, const RuleContext& ctx, bool required, double dflt = 0.0) {
+        const Value* v = findMember(obj, member);
+        if (v == nullptr) {
+            if (required) throw CustomErrors(ctx.where(member) + ": missing");
+            return dflt;
+        }
+        if (!v->IsNumber()) throw CustomErrors(ctx.where(member) + ": expected a number, got " + typeName(*v));
+        return v->GetDouble();
+    }
+
+    long long typedInteger(const Value& obj, const char* member, const RuleContext& ctx, bool required, long long dflt = 0) {
+        const Value* v = findMember(obj, member);
+        if (v == nullptr) {
+            if (required) throw CustomErrors(ctx.where(member) + ": missing");
+            return dflt;
+        }
+        if (!v->IsNumber() || v->GetDouble() != static_cast<double>(static_cast<long long>(v->GetDouble())))
+            throw CustomErrors(ctx.where(member) + ": expected an integer, got " + (v->IsNumber() ? std::to_string(v->GetDouble()) : typeName(*v)));
+        return static_cast<long long>(v->GetDouble());
+    }
+
+    bool typedBool(const Value& obj, const char* member, const RuleContext& ctx, bool dflt) {
+        const Value* v = findMember(obj, member);
+        if (v == nullptr) return dflt;
+        if (!v->IsBool()) throw CustomErrors(ctx.where(member) + ": expected true or false, got " + typeName(*v));
+        return v->GetBool();
+    }
+
+    double inRange(double x, double lo, double hi, bool loOpen, const RuleContext& ctx, const char* member) {
+        if (x < lo || x > hi || (loOpen && x == lo)) {
+            std::ostringstream ss;
+            ss << ctx.where(member) << ": " << x << " is outside " << (loOpen ? "(" : "[") << lo << ", " << hi << "]";
+            throw CustomErrors(ss.str());
+        }
+        return x;
+    }
+
+    std::vector<int> typedLocationTypes(const Value& obj, const RuleContext& ctx, bool required) {
+        std::vector<int> types;
+        const Value* v = findMember(obj, "locationTypes");
+        if (v == nullptr) {
+            if (required) throw CustomErrors(ctx.where("locationTypes") + ": missing");
+            return types;
+        }
+        if (!v->IsArray()) throw CustomErrors(ctx.where("locationTypes") + ": expected an array, got " + typeName(*v));
+        for (const Value& t : v->GetArray()) {
+            if (!t.IsNumber() || t.GetDouble() != static_cast<double>(static_cast<int>(t.GetDouble())) || t.GetDouble() < 0
+                || t.GetDouble() > npi::maxLocationTypeId)
+                throw CustomErrors(ctx.where("locationTypes") + ": entries must be location type ids between 0 and "
+                                   + std::to_string(npi::maxLocationTypeId));
+            types.push_back(static_cast<int>(t.GetDouble()));
+        }
+        if (required && types.empty()) throw CustomErrors(ctx.where("locationTypes") + ": must list at least one location type");
+        return types;
+    }
+
+    // "HH:MM" -> minutes after midnight
+    unsigned typedTime(const Value& obj, const char* member, const RuleContext& ctx) {
+        std::string t = typedString(obj, member, ctx, true);
+        bool ok = t.size() == 5 && t[2] == ':' && std::isdigit(static_cast<unsigned char>(t[0])) && std::isdigit(static_cast<unsigned char>(t[1]))
+                  && std::isdigit(static_cast<unsigned char>(t[3])) && std::isdigit(static_cast<unsigned char>(t[4]));
+        unsigned h = ok ? unsigned(std::stoi(t.substr(0, 2))) : 0;
+        unsigned m = ok ? unsigned(std::stoi(t.substr(3, 2))) : 0;
+        if (!ok || h > 23 || m > 59) throw CustomErrors(ctx.where(member) + ": expected a time \"HH:MM\" (00:00-23:59), got \"" + t + "\"");
+        return h * 60 + m;
+    }
+
+    void checkMembers(const Value& obj, const std::vector<const char*>& allowed, const RuleContext& ctx, const char* what) {
+        for (auto it = obj.MemberBegin(); it != obj.MemberEnd(); ++it) {
+            std::string key = it->name.GetString();
+            if (!key.empty() && key[0] == '_') continue;// "_comment" and the like
+            bool known = false;
+            for (const char* a : allowed) known = known || key == a;
+            if (!known) {
+                std::string list;
+                for (const char* a : allowed) list += std::string(list.empty() ? "" : ", ") + a;
+                throw CustomErrors(ctx.where(nullptr) + ": unknown member '" + key + "' in " + what + " (allowed: " + list + ")");
+            }
+        }
+    }
+
+    npi::TriggerSpec typedTrigger(const Value& obj, const RuleContext& ctx) {
+        const Value* v = findMember(obj, "trigger");
+        if (v == nullptr) throw CustomErrors(ctx.where("trigger") + ": missing");
+        if (!v->IsObject()) throw CustomErrors(ctx.where("trigger") + ": expected an object, got " + typeName(*v));
+        const Value& t = *v;
+        std::string type = typedString(t, "type", ctx, true);
+        npi::TriggerSpec trig;
+        if (type == "dateRange") {
+            checkMembers(t, { "type", "startDay", "durationDays" }, ctx, "trigger");
+            trig.type = npi::TriggerType::AfterDays;
+            trig.threshold = static_cast<double>(typedInteger(t, "startDay", ctx, true));
+            trig.threshold2 = trig.threshold;
+            trig.closeAfter = -1;
+            long long duration = typedInteger(t, "durationDays", ctx, true);
+            if (trig.threshold < 0 || duration <= 0 || duration > 2147483647LL)
+                throw CustomErrors(ctx.where("trigger") + ": dateRange needs startDay >= 0 and durationDays >= 1");
+            trig.openAfter = static_cast<int>(duration);
+        } else if (type == "always") {
+            checkMembers(t, { "type" }, ctx, "trigger");
+            trig.type = npi::TriggerType::AfterDays;
+            trig.threshold = 0.0;
+            trig.threshold2 = 0.0;
+            trig.closeAfter = -1;
+            trig.openAfter = 2147483647;
+        } else if (type == "hospitalizedFraction" || type == "newDeadFraction") {
+            checkMembers(t, { "type", "on", "onAfterDays", "off", "offAfterDays" }, ctx, "trigger");
+            trig.type = type == "hospitalizedFraction" ? npi::TriggerType::HospitalizedFraction : npi::TriggerType::NewDeadFraction;
+            trig.threshold = typedNumber(t, "on", ctx, true);
+            trig.threshold2 = typedNumber(t, "off", ctx, true);
+            long long onAfter = typedInteger(t, "onAfterDays", ctx, true);
+            long long offAfter = typedInteger(t, "offAfterDays", ctx, true);
+            if (onAfter <= 0 || offAfter <= 0 || onAfter > 100000 || offAfter > 100000)
+                throw CustomErrors(ctx.where("trigger") + ": onAfterDays and offAfterDays must be at least 1");
+            if (trig.threshold2 > trig.threshold)
+                throw CustomErrors(ctx.where("trigger") + ": 'off' must not be above 'on'");
+            trig.closeAfter = static_cast<int>(onAfter);
+            trig.openAfter = static_cast<int>(offAfter);
+        } else {
+            throw CustomErrors(ctx.where("trigger") + ": unknown trigger type '" + type
+                               + "' (known: dateRange, always, hospitalizedFraction, newDeadFraction)");
+        }
+        return trig;
+    }
+
+    npi::InterventionSpec readTypedRule(const Value& obj, const RuleContext& ctxIn) {
+        RuleContext ctx = ctxIn;
+        npi::InterventionSpec spec;
+        spec.legacy = false;
+        std::string type = typedString(obj, "type", ctx, true);
+        spec.name = typedString(obj, "name", ctx, false, type);
+        ctx.setName(spec.name);
+        bool found = false;
+        for (npi::Kind k : npi::allKinds) {
+            if (type == npi::typeName(k)) {
+                spec.kind = k;
+                found = true;
+            }
+        }
+        if (!found) {
+            std::string list;
+            for (npi::Kind k : npi::allKinds) list += std::string(list.empty() ? "" : ", ") + npi::typeName(k);
+            throw CustomErrors(ctx.where("type") + ": unknown intervention type '" + type + "' (known: " + list + ")");
+        }
+        spec.trigger = typedTrigger(obj, ctx);
+        spec.conditionType = spec.trigger.type == npi::TriggerType::AfterDays ? "afterDays"
+                             : spec.trigger.type == npi::TriggerType::HospitalizedFraction ? "hospitalizedFraction"
+                                                                                            : "newDeadFraction";
+        std::vector<const char*> common = { "type", "name", "trigger" };
+        auto allow = [&](std::vector<const char*> extra) {
+            extra.insert(extra.end(), common.begin(), common.end());
+            checkMembers(obj, extra, ctx, "rule");
+        };
+        switch (spec.kind) {
+        case npi::Kind::CloseLocations:
+            allow({ "locationTypes", "enforceForWorkers" });
+            spec.locationTypes = typedLocationTypes(obj, ctx, true);
+            spec.enforceForWorkers = typedBool(obj, "enforceForWorkers", ctx, true);
+            break;
+        case npi::Kind::MasksLegacy:
+            allow({ "multiplier" });
+            spec.multiplier = inRange(typedNumber(obj, "multiplier", ctx, true), 0.0, 1e6, true, ctx, "multiplier");
+            break;
+        case npi::Kind::Curfew:
+            allow({ "from", "until" });
+            spec.curfewFrom = typedTime(obj, "from", ctx);
+            spec.curfewUntil = typedTime(obj, "until", ctx);
+            break;
+        case npi::Kind::HolidayMode:
+        case npi::Kind::QuarantineImmune:
+        case npi::Kind::LockdownNonImmune: allow({}); break;
+        case npi::Kind::QuarantinePolicy:
+            allow({ "level", "revertOnEnd" });
+            spec.level = static_cast<int>(typedInteger(obj, "level", ctx, true));
+            inRange(spec.level, 0, 4, false, ctx, "level");
+            spec.revertOnEnd = typedBool(obj, "revertOnEnd", ctx, true);
+            break;
+        case npi::Kind::SchoolAgeLimit: {
+            allow({ "minAgeExcluded" });
+            long long age = typedInteger(obj, "minAgeExcluded", ctx, true);
+            inRange(static_cast<double>(age), 0, 255, false, ctx, "minAgeExcluded");
+            spec.minAgeExcluded = static_cast<unsigned>(age);
+            break;
+        }
+        case npi::Kind::SeedVariant: {
+            allow({ "fraction", "variant" });
+            spec.fraction = inRange(typedNumber(obj, "fraction", ctx, true), 0.0, 1.0, false, ctx, "fraction");
+            long long variant = typedInteger(obj, "variant", ctx, true);
+            inRange(static_cast<double>(variant), 0, 31, false, ctx, "variant");
+            spec.variant = static_cast<int>(variant);
+            break;
+        }
+        case npi::Kind::ReduceMovement:
+            allow({ "fraction" });
+            spec.fraction = inRange(typedNumber(obj, "fraction", ctx, true), 0.0, 1.0, false, ctx, "fraction");
+            if (spec.fraction >= 1.0) throw CustomErrors(ctx.where("fraction") + ": must be below 1");
+            break;
+        case npi::Kind::TestingProbabilities: {
+            const char* fields[] = { "random", "home", "work", "school", "hospital", "nursingHome" };
+            allow({ "random", "home", "work", "school", "hospital", "nursingHome", "revertOnEnd" });
+            for (const char* f : fields) spec.testingProbabilities.push_back(inRange(typedNumber(obj, f, ctx, true), 0.0, 1.0, false, ctx, f));
+            spec.revertOnEnd = typedBool(obj, "revertOnEnd", ctx, true);
+            break;
+        }
+        }
+        return spec;
+    }
+
+    // Checks that need the whole file.
+    void checkRuleSet(const parser::ClosureRules& rules, const std::string& source) {
+        // A kind is driven either by legacy rules (edge-triggered, as before) or by typed rules (recomputed from all
+        // active typed rules every midnight), never by both.
+        for (npi::Kind k : npi::allKinds) {
+            int legacyIdx = -1, typedIdx = -1;
+            for (std::size_t i = 0; i < rules.rules.size(); i++) {
+                if (rules.rules[i].kind != k) continue;
+                if (rules.rules[i].legacy && legacyIdx < 0) legacyIdx = static_cast<int>(i);
+                if (!rules.rules[i].legacy && typedIdx < 0) typedIdx = static_cast<int>(i);
+            }
+            if (legacyIdx >= 0 && typedIdx >= 0)
+                throw CustomErrors("closure rules file '" + source + "': rule #" + std::to_string(legacyIdx) + " ('"
+                                   + rules.rules[legacyIdx].name + "') is a legacy rule and rule #" + std::to_string(typedIdx) + " ('"
+                                   + rules.rules[typedIdx].name + "') a typed rule of the same kind (" + npi::typeName(k)
+                                   + "); write all rules of one kind in the same format");
+        }
+        for (std::size_t i = 0; i < rules.rules.size(); i++) {
+            const npi::InterventionSpec& r = rules.rules[i];
+            if (r.legacy) continue;
+            RuleContext ctx(source, i);
+            ctx.setName(r.name);
+            if (r.kind == npi::Kind::Curfew) {
+                if (r.curfewFrom == r.curfewUntil) throw CustomErrors(ctx.where("until") + ": must differ from 'from'");
+                if (r.curfewFrom < r.curfewUntil)
+                    throw CustomErrors(ctx.where("from") + ": curfew windows inside one calendar day (from before until, e.g. "
+                                                           "00:00-05:00) are not supported yet");
+            }
+        }
+        // Kinds without a natural "most restrictive" combination: the active rule listed last wins. Warn when two
+        // date-range rules of such a kind overlap, since that is rarely intended.
+        for (std::size_t i = 0; i < rules.rules.size(); i++) {
+            const npi::InterventionSpec& a = rules.rules[i];
+            if (a.legacy || (a.kind != npi::Kind::Curfew && a.kind != npi::Kind::TestingProbabilities)) continue;
+            for (std::size_t j = i + 1; j < rules.rules.size(); j++) {
+                const npi::InterventionSpec& b = rules.rules[j];
+                if (b.legacy || b.kind != a.kind) continue;
+                bool overlap = true;
+                if (a.trigger.type == npi::TriggerType::AfterDays && b.trigger.type == npi::TriggerType::AfterDays)
+                    overlap = a.trigger.threshold < b.trigger.threshold + b.trigger.openAfter
+                              && b.trigger.threshold < a.trigger.threshold + a.trigger.openAfter;
+                if (overlap)
+                    std::cerr << "Warning: closure rules file '" << source << "': rules #" << i << " ('" << a.name << "') and #" << j
+                              << " ('" << b.name << "') of type " << npi::typeName(a.kind)
+                              << " can be active on the same day; the one listed later applies\n";
+            }
+        }
+    }
 }// namespace
 
 namespace parser {
@@ -132,17 +402,27 @@ namespace parser {
         if (rulesIt == d.MemberEnd() || !rulesIt->value.IsArray())
             throw CustomErrors("closure rules file '" + sourceName + "': missing 'rules' array");
 
+        // Typed rules are read from a second, full-precision parse, so that their numbers are rounded exactly as
+        // std::stod rounds them. Legacy rules keep the default parse used by the generic decoder.
+        rapidjson::Document dFull;
+        dFull.Parse<rapidjson::kParseFullPrecisionFlag>(json.c_str());
+        const Value& rulesFull = dFull["rules"];
+
         ClosureRules result;
         std::size_t missingThreshold2 = 0;
-        std::size_t index = 0;
-        for (const Value& r : rulesIt->value.GetArray()) {
+        for (rapidjson::SizeType index = 0; index < rulesIt->value.Size(); index++) {
+            const Value& r = rulesIt->value[index];
             RuleContext ctx(sourceName, index);
             if (!r.IsObject()) throw CustomErrors(ctx.where(nullptr) + ": a rule must be an object, got " + typeName(r));
-            bool noThreshold2 = false;
-            result.rules.push_back(readLegacyRule(r, ctx, noThreshold2));
-            if (noThreshold2) missingThreshold2++;
-            index++;
+            if (r.HasMember("type")) {
+                result.rules.push_back(readTypedRule(rulesFull[index], ctx));
+            } else {
+                bool noThreshold2 = false;
+                result.rules.push_back(readLegacyRule(r, ctx, noThreshold2));
+                if (noThreshold2) missingThreshold2++;
+            }
         }
+        checkRuleSet(result, sourceName);
         if (missingThreshold2 > 0)
             std::cerr << "Warning: " << missingThreshold2 << " rule(s) in closure rules file '" << sourceName
                       << "' have no 'threshold2'; using 0\n";

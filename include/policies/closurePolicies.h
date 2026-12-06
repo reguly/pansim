@@ -1,5 +1,7 @@
 #pragma once
 #include <iostream>
+#include <array>
+#include <algorithm>
 #include "timeHandler.h"
 #include "datatypes.h"
 #include "cxxopts.hpp"
@@ -41,6 +43,7 @@ public:
     void initializeArgs(const cxxopts::ParseResult& result) {}
     void init(const parser::LocationTypes& data, const parser::ClosureRules& rules, std::string header) {}
 
+
     void midnight(Timehandler simTime, unsigned timeStep, std::vector<unsigned>& stats) {}
     void step(Timehandler simTime, unsigned timeStep) {}
 };
@@ -78,10 +81,48 @@ public:
     }
     unsigned enableClosures;
     unsigned diagnosticLevel = 0;
+    // Values from the command line, restored when typed quarantinePolicy / testingProbabilities rules end
+    unsigned baselineQuarantinePolicy = 0;
+    std::string baselineTestingProbabilities;
     void initializeArgs(const cxxopts::ParseResult& result) {
         enableClosures = result["enableClosures"].as<unsigned>();
         diagnosticLevel = result["diags"].as<unsigned>();
+        // Options of the movement and testing policies; absent with other policy choices.
+        try {
+            baselineQuarantinePolicy = result["quarantinePolicy"].as<unsigned>();
+        } catch (const std::exception&) {}
+        try {
+            baselineTestingProbabilities = result["testingProbabilities"].as<std::string>();
+        } catch (const std::exception&) {}
     }
+
+    // ---- Typed rules (docs/INTERVENTIONS.md) ----
+    // Every typed rule has a Rule entry (in file order) that only reports its own switching. The state of each kind
+    // is then recomputed from all active typed rules of that kind in applyTypedRules(), after all rules have run.
+    struct TypedRule {
+        npi::InterventionSpec spec;
+        GlobalCondition* condition;
+    };
+    std::vector<TypedRule> typedRules;
+    struct TypedState {
+        std::array<bool, npi::maxLocationTypeId + 1> closedTypes{};
+        int curfewRule = -1;// index into typedRules, -1: no curfew
+        bool holiday = false, quarantineImmune = false, lockdownNonImmune = false;
+        int quarantineLevel = -1;// -1: not set by a typed rule
+        unsigned schoolAgeLimit = 99;
+        double reduceMovement = 0.0;
+        int testingRule = -1;// index into typedRules, -1: not set by a typed rule
+        bool operator==(const TypedState& o) const {
+            return closedTypes == o.closedTypes && curfewRule == o.curfewRule && holiday == o.holiday
+                   && quarantineImmune == o.quarantineImmune && lockdownNonImmune == o.lockdownNonImmune
+                   && quarantineLevel == o.quarantineLevel && schoolAgeLimit == o.schoolAgeLimit && reduceMovement == o.reduceMovement
+                   && testingRule == o.testingRule;
+        }
+    };
+    TypedState appliedTyped;
+    std::array<bool, npi::maxLocationTypeId + 1> typedManagedTypes{};// location types closed by any typed closeLocations rule
+    bool anyTypedClosure = false;
+    int lastQuarantineRule = -1, lastTestingRule = -1;// typed rule applied last, for revertOnEnd
     void init(const parser::LocationTypes& data, const parser::ClosureRules& rules, std::string header) {
         this->header = ClosureHelpers::splitHeader(header);
 
@@ -207,39 +248,13 @@ public:
                 throw CustomErrors("Unknown closure type " + rule.conditionType);
             }
 
+            if (!rule.legacy) {
+                addTypedRule(rule, data, diags);
+                continue;
+            }
+
             if (rule.kind == npi::Kind::MasksLegacy) {
-                // Masks
-                thrust::device_vector<float>& locInfectiousness = realThis->locs->infectiousness;
-                thrust::device_vector<typename SimulationType::TypeOfLocation_t>& locTypes = realThis->locs->locType;
-                unsigned homeType = data.home;
-                double maskCoefficient2 = std::stod(rule.parameter);
-                std::vector<GlobalCondition*> conds = { &globalConditions[globalConditions.size() - 1] };
-                auto realThis = static_cast<SimulationType*>(this);
-                this->rules.emplace_back(rule.name, conds, [&, homeType, maskCoefficient2, diags, realThis](Rule* r) {
-                    bool close = true;
-                    for (GlobalCondition* c : r->conditions) { close = close && c->active; }
-                    bool shouldBeOpen = !close;
-                    if (r->previousOpenState != shouldBeOpen) {
-                        realThis->currentMaskValue = shouldBeOpen ? 1.0 : maskCoefficient2;
-                        thrust::for_each(
-                            thrust::make_zip_iterator(thrust::make_tuple(locTypes.begin(), locInfectiousness.begin())),
-                            thrust::make_zip_iterator(thrust::make_tuple(locTypes.end(), locInfectiousness.end())),
-                            [maskCoefficient2, homeType, shouldBeOpen] HD(
-                                thrust::tuple<typename SimulationType::TypeOfLocation_t&, float&> tup) {
-                                auto& type = thrust::get<0>(tup);
-                                auto& infectiousness = thrust::get<1>(tup);
-                                if (type != homeType) {
-                                    if (shouldBeOpen)
-                                        infectiousness = infectiousness / maskCoefficient2;
-                                    else
-                                        infectiousness = infectiousness * maskCoefficient2;
-                                }
-                            });
-                        r->previousOpenState = shouldBeOpen;
-                        if (diags > 0)
-                            printf("Masks %s with %g multiplier\n", (int)shouldBeOpen ? "off" : "on", maskCoefficient2);
-                    }
-                });
+                addMasksLegacyRule(rule.name, std::stod(rule.parameter), data.home, diags);
             } else if (rule.kind == npi::Kind::Curfew) {
                 unsigned curfewBegin;
                 unsigned curfewEnd;
@@ -341,50 +356,9 @@ public:
                     }
                 });
             } else if (rule.kind == npi::Kind::SeedVariant) {
-                // expose population to mutated version
-                std::vector<GlobalCondition*> conds = { &globalConditions[globalConditions.size() - 1] };
-                auto realThis = static_cast<SimulationType*>(this);
                 double fraction = std::stod(rule.parameter);
                 variantIdx = threshold2;
-                if (variantIdx >= realThis->infectiousnessMultiplier.size()) {
-                    throw CustomErrors("More ExposeToMutation events defined than infectiousnessMultiplier specified on the command line");
-                }
-                this->rules.emplace_back(rule.name, conds, [&, realThis, diags, fraction, variantIdx](Rule* r) {
-                    bool expose = true;
-                    for (GlobalCondition* c : r->conditions) { expose = expose && c->active; }
-                    if (expose) {
-                        thrust::device_vector<unsigned> exposed(realThis->agents->PPValues.size(), 0);
-                        unsigned timestamp = realThis->getSimTime().getTimestamp();
-                        thrust::for_each(thrust::make_zip_iterator(thrust::make_tuple(realThis->agents->PPValues.begin(),
-                                             realThis->agents->location.begin(),
-                                             exposed.begin(),
-                                             realThis->agents->agentStats.begin())),
-                            thrust::make_zip_iterator(thrust::make_tuple(realThis->agents->PPValues.end(),
-                                realThis->agents->location.end(),
-                                exposed.end(),
-                                realThis->agents->agentStats.end())),
-                            [fraction, timestamp, variantIdx] HD(
-                                thrust::tuple<typename SimulationType::PPState_t&, unsigned&, unsigned&, AgentStats&> tup) {
-                                auto& state = thrust::get<0>(tup);
-                                auto& agentLocation = thrust::get<1>(tup);
-                                auto& exposed = thrust::get<2>(tup);
-                                auto& agentStat = thrust::get<3>(tup);
-                                if (state.getSusceptible(variantIdx) > 0.0f
-                                    && RandomGenerator::randomUnit() < fraction * state.getSusceptible(variantIdx)) {
-                                    state.gotInfected(variantIdx);
-                                    agentStat.infectedTimestamp = timestamp;
-                                    agentStat.infectedLocation = agentLocation;
-                                    agentStat.infectedCount++;
-                                    agentStat.worstState = state.getStateIdx();
-                                    agentStat.worstStateTimestamp = timestamp;
-                                    agentStat.variant |= 1<<variantIdx;
-                                    exposed = 1;
-                                }
-                            });
-                        unsigned count = thrust::count(exposed.begin(), exposed.end(), unsigned(1));
-                        if (diags > 0) printf("Exposed %d people to mutation to variant %d\n", count, variantIdx);
-                    }
-                });
+                addSeedVariantRule(rule.name, fraction, variantIdx, diags);
             } else if (rule.kind == npi::Kind::ReduceMovement) {
                 // Masks
                 unsigned homeType = data.home;
@@ -469,9 +443,261 @@ public:
         }
     }
 
+    // Legacy Masks and typed masksLegacy: multiply the infectiousness of every non-home location while active.
+    void addMasksLegacyRule(const std::string& name, double maskCoefficient2, unsigned homeType, unsigned diags) {
+        auto realThis = static_cast<SimulationType*>(this);
+        thrust::device_vector<float>& locInfectiousness = realThis->locs->infectiousness;
+        thrust::device_vector<typename SimulationType::TypeOfLocation_t>& locTypes = realThis->locs->locType;
+        const std::string& ruleName = name;
+        std::vector<GlobalCondition*> conds = { &globalConditions[globalConditions.size() - 1] };
+        this->rules.emplace_back(ruleName, conds, [&, homeType, maskCoefficient2, diags, realThis](Rule* r) {
+            bool close = true;
+            for (GlobalCondition* c : r->conditions) { close = close && c->active; }
+            bool shouldBeOpen = !close;
+            if (r->previousOpenState != shouldBeOpen) {
+                realThis->currentMaskValue = shouldBeOpen ? 1.0 : maskCoefficient2;
+                thrust::for_each(
+                    thrust::make_zip_iterator(thrust::make_tuple(locTypes.begin(), locInfectiousness.begin())),
+                    thrust::make_zip_iterator(thrust::make_tuple(locTypes.end(), locInfectiousness.end())),
+                    [maskCoefficient2, homeType, shouldBeOpen] HD(
+                        thrust::tuple<typename SimulationType::TypeOfLocation_t&, float&> tup) {
+                        auto& type = thrust::get<0>(tup);
+                        auto& infectiousness = thrust::get<1>(tup);
+                        if (type != homeType) {
+                            if (shouldBeOpen)
+                                infectiousness = infectiousness / maskCoefficient2;
+                            else
+                                infectiousness = infectiousness * maskCoefficient2;
+                        }
+                    });
+                r->previousOpenState = shouldBeOpen;
+                if (diags > 0)
+                    printf("Masks %s with %g multiplier\n", (int)shouldBeOpen ? "off" : "on", maskCoefficient2);
+            }
+        });
+    }
+
+    // Legacy ExposeToMutation and typed seedVariant: infect a fraction of susceptibles with a variant every day while active.
+    void addSeedVariantRule(const std::string& name, double fraction, int variantIdx, unsigned diags) {
+        std::vector<GlobalCondition*> conds = { &globalConditions[globalConditions.size() - 1] };
+        auto realThis = static_cast<SimulationType*>(this);
+        if (variantIdx >= realThis->infectiousnessMultiplier.size()) {
+            throw CustomErrors("More ExposeToMutation events defined than infectiousnessMultiplier specified on the command line");
+        }
+        const std::string& ruleName = name;
+        this->rules.emplace_back(ruleName, conds, [&, realThis, diags, fraction, variantIdx](Rule* r) {
+            bool expose = true;
+            for (GlobalCondition* c : r->conditions) { expose = expose && c->active; }
+            if (expose) {
+                thrust::device_vector<unsigned> exposed(realThis->agents->PPValues.size(), 0);
+                unsigned timestamp = realThis->getSimTime().getTimestamp();
+                thrust::for_each(thrust::make_zip_iterator(thrust::make_tuple(realThis->agents->PPValues.begin(),
+                                     realThis->agents->location.begin(),
+                                     exposed.begin(),
+                                     realThis->agents->agentStats.begin())),
+                    thrust::make_zip_iterator(thrust::make_tuple(realThis->agents->PPValues.end(),
+                        realThis->agents->location.end(),
+                        exposed.end(),
+                        realThis->agents->agentStats.end())),
+                    [fraction, timestamp, variantIdx] HD(
+                        thrust::tuple<typename SimulationType::PPState_t&, unsigned&, unsigned&, AgentStats&> tup) {
+                        auto& state = thrust::get<0>(tup);
+                        auto& agentLocation = thrust::get<1>(tup);
+                        auto& exposed = thrust::get<2>(tup);
+                        auto& agentStat = thrust::get<3>(tup);
+                        if (state.getSusceptible(variantIdx) > 0.0f
+                            && RandomGenerator::randomUnit() < fraction * state.getSusceptible(variantIdx)) {
+                            state.gotInfected(variantIdx);
+                            agentStat.infectedTimestamp = timestamp;
+                            agentStat.infectedLocation = agentLocation;
+                            agentStat.infectedCount++;
+                            agentStat.worstState = state.getStateIdx();
+                            agentStat.worstStateTimestamp = timestamp;
+                            agentStat.variant |= 1<<variantIdx;
+                            exposed = 1;
+                        }
+                    });
+                unsigned count = thrust::count(exposed.begin(), exposed.end(), unsigned(1));
+                if (diags > 0) printf("Exposed %d people to mutation to variant %d\n", count, variantIdx);
+            }
+        });
+    }
+
+    // %.17g passes the values to updateTestingProbs exactly; %g is for messages.
+    static std::string formatTestingProbabilities(const std::vector<double>& p, const char* fmt = "%.17g") {
+        std::string out;
+        char buf[64];
+        for (std::size_t i = 0; i < p.size(); i++) {
+            snprintf(buf, sizeof(buf), fmt, p[i]);
+            out += (i == 0 ? "" : ",") + std::string(buf);
+        }
+        return out;
+    }
+
+    // Registers a typed rule; its condition is the last one created.
+    void addTypedRule(const npi::InterventionSpec& spec, const parser::LocationTypes& data, unsigned diags) {
+        GlobalCondition* cond = &globalConditions[globalConditions.size() - 1];
+        std::vector<GlobalCondition*> conds = { cond };
+        auto realThis = static_cast<SimulationType*>(this);
+        switch (spec.kind) {
+        case npi::Kind::MasksLegacy: addMasksLegacyRule(spec.name, spec.multiplier, data.home, diags); return;
+        case npi::Kind::SeedVariant: addSeedVariantRule(spec.name, spec.fraction, spec.variant, diags); return;
+        case npi::Kind::CloseLocations:
+            for (int t : spec.locationTypes) {
+                if (t == static_cast<int>(data.work) && spec.enforceForWorkers)
+                    throw CustomErrors("Closure rule '" + spec.name + "' closes the work location type (" + std::to_string(t)
+                                       + ") with enforceForWorkers: closing workplaces for their workers is not implemented yet;"
+                                         " set \"enforceForWorkers\": false to close them for visitors only");
+                typedManagedTypes[t] = true;
+            }
+            anyTypedClosure = true;
+            break;
+        default: break;
+        }
+        typedRules.push_back(TypedRule{ spec, cond });
+        // Report switching in the same words as the legacy rules, in file order.
+        npi::InterventionSpec s = spec;
+        this->rules.emplace_back(spec.name, conds, [s, diags](Rule* r) {
+            bool active = true;
+            for (GlobalCondition* c : r->conditions) { active = active && c->active; }
+            bool changed = r->previousOpenState != !active;
+            r->previousOpenState = !active;
+            if (diags == 0) return;
+            const char* onOff = active ? "enabled" : "disabled";
+            switch (s.kind) {
+            case npi::Kind::CloseLocations:
+                if (changed) printf("Rule %s %s\n", s.name.c_str(), onOff);
+                break;
+            case npi::Kind::Curfew:
+                if (changed) printf("Curfew %s\n", onOff);
+                break;
+            case npi::Kind::HolidayMode:
+                if (changed) printf("Holiday mode %s\n", onOff);
+                break;
+            case npi::Kind::QuarantineImmune:
+                if (changed) printf("Quaratining those \"immune\" %s\n", onOff);
+                break;
+            case npi::Kind::LockdownNonImmune:
+                if (changed) printf("Locking down those \"non-immune\" %s\n", onOff);
+                break;
+            case npi::Kind::QuarantinePolicy:
+                if (active) printf("Quarantine policy level: %d\n", s.level);
+                break;
+            case npi::Kind::SchoolAgeLimit:
+                if (changed) printf("School age restriction %s - only under %d years go to school\n", onOff, s.minAgeExcluded);
+                break;
+            case npi::Kind::ReduceMovement:
+                if (changed) printf("Reduced movement %s with %g multiplier\n", active ? "on" : "off", s.fraction);
+                break;
+            case npi::Kind::TestingProbabilities:
+                if (active) printf("Changing testing rates to %s\n", formatTestingProbabilities(s.testingProbabilities, "%g").c_str());
+                break;
+            default: break;
+            }
+        });
+        (void)realThis;
+    }
+
+    // Recomputes the state of every kind driven by typed rules from the rules active today and applies what changed.
+    // Combination: closures union; curfew and testing probabilities: the active rule listed last; holiday mode,
+    // quarantine of immune and lockdown of non-immune: any; quarantine level: highest; school age limit: lowest;
+    // reduced movement: largest fraction.
+    void applyTypedRules() {
+        auto realThis = static_cast<SimulationType*>(this);
+        TypedState next;
+        next.quarantineLevel = appliedTyped.quarantineLevel;
+        next.testingRule = appliedTyped.testingRule;
+        bool anyQuarantine = false, anyTesting = false;
+        int maxLevel = -1, levelRule = -1, testingRule = -1;
+        for (std::size_t i = 0; i < typedRules.size(); i++) {
+            const npi::InterventionSpec& s = typedRules[i].spec;
+            if (!typedRules[i].condition->active) continue;
+            switch (s.kind) {
+            case npi::Kind::CloseLocations:
+                for (int t : s.locationTypes) next.closedTypes[t] = true;
+                break;
+            case npi::Kind::Curfew: next.curfewRule = static_cast<int>(i); break;
+            case npi::Kind::HolidayMode: next.holiday = true; break;
+            case npi::Kind::QuarantineImmune: next.quarantineImmune = true; break;
+            case npi::Kind::LockdownNonImmune: next.lockdownNonImmune = true; break;
+            case npi::Kind::QuarantinePolicy:
+                anyQuarantine = true;
+                if (s.level > maxLevel) {
+                    maxLevel = s.level;
+                    levelRule = static_cast<int>(i);
+                }
+                break;
+            case npi::Kind::SchoolAgeLimit: next.schoolAgeLimit = std::min(next.schoolAgeLimit, s.minAgeExcluded); break;
+            case npi::Kind::ReduceMovement: next.reduceMovement = std::max(next.reduceMovement, s.fraction); break;
+            case npi::Kind::TestingProbabilities:
+                anyTesting = true;
+                testingRule = static_cast<int>(i);
+                break;
+            default: break;
+            }
+        }
+        if (anyQuarantine) {
+            next.quarantineLevel = maxLevel;
+            lastQuarantineRule = levelRule;
+        } else if (lastQuarantineRule >= 0 && typedRules[lastQuarantineRule].spec.revertOnEnd) {
+            next.quarantineLevel = -1;
+        }
+        if (anyTesting) {
+            next.testingRule = testingRule;
+            lastTestingRule = testingRule;
+        } else if (lastTestingRule >= 0 && typedRules[lastTestingRule].spec.revertOnEnd) {
+            next.testingRule = -1;
+        }
+
+        if (anyTypedClosure && next.closedTypes != appliedTyped.closedTypes) {
+            thrust::device_vector<typename SimulationType::TypeOfLocation_t>& locTypes = realThis->locs->locType;
+            thrust::device_vector<bool>& locationOpenState = realThis->locs->states;
+            thrust::device_vector<uint8_t>& locationEssential = realThis->locs->essential;
+            auto managed = typedManagedTypes;
+            auto closed = next.closedTypes;
+            thrust::for_each(
+                thrust::make_zip_iterator(thrust::make_tuple(locTypes.begin(), locationOpenState.begin(), locationEssential.begin())),
+                thrust::make_zip_iterator(thrust::make_tuple(locTypes.end(), locationOpenState.end(), locationEssential.end())),
+                [managed, closed] HD(thrust::tuple<typename SimulationType::TypeOfLocation_t&, bool&, uint8_t&> tup) {
+                    auto type = thrust::get<0>(tup);
+                    if (thrust::get<2>(tup) == 1) return;// essential locations stay open
+                    if (type <= npi::maxLocationTypeId && managed[type]) thrust::get<1>(tup) = !closed[type];
+                });
+        }
+        if (next.curfewRule != appliedTyped.curfewRule) {
+            if (next.curfewRule >= 0) {
+                const npi::InterventionSpec& c = typedRules[next.curfewRule].spec;
+                realThis->toggleCurfew(true, c.curfewFrom, c.curfewUntil);
+            } else {
+                const npi::InterventionSpec& c = typedRules[appliedTyped.curfewRule].spec;
+                realThis->toggleCurfew(false, c.curfewFrom, c.curfewUntil);
+            }
+        }
+        if (next.holiday != appliedTyped.holiday) realThis->toggleHolidayMode(next.holiday);
+        if (next.quarantineImmune != appliedTyped.quarantineImmune) realThis->toggleQuarantineImmune(next.quarantineImmune);
+        if (next.lockdownNonImmune != appliedTyped.lockdownNonImmune) realThis->toggleLockdownNonvacc(next.lockdownNonImmune);
+        if (next.quarantineLevel != appliedTyped.quarantineLevel)
+            realThis->quarantinePolicy(next.quarantineLevel >= 0 ? static_cast<unsigned>(next.quarantineLevel) : baselineQuarantinePolicy);
+        if (next.schoolAgeLimit != appliedTyped.schoolAgeLimit) realThis->setSchoolAgeRestriction(next.schoolAgeLimit);
+        if (next.reduceMovement != appliedTyped.reduceMovement) {
+            AgentTypeList& agentTypes = realThis->agents->agentTypes;
+            unsigned homeType = realThis->homeType;
+            if (appliedTyped.reduceMovement > 0.0) agentTypes.unsetStayHome(appliedTyped.reduceMovement, homeType);
+            if (next.reduceMovement > 0.0) agentTypes.setStayHome(next.reduceMovement, homeType);
+        }
+        if (next.testingRule != appliedTyped.testingRule) {
+            if (next.testingRule >= 0)
+                realThis->updateTestingProbs(formatTestingProbabilities(typedRules[next.testingRule].spec.testingProbabilities));
+            else
+                realThis->updateTestingProbs(baselineTestingProbabilities);
+        }
+        appliedTyped = next;
+    }
+
     void midnight(Timehandler simTime, unsigned timeStep, std::vector<unsigned>& stats) {
         for (GlobalCondition& c : globalConditions) { c.active = c.condition(&c, stats); }
         for (Rule& r : rules) { r.rule(&r); }
+        if (!typedRules.empty()) applyTypedRules();
     }
     void step(Timehandler simTime, unsigned timeStep) {}
 };
