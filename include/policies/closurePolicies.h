@@ -5,6 +5,7 @@
 #include "cxxopts.hpp"
 #include "operators.h"
 #include "locationTypesFormat.h"
+#include "closuresFormat.h"
 namespace ClosureHelpers {
     inline std::vector<std::string> splitHeader(std::string& header) {
         std::stringstream ss(header);
@@ -98,23 +99,18 @@ public:
 
         int variantIdx = 0;
 
-        for (const parser::ClosureRules::Rule& rule : rules.rules) {
+        for (const npi::InterventionSpec& rule : rules.rules) {
 
-            // check if masks/closures are enabled
-            if (!enableClosures && !(rule.name.compare("Masks") == 0) && !(rule.name.compare("Curfew") == 0)
-                && !(rule.name.compare("HolidayMode") == 0) && !(rule.name.compare("SchoolAgeRestriction") == 0)
-                && !(rule.name.compare("ExposeToMutation") == 0) && !(rule.name.compare("ReduceMovement") == 0)
-                && !(rule.name.compare("QuarantinePolicy")==0) && !(rule.name.compare("QuarantineImmune")==0)
-                && !(rule.name.compare("LockdownNonvacc")==0) && !(rule.name.compare("TestingProb")==0))
-                continue;
+            // --enableClosures 0 disables location closures only; every other intervention still runs
+            if (!enableClosures && rule.kind == npi::Kind::CloseLocations) continue;
 
             // Create condition
 
-            int closeAfter = rule.closeAfter;
-            int openAfter = rule.openAfter;
-            double threshold = rule.threshold;
-            double threshold2 = rule.threshold2;
-            if (rule.conditionType.compare("afterDays") == 0) {
+            int closeAfter = rule.trigger.closeAfter;
+            int openAfter = rule.trigger.openAfter;
+            double threshold = rule.trigger.threshold;
+            double threshold2 = rule.trigger.threshold2;
+            if (rule.trigger.type == npi::TriggerType::AfterDays) {
                 std::vector<unsigned> none;
                 if (closeAfter >= 0 || openAfter <= 0)
                     throw CustomErrors("For closure rule 'afterDays', closeAfter must be -1, openAfter must be >0");
@@ -124,7 +120,7 @@ public:
                         return (day >= threshold && day < threshold + openAfter);
                     });
                 globalConditions.back().history.resize(1, 0.0);
-            } else if (rule.conditionType.compare("hospitalizedFraction") == 0) {
+            } else if (rule.trigger.type == npi::TriggerType::HospitalizedFraction) {
                 if (closeAfter <= 0 || openAfter <= 0)
                     throw CustomErrors("For closure rule 'hospitalizedFraction', closeAfter and openAfter must be >0");
                 globalConditions.emplace_back(hospitalStates,
@@ -165,7 +161,7 @@ public:
                         else return c->active;
                     });
                 globalConditions.back().history.resize(std::max(closeAfter, openAfter) + 2, 0.0);
-            } else if (rule.conditionType.compare("newDeadFraction") == 0) {
+            } else if (rule.trigger.type == npi::TriggerType::NewDeadFraction) {
                 if (closeAfter <= 0 || openAfter <= 0)
                     throw CustomErrors("For closure rule 'newDeadFraction', closeAfter and openAfter must be >0");
                 std::vector<unsigned> deadState;
@@ -211,7 +207,7 @@ public:
                 throw CustomErrors("Unknown closure type " + rule.conditionType);
             }
 
-            if (rule.name.compare("Masks") == 0) {
+            if (rule.kind == npi::Kind::MasksLegacy) {
                 // Masks
                 thrust::device_vector<float>& locInfectiousness = realThis->locs->infectiousness;
                 thrust::device_vector<typename SimulationType::TypeOfLocation_t>& locTypes = realThis->locs->locType;
@@ -244,7 +240,7 @@ public:
                             printf("Masks %s with %g multiplier\n", (int)shouldBeOpen ? "off" : "on", maskCoefficient2);
                     }
                 });
-            } else if (rule.name.compare("Curfew") == 0) {
+            } else if (rule.kind == npi::Kind::Curfew) {
                 unsigned curfewBegin;
                 unsigned curfewEnd;
                 if (rule.parameter.length() == 9) {
@@ -270,7 +266,7 @@ public:
                         if (diags > 0) printf("Curfew %s\n", (int)shouldBeOpen ? "disabled" : "enabled");
                     }
                 });
-            } else if (rule.name.compare("HolidayMode") == 0) {
+            } else if (rule.kind == npi::Kind::HolidayMode) {
                 // Curfew
                 std::vector<GlobalCondition*> conds = { &globalConditions[globalConditions.size() - 1] };
                 auto realThis = static_cast<SimulationType*>(this);
@@ -284,7 +280,7 @@ public:
                         if (diags > 0) printf("Holiday mode %s\n", (int)shouldBeOpen ? "disabled" : "enabled");
                     }
                 });
-            } else if (rule.name.compare("QuarantineImmune") == 0) {
+            } else if (rule.kind == npi::Kind::QuarantineImmune) {
                 // Curfew
                 std::vector<GlobalCondition*> conds = { &globalConditions[globalConditions.size() - 1] };
                 auto realThis = static_cast<SimulationType*>(this);
@@ -298,7 +294,7 @@ public:
                         if (diags > 0) printf("Quaratining those \"immune\" %s\n", (int)shouldBeOpen ? "disabled" : "enabled");
                     }
                 });
-            } else if (rule.name.compare("LockdownNonvacc") == 0) {
+            } else if (rule.kind == npi::Kind::LockdownNonImmune) {
                 // Curfew
                 std::vector<GlobalCondition*> conds = { &globalConditions[globalConditions.size() - 1] };
                 auto realThis = static_cast<SimulationType*>(this);
@@ -312,7 +308,7 @@ public:
                         if (diags > 0) printf("Locking down those \"non-immune\" %s\n", (int)shouldBeOpen ? "disabled" : "enabled");
                     }
                 });
-            } else if (rule.name.compare("QuarantinePolicy")==0) {
+            } else if (rule.kind == npi::Kind::QuarantinePolicy) {
                 //Curfew
                 std::vector<GlobalCondition*> conds = {&globalConditions[globalConditions.size()-1]};
                 auto realThis = static_cast<SimulationType*>(this);
@@ -326,7 +322,7 @@ public:
                         if (diags>0) printf("Quarantine policy level: %d\n", newQP);
                     }
                 });
-            } else if (rule.name.compare("SchoolAgeRestriction") == 0) {
+            } else if (rule.kind == npi::Kind::SchoolAgeLimit) {
                 // Restrict school going age
                 std::vector<GlobalCondition*> conds = { &globalConditions[globalConditions.size() - 1] };
                 auto realThis = static_cast<SimulationType*>(this);
@@ -344,7 +340,7 @@ public:
                                 ageLimit);
                     }
                 });
-            } else if (rule.name.compare("ExposeToMutation") == 0) {
+            } else if (rule.kind == npi::Kind::SeedVariant) {
                 // expose population to mutated version
                 std::vector<GlobalCondition*> conds = { &globalConditions[globalConditions.size() - 1] };
                 auto realThis = static_cast<SimulationType*>(this);
@@ -389,7 +385,7 @@ public:
                         if (diags > 0) printf("Exposed %d people to mutation to variant %d\n", count, variantIdx);
                     }
                 });
-            } else if (rule.name.compare("ReduceMovement") == 0) {
+            } else if (rule.kind == npi::Kind::ReduceMovement) {
                 // Masks
                 unsigned homeType = data.home;
                 AgentTypeList& agentTypes = realThis->agents->agentTypes;
@@ -409,7 +405,7 @@ public:
                             printf("Reduced movement %s with %g multiplier\n", (int)shouldBeOpen ? "off" : "on", fraction);
                     }
                 });
-            } else if (rule.name.compare("TestingProb") == 0) {
+            } else if (rule.kind == npi::Kind::TestingProbabilities) {
                 // Curfew
                 std::string testingProbs(rule.parameter);
                 std::vector<GlobalCondition*> conds = { &globalConditions[globalConditions.size() - 1] };
@@ -422,12 +418,12 @@ public:
                         if (diags > 0) printf("Changing testing rates to %s\n", testingProbs.c_str());
                     }
                 });
-            } else {// Not masks, curfew, holiday
+            } else {// npi::Kind::CloseLocations
                 // Create rule
                 thrust::device_vector<typename SimulationType::TypeOfLocation_t>& locTypes = realThis->locs->locType;
                 thrust::device_vector<bool>& locationOpenState = realThis->locs->states;
                 thrust::device_vector<uint8_t>& locationEssential = realThis->locs->essential;
-                const std::vector<int>& locationTypesToClose = rule.locationTypesToClose;
+                const std::vector<int>& locationTypesToClose = rule.locationTypes;
 
                 // Create small fixed size array for listing types to close that can be captured properly
                 // typename SimulationType::TypeOfLocation_t fixListArr[10];

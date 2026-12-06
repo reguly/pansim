@@ -1,5 +1,6 @@
 #include "dataProvider.h"
 #include "JSONDecoder.h"
+#include "closureRulesReader.h"
 #include <set>
 #include <algorithm>
 #include "smallTools.h"
@@ -9,7 +10,7 @@ void DataProvider::readParameters(const std::string& fileName) {
     parameters = DECODE_JSON_FILE(fileName, decltype(parameters));
 }
 
-void DataProvider::readClosureRules(const std::string& fileName) { rules = DECODE_JSON_FILE(fileName, decltype(rules)); }
+void DataProvider::readClosureRules(const std::string& fileName) { rules = parser::readClosureRulesFile(fileName); }
 
 std::map<ProgressionType, std::string> DataProvider::readProgressionConfig(const std::string& fileName) {
     progressionConfig = DECODE_JSON_FILE(fileName, parser::ProgressionDirectory);

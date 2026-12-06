@@ -1,24 +1,13 @@
 #pragma once
-#include "JSONDecoder.h"
+#include "interventionSpec.h"
 #include <vector>
-#include <string>
 
+// In-memory form of a closure-rule (intervention) file: one InterventionSpec per rule, in file order.
+// The file is read by readClosureRulesFile() in closureRulesReader.h, not by the generic JSON decoder:
+// the generic decoder cannot express optional members (a missing member is undefined behaviour in
+// release builds), and closure files written before threshold2 existed omit it.
 namespace parser {
-    struct ClosureRules : public jsond::JSONDecodable<ClosureRules> {
-        struct Rule : public jsond::JSONDecodable<Rule> {
-            BEGIN_MEMBER_DECLARATIONS();
-            DECODABLE_MEMBER(std::string, name);
-            DECODABLE_MEMBER(std::string, conditionType);
-            DECODABLE_MEMBER(double, threshold);
-            DECODABLE_MEMBER(double, threshold2);
-            DECODABLE_MEMBER(std::string, parameter);
-            DECODABLE_MEMBER(int, closeAfter);
-            DECODABLE_MEMBER(int, openAfter);
-            DECODABLE_MEMBER(std::vector<int>, locationTypesToClose);
-            END_MEMBER_DECLARATIONS();
-        };
-        BEGIN_MEMBER_DECLARATIONS();
-        DECODABLE_MEMBER(std::vector<Rule>, rules);
-        END_MEMBER_DECLARATIONS();
+    struct ClosureRules {
+        std::vector<npi::InterventionSpec> rules;
     };
 }// namespace parser
