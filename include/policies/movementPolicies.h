@@ -743,8 +743,8 @@ namespace RealMovementOps {
                     wasClosed = std::numeric_limits<unsigned>::max();
                     bool schoolAndTooOld2 = (newLocationType == a.schoolType || newLocationType == a.classroomType)
                                             && a.agentMetaDataPtr[i].getAge() >= a.schoolAgeRestriction;
-                    // is that closed too?
-                    if (schoolAndTooOld
+                    // is that closed too? (checks the new pick: schoolAndTooOld2, not the first pick's schoolAndTooOld)
+                    if (schoolAndTooOld2
                         || ((a.locationStatesPtr[newLocation] == false || a.closedUntilPtr[newLocation] > a.timestamp)
                                && newLocationType != a.workType)
                         || (a.lockdownNonvaccActive && a.agentStatsPtr[i].immunizationTimestamp==0)) {
