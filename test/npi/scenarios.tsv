@@ -27,3 +27,11 @@ close_school_types	test/npi/rules/close_school_types.json
 trigger_hospitalized	test/npi/rules/trigger_hospitalized.json
 trigger_newdead	test/npi/rules/trigger_newdead.json
 missing_threshold2	test/npi/rules/missing_threshold2.json	
+# Inertness: typed rules that are active but have no effect must reproduce norules exactly (4th column: reference).
+inert_teleworking	test/npi/rules/inert_teleworking.json		norules
+inert_capacity	test/npi/rules/inert_capacity.json		norules
+inert_stayhome	test/npi/rules/inert_stayhome.json		norules
+inert_stayhome_all_allowed	test/npi/rules/inert_stayhome_all_allowed.json		norules
+inert_certificate	test/npi/rules/inert_certificate.json		norules
+inert_masks	test/npi/rules/inert_masks.json		norules
+inert_close_unused_type	test/npi/rules/inert_close_unused_type.json		norules

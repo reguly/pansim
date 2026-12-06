@@ -184,6 +184,21 @@ namespace {
         return types;
     }
 
+    // Array of integer ids in [lo, hi]; may be empty.
+    std::vector<int> typedIdList(const Value& obj, const char* member, const RuleContext& ctx, int lo, int hi) {
+        std::vector<int> ids;
+        const Value* v = findMember(obj, member);
+        if (v == nullptr) return ids;
+        if (!v->IsArray()) throw CustomErrors(ctx.where(member) + ": expected an array, got " + typeName(*v));
+        for (const Value& t : v->GetArray()) {
+            if (!t.IsNumber() || t.GetDouble() != static_cast<double>(static_cast<int>(t.GetDouble())) || t.GetDouble() < lo
+                || t.GetDouble() > hi)
+                throw CustomErrors(ctx.where(member) + ": entries must be integers between " + std::to_string(lo) + " and " + std::to_string(hi));
+            ids.push_back(static_cast<int>(t.GetDouble()));
+        }
+        return ids;
+    }
+
     // "HH:MM" -> minutes after midnight
     unsigned typedTime(const Value& obj, const char* member, const RuleContext& ctx) {
         std::string t = typedString(obj, member, ctx, true);
@@ -267,6 +282,13 @@ namespace {
                 found = true;
             }
         }
+        // Interventions that PanSim cannot represent: rejected with the reason (docs/INTERVENTIONS.md).
+        if (type == "homeVisits")
+            throw CustomErrors(ctx.where("type") + ": 'homeVisits' is not supported: PanSim has no household-to-household "
+                                                   "visit event (visits are sampled as generic activity types)");
+        if (type == "publicTransport")
+            throw CustomErrors(ctx.where("type") + ": 'publicTransport' is not supported: PanSim has no transport location "
+                                                   "type and no commute leg");
         if (!found) {
             std::string list;
             for (npi::Kind k : npi::allKinds) list += std::string(list.empty() ? "" : ", ") + npi::typeName(k);
@@ -292,9 +314,10 @@ namespace {
             spec.multiplier = inRange(typedNumber(obj, "multiplier", ctx, true), 0.0, 1e6, true, ctx, "multiplier");
             break;
         case npi::Kind::Curfew:
-            allow({ "from", "until" });
+            allow({ "from", "until", "exemptAgentTypes" });
             spec.curfewFrom = typedTime(obj, "from", ctx);
             spec.curfewUntil = typedTime(obj, "until", ctx);
+            if (findMember(obj, "exemptAgentTypes") != nullptr) spec.exemptAgentTypes = typedIdList(obj, "exemptAgentTypes", ctx, 1, 64);
             break;
         case npi::Kind::HolidayMode:
         case npi::Kind::QuarantineImmune:
@@ -324,6 +347,57 @@ namespace {
             allow({ "fraction" });
             spec.fraction = inRange(typedNumber(obj, "fraction", ctx, true), 0.0, 1.0, false, ctx, "fraction");
             if (spec.fraction >= 1.0) throw CustomErrors(ctx.where("fraction") + ": must be below 1");
+            break;
+        case npi::Kind::Masks:
+            allow({ "multiplier", "locationTypes" });
+            spec.multiplier = inRange(typedNumber(obj, "multiplier", ctx, true), 0.0, 1.0, true, ctx, "multiplier");
+            spec.locationTypes = typedLocationTypes(obj, ctx, true);
+            break;
+        case npi::Kind::Teleworking:
+            allow({ "share", "includeEssential" });
+            spec.share = inRange(typedNumber(obj, "share", ctx, true), 0.0, 1.0, false, ctx, "share");
+            spec.includeEssential = typedBool(obj, "includeEssential", ctx, false);
+            break;
+        case npi::Kind::StayHome: {
+            allow({ "target", "allowLocationTypes" });
+            const Value* target = findMember(obj, "target");
+            if (target == nullptr) throw CustomErrors(ctx.where("target") + ": missing");
+            if (!target->IsObject()) throw CustomErrors(ctx.where("target") + ": expected an object, got " + typeName(*target));
+            checkMembers(*target, { "ageMin", "ageMax", "preconditions", "agentTypes" }, ctx, "target");
+            if (target->MemberCount() == 0)
+                throw CustomErrors(ctx.where("target") + ": give at least one of ageMin, ageMax, preconditions, agentTypes");
+            spec.targetAgeMin = static_cast<unsigned>(inRange(static_cast<double>(typedInteger(*target, "ageMin", ctx, false, 0)), 0, 255, false, ctx, "ageMin"));
+            spec.targetAgeMax = static_cast<unsigned>(inRange(static_cast<double>(typedInteger(*target, "ageMax", ctx, false, 255)), 0, 255, false, ctx, "ageMax"));
+            if (spec.targetAgeMin > spec.targetAgeMax) throw CustomErrors(ctx.where("target") + ": ageMin is above ageMax");
+            if (findMember(*target, "preconditions") != nullptr) spec.targetPreconditions = typedIdList(*target, "preconditions", ctx, 0, 31);
+            if (findMember(*target, "agentTypes") != nullptr) spec.targetAgentTypes = typedIdList(*target, "agentTypes", ctx, 1, 64);
+            if (findMember(obj, "allowLocationTypes") != nullptr) {
+                const Value& allowed = obj["allowLocationTypes"];
+                if (!allowed.IsArray()) throw CustomErrors(ctx.where("allowLocationTypes") + ": expected an array");
+                spec.allowLocationTypes = typedIdList(obj, "allowLocationTypes", ctx, 0, npi::maxLocationTypeId);
+            }
+            break;
+        }
+        case npi::Kind::AccessCertificate: {
+            allow({ "locationTypes", "requires", "includeEssential" });
+            spec.locationTypes = typedLocationTypes(obj, ctx, true);
+            std::string req = typedString(obj, "requires", ctx, false, "vaccinated");
+            if (req != "vaccinated" && req != "vaccinatedOrRecovered")
+                throw CustomErrors(ctx.where("requires") + ": \"" + req + "\" is not supported; use \"vaccinated\" (at least one dose) or "
+                                   "\"vaccinatedOrRecovered\". Access by negative test and certificate expiry are not modelled");
+            spec.acceptRecovered = req == "vaccinatedOrRecovered";
+            spec.includeEssential = typedBool(obj, "includeEssential", ctx, false);
+            break;
+        }
+        case npi::Kind::CapacityLimit:
+            if (findMember(obj, "maxPersons") != nullptr || findMember(obj, "m2PerPerson") != nullptr)
+                throw CustomErrors(ctx.where(findMember(obj, "maxPersons") != nullptr ? "maxPersons" : "m2PerPerson")
+                                   + ": absolute capacity caps are not supported yet: they need a deterministic per-location "
+                                     "occupancy count in the movement kernel; use 'share' (share of normal occupancy)");
+            allow({ "locationTypes", "share", "includeEssential" });
+            spec.locationTypes = typedLocationTypes(obj, ctx, true);
+            spec.share = inRange(typedNumber(obj, "share", ctx, true), 0.0, 1.0, true, ctx, "share");
+            spec.includeEssential = typedBool(obj, "includeEssential", ctx, false);
             break;
         case npi::Kind::TestingProbabilities: {
             const char* fields[] = { "random", "home", "work", "school", "hospital", "nursingHome" };
@@ -358,13 +432,23 @@ namespace {
             if (r.legacy) continue;
             RuleContext ctx(source, i);
             ctx.setName(r.name);
-            if (r.kind == npi::Kind::Curfew) {
-                if (r.curfewFrom == r.curfewUntil) throw CustomErrors(ctx.where("until") + ": must differ from 'from'");
-                if (r.curfewFrom < r.curfewUntil)
-                    throw CustomErrors(ctx.where("from") + ": curfew windows inside one calendar day (from before until, e.g. "
-                                                           "00:00-05:00) are not supported yet");
-            }
+            if (r.kind == npi::Kind::Curfew && r.curfewFrom == r.curfewUntil)
+                throw CustomErrors(ctx.where("until") + ": must differ from 'from'");
         }
+        int stayHomeRules = 0;
+        for (const npi::InterventionSpec& r : rules.rules) stayHomeRules += (!r.legacy && r.kind == npi::Kind::StayHome) ? 1 : 0;
+        if (stayHomeRules > npi::maxStayHomeRules)
+            throw CustomErrors("closure rules file '" + source + "': " + std::to_string(stayHomeRules) + " stayHome rules; at most "
+                               + std::to_string(npi::maxStayHomeRules) + " are supported");
+        // masks and masksLegacy both rescale location infectiousness; they cannot be combined.
+        bool anyMasks = false, anyMasksLegacy = false;
+        for (const npi::InterventionSpec& r : rules.rules) {
+            anyMasks = anyMasks || r.kind == npi::Kind::Masks;
+            anyMasksLegacy = anyMasksLegacy || r.kind == npi::Kind::MasksLegacy;
+        }
+        if (anyMasks && anyMasksLegacy)
+            throw CustomErrors("closure rules file '" + source + "': 'masks' rules cannot be combined with legacy 'Masks' / "
+                               "'masksLegacy' rules (both rescale location infectiousness)");
         // Kinds without a natural "most restrictive" combination: the active rule listed last wins. Warn when two
         // date-range rules of such a kind overlap, since that is rarely intended.
         for (std::size_t i = 0; i < rules.rules.size(); i++) {

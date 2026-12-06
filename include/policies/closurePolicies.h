@@ -8,6 +8,7 @@
 #include "operators.h"
 #include "locationTypesFormat.h"
 #include "closuresFormat.h"
+#include "npiMovement.h"
 namespace ClosureHelpers {
     inline std::vector<std::string> splitHeader(std::string& header) {
         std::stringstream ss(header);
@@ -102,6 +103,8 @@ public:
     struct TypedRule {
         npi::InterventionSpec spec;
         GlobalCondition* condition;
+        uint64_t agentTypeMask = 0;   // curfew: exempt agent types; stayHome: targeted agent types (internal indices)
+        bool closesWorkplaces = false;// closeLocations listing the work type with enforceForWorkers
     };
     std::vector<TypedRule> typedRules;
     struct TypedState {
@@ -112,16 +115,16 @@ public:
         unsigned schoolAgeLimit = 99;
         double reduceMovement = 0.0;
         int testingRule = -1;// index into typedRules, -1: not set by a typed rule
-        bool operator==(const TypedState& o) const {
-            return closedTypes == o.closedTypes && curfewRule == o.curfewRule && holiday == o.holiday
-                   && quarantineImmune == o.quarantineImmune && lockdownNonImmune == o.lockdownNonImmune
-                   && quarantineLevel == o.quarantineLevel && schoolAgeLimit == o.schoolAgeLimit && reduceMovement == o.reduceMovement
-                   && testingRule == o.testingRule;
-        }
+        std::array<float, npi::maxLocationTypeId + 1> maskMultiplier;
+        npi::MovementState movement;
+        TypedState() { maskMultiplier.fill(1.0f); }
     };
     TypedState appliedTyped;
     std::array<bool, npi::maxLocationTypeId + 1> typedManagedTypes{};// location types closed by any typed closeLocations rule
     bool anyTypedClosure = false;
+    bool anyTypedMasks = false;
+    thrust::device_vector<float> baselineInfectiousness;// location infectiousness before any typed masks rule acted
+    bool baselineCaptured = false;
     int lastQuarantineRule = -1, lastTestingRule = -1;// typed rule applied last, for revertOnEnd
     void init(const parser::LocationTypes& data, const parser::ClosureRules& rules, std::string header) {
         this->header = ClosureHelpers::splitHeader(header);
@@ -542,19 +545,51 @@ public:
         switch (spec.kind) {
         case npi::Kind::MasksLegacy: addMasksLegacyRule(spec.name, spec.multiplier, data.home, diags); return;
         case npi::Kind::SeedVariant: addSeedVariantRule(spec.name, spec.fraction, spec.variant, diags); return;
-        case npi::Kind::CloseLocations:
-            for (int t : spec.locationTypes) {
-                if (t == static_cast<int>(data.work) && spec.enforceForWorkers)
-                    throw CustomErrors("Closure rule '" + spec.name + "' closes the work location type (" + std::to_string(t)
-                                       + ") with enforceForWorkers: closing workplaces for their workers is not implemented yet;"
-                                         " set \"enforceForWorkers\": false to close them for visitors only");
-                typedManagedTypes[t] = true;
-            }
-            anyTypedClosure = true;
-            break;
         default: break;
         }
-        typedRules.push_back(TypedRule{ spec, cond });
+        TypedRule tr{ spec, cond };
+        auto agentTypeIndices = [&](const std::vector<int>& ids, const char* member) {
+            uint64_t mask = 0;
+            for (int id : ids) {
+                auto it = realThis->agentTypeIdToIndex.find(static_cast<unsigned>(id));
+                if (it == realThis->agentTypeIdToIndex.end())
+                    throw CustomErrors("Closure rule '" + spec.name + "': " + member + " lists agent type " + std::to_string(id)
+                                       + ", which is not in the agent types file");
+                if (it->second >= 64) throw CustomErrors("Closure rule '" + spec.name + "': agent type index above 63");
+                mask |= uint64_t(1) << it->second;
+            }
+            return mask;
+        };
+        switch (spec.kind) {
+        case npi::Kind::CloseLocations: {
+            bool closesWork = false;
+            for (int t : spec.locationTypes) {
+                typedManagedTypes[t] = true;
+                closesWork = closesWork || t == static_cast<int>(data.work);
+            }
+            tr.closesWorkplaces = closesWork && spec.enforceForWorkers;
+            anyTypedClosure = true;
+            if (tr.closesWorkplaces) {
+                auto& types = realThis->locs->locType;
+                auto& essential = realThis->locs->essential;
+                unsigned work = data.work;
+                unsigned essentialWork = thrust::count_if(thrust::make_zip_iterator(thrust::make_tuple(types.begin(), essential.begin())),
+                    thrust::make_zip_iterator(thrust::make_tuple(types.end(), essential.end())),
+                    [work] HD(thrust::tuple<typename SimulationType::TypeOfLocation_t, uint8_t> t) {
+                        return thrust::get<0>(t) == work && thrust::get<1>(t) == 1;
+                    });
+                if (essentialWork == 0)
+                    std::cerr << "Warning: closure rule '" << spec.name << "' closes workplaces for their workers, but no workplace is "
+                              << "flagged essential: every worker stays home while it is active\n";
+            }
+            break;
+        }
+        case npi::Kind::Curfew: tr.agentTypeMask = agentTypeIndices(spec.exemptAgentTypes, "exemptAgentTypes"); break;
+        case npi::Kind::StayHome: tr.agentTypeMask = agentTypeIndices(spec.targetAgentTypes, "target.agentTypes"); break;
+        case npi::Kind::Masks: anyTypedMasks = true; break;
+        default: break;
+        }
+        typedRules.push_back(tr);
         // Report switching in the same words as the legacy rules, in file order.
         npi::InterventionSpec s = spec;
         this->rules.emplace_back(spec.name, conds, [s, diags](Rule* r) {
@@ -592,7 +627,9 @@ public:
             case npi::Kind::TestingProbabilities:
                 if (active) printf("Changing testing rates to %s\n", formatTestingProbabilities(s.testingProbabilities, "%g").c_str());
                 break;
-            default: break;
+            default:// kinds that exist only as typed rules
+                if (changed) printf("Rule %s (%s) %s\n", s.name.c_str(), npi::typeName(s.kind), onOff);
+                break;
             }
         });
         (void)realThis;
@@ -615,8 +652,46 @@ public:
             switch (s.kind) {
             case npi::Kind::CloseLocations:
                 for (int t : s.locationTypes) next.closedTypes[t] = true;
+                if (typedRules[i].closesWorkplaces) next.movement.enforceWorkClosure = true;
                 break;
             case npi::Kind::Curfew: next.curfewRule = static_cast<int>(i); break;
+            case npi::Kind::Masks:
+                for (int t : s.locationTypes) next.maskMultiplier[t] = std::min(next.maskMultiplier[t], static_cast<float>(s.multiplier));
+                break;
+            case npi::Kind::Teleworking: {
+                float share = static_cast<float>(s.share);
+                if (share > next.movement.teleworkShare) {
+                    next.movement.teleworkShare = share;
+                    next.movement.teleworkIncludesEssential = s.includeEssential;
+                } else if (share == next.movement.teleworkShare) {
+                    next.movement.teleworkIncludesEssential = next.movement.teleworkIncludesEssential || s.includeEssential;
+                }
+                break;
+            }
+            case npi::Kind::StayHome: {
+                npi::StayHomeTarget t;
+                t.ageMin = s.targetAgeMin;
+                t.ageMax = s.targetAgeMax;
+                for (int p : s.targetPreconditions) t.preconditionMask |= uint32_t(1) << p;
+                t.agentTypeMask = typedRules[i].agentTypeMask;
+                for (int a : s.allowLocationTypes) t.allowedTypes |= uint64_t(1) << a;
+                next.movement.stayHome[next.movement.numStayHome++] = t;
+                break;
+            }
+            case npi::Kind::AccessCertificate:
+                for (int t : s.locationTypes) {
+                    next.movement.certificateTypes |= uint64_t(1) << t;
+                    if (s.includeEssential) next.movement.certificateEssentialToo |= uint64_t(1) << t;
+                    if (s.acceptRecovered) next.movement.certificateRecoveredToo |= uint64_t(1) << t;
+                }
+                break;
+            case npi::Kind::CapacityLimit:
+                for (int t : s.locationTypes) {
+                    next.movement.capacityTypes |= uint64_t(1) << t;
+                    if (s.includeEssential) next.movement.capacityEssentialToo |= uint64_t(1) << t;
+                    next.movement.capacityShare[t] = std::min(next.movement.capacityShare[t], static_cast<float>(s.share));
+                }
+                break;
             case npi::Kind::HolidayMode: next.holiday = true; break;
             case npi::Kind::QuarantineImmune: next.quarantineImmune = true; break;
             case npi::Kind::LockdownNonImmune: next.lockdownNonImmune = true; break;
@@ -667,12 +742,34 @@ public:
         if (next.curfewRule != appliedTyped.curfewRule) {
             if (next.curfewRule >= 0) {
                 const npi::InterventionSpec& c = typedRules[next.curfewRule].spec;
+                realThis->setCurfewOptions(true, typedRules[next.curfewRule].agentTypeMask);
                 realThis->toggleCurfew(true, c.curfewFrom, c.curfewUntil);
             } else {
                 const npi::InterventionSpec& c = typedRules[appliedTyped.curfewRule].spec;
                 realThis->toggleCurfew(false, c.curfewFrom, c.curfewUntil);
+                realThis->setCurfewOptions(false, uint64_t(1) << 6);// legacy defaults (for curfews set by control flags)
             }
         }
+        if (anyTypedMasks && next.maskMultiplier != appliedTyped.maskMultiplier) {
+            thrust::device_vector<float>& infectiousness = realThis->locs->infectiousness;
+            thrust::device_vector<typename SimulationType::TypeOfLocation_t>& locTypes = realThis->locs->locType;
+            if (!baselineCaptured) {
+                baselineInfectiousness = infectiousness;
+                baselineCaptured = true;
+            }
+            auto mult = next.maskMultiplier;
+            // Recomputed from the baseline, so the infectiousness returns exactly to it when all masks rules end.
+            thrust::for_each(thrust::make_zip_iterator(thrust::make_tuple(locTypes.begin(), baselineInfectiousness.begin(), infectiousness.begin())),
+                thrust::make_zip_iterator(thrust::make_tuple(locTypes.end(), baselineInfectiousness.end(), infectiousness.end())),
+                [mult] HD(thrust::tuple<typename SimulationType::TypeOfLocation_t&, float&, float&> tup) {
+                    auto type = thrust::get<0>(tup);
+                    thrust::get<2>(tup) = type <= npi::maxLocationTypeId ? thrust::get<1>(tup) * mult[type] : thrust::get<1>(tup);
+                });
+        }
+        next.movement.anyActive = next.movement.enforceWorkClosure || next.movement.teleworkShare > 0.0f
+                                  || next.movement.certificateTypes != 0 || next.movement.capacityTypes != 0
+                                  || next.movement.numStayHome > 0;
+        if (next.movement != appliedTyped.movement) realThis->setNpiMovement(next.movement);
         if (next.holiday != appliedTyped.holiday) realThis->toggleHolidayMode(next.holiday);
         if (next.quarantineImmune != appliedTyped.quarantineImmune) realThis->toggleQuarantineImmune(next.quarantineImmune);
         if (next.lockdownNonImmune != appliedTyped.lockdownNonImmune) realThis->toggleLockdownNonvacc(next.lockdownNonImmune);

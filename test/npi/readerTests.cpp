@@ -191,8 +191,63 @@ namespace {
         CHECK(nd.trigger.type == npi::TriggerType::NewDeadFraction);
     }
 
+    void newInterventions() {
+        // curfew windows inside one day are accepted by typed rules; exempt agent types default to 7 (afternoon shift)
+        auto cf = one(typed("curfew", "\"from\": \"00:00\", \"until\": \"05:00\""));
+        CHECK(cf.curfewFrom == 0 && cf.curfewUntil == 300);
+        CHECK((cf.exemptAgentTypes == std::vector<int>{ 7 }));
+        CHECK(one(typed("curfew", "\"from\": \"22:00\", \"until\": \"05:00\", \"exemptAgentTypes\": []")).exemptAgentTypes.empty());
+
+        auto m = one(typed("masks", "\"multiplier\": 0.75, \"locationTypes\": [3, 4, 5]"));
+        CHECK(m.kind == npi::Kind::Masks && m.multiplier == 0.75 && m.locationTypes.size() == 3);
+
+        auto tw = one(typed("teleworking", "\"share\": 0.3"));
+        CHECK(tw.kind == npi::Kind::Teleworking && tw.share == 0.3 && !tw.includeEssential);
+        CHECK(one(typed("teleworking", "\"share\": 0.3, \"includeEssential\": true")).includeEssential);
+
+        auto sh = one(typed("stayHome", "\"target\": {\"ageMin\": 65}, \"allowLocationTypes\": [12, 14]"));
+        CHECK(sh.kind == npi::Kind::StayHome && sh.targetAgeMin == 65 && sh.targetAgeMax == 255);
+        CHECK((sh.allowLocationTypes == std::vector<int>{ 12, 14 }));
+        auto sh2 = one(typed("stayHome", "\"target\": {\"ageMax\": 19, \"preconditions\": [1, 2], \"agentTypes\": [3, 4]}"));
+        CHECK(sh2.targetAgeMin == 0 && sh2.targetAgeMax == 19);
+        CHECK((sh2.targetPreconditions == std::vector<int>{ 1, 2 }) && (sh2.targetAgentTypes == std::vector<int>{ 3, 4 }));
+        CHECK(sh2.allowLocationTypes.empty());
+
+        auto ac = one(typed("accessCertificate", "\"locationTypes\": [5, 6]"));
+        CHECK(ac.kind == npi::Kind::AccessCertificate && ac.locationTypes.size() == 2 && !ac.includeEssential);
+        CHECK(!ac.acceptRecovered);
+        CHECK(!one(typed("accessCertificate", "\"locationTypes\": [5], \"requires\": \"vaccinated\"")).acceptRecovered);
+        CHECK(one(typed("accessCertificate", "\"locationTypes\": [5], \"requires\": \"vaccinatedOrRecovered\"")).acceptRecovered);
+
+        auto cl = one(typed("capacityLimit", "\"locationTypes\": [5, 8], \"share\": 0.5"));
+        CHECK(cl.kind == npi::Kind::CapacityLimit && cl.share == 0.5 && !cl.includeEssential);
+
+        // errors
+        CHECK_THROWS(one(typed("masks", "\"multiplier\": 1.25, \"locationTypes\": [5]")), "'multiplier'", "outside (0, 1]");
+        CHECK_THROWS(one(typed("masks", "\"multiplier\": 0.8")), "'locationTypes'", "missing");
+        CHECK_THROWS(one(typed("teleworking", "\"share\": 1.5")), "'share'", "outside");
+        CHECK_THROWS(one(typed("stayHome", "")), "'target'", "missing");
+        CHECK_THROWS(one(typed("stayHome", "\"target\": {}")), "at least one of");
+        CHECK_THROWS(one(typed("stayHome", "\"target\": {\"ageMin\": 70, \"ageMax\": 60}")), "ageMin is above ageMax");
+        CHECK_THROWS(one(typed("stayHome", "\"target\": {\"age\": 65}")), "unknown member 'age' in target");
+        CHECK_THROWS(one(typed("stayHome", "\"target\": {\"preconditions\": [40]}")), "'preconditions'", "between 0 and 31");
+        CHECK_THROWS(one(typed("accessCertificate", "\"locationTypes\": [5], \"requires\": \"test\"")), "'requires'", "negative test");
+        CHECK_THROWS(one(typed("accessCertificate", "\"locationTypes\": [5], \"requires\": \"immune\"")), "\"immune\" is not supported",
+            "vaccinatedOrRecovered");
+        CHECK_THROWS(one(typed("capacityLimit", "\"locationTypes\": [5], \"maxPersons\": 200")), "'maxPersons'", "absolute capacity caps");
+        CHECK_THROWS(one(typed("capacityLimit", "\"locationTypes\": [5], \"m2PerPerson\": 10")), "'m2PerPerson'", "absolute capacity caps");
+        CHECK_THROWS(one(typed("capacityLimit", "\"locationTypes\": [5], \"share\": 0")), "'share'", "outside (0, 1]");
+        CHECK_THROWS(one(typed("homeVisits", "")), "'homeVisits' is not supported", "household-to-household");
+        CHECK_THROWS(one(typed("publicTransport", "")), "'publicTransport' is not supported", "transport location type");
+        std::string nine;
+        for (int k = 0; k < 9; k++) nine += std::string(k ? "," : "") + typed("stayHome", "\"target\": {\"ageMin\": 65}");
+        CHECK_THROWS(read(nine), "9 stayHome rules", "at most 8");
+        CHECK_THROWS(read(typed("masks", "\"multiplier\": 0.8, \"locationTypes\": [5]") + "," + legacy("Masks", "1.25")),
+            "cannot be combined");
+    }
+
     void typedErrors() {
-        CHECK_THROWS(one(typed("capacityLimit", "")), "unknown intervention type 'capacityLimit'", "closeLocations");
+        CHECK_THROWS(one(typed("capacity", "")), "unknown intervention type 'capacity'", "closeLocations", "capacityLimit");
         CHECK_THROWS(one("{\"type\": \"holidayMode\"}"), "'trigger'", "missing");
         CHECK_THROWS(one("{\"type\": \"holidayMode\", \"trigger\": {\"type\": \"weekly\"}}"), "unknown trigger type 'weekly'");
         CHECK_THROWS(one("{\"type\": \"holidayMode\", \"trigger\": {\"type\": \"dateRange\", \"startDay\": 3}}"), "'durationDays'", "missing");
@@ -214,7 +269,6 @@ namespace {
         CHECK_THROWS(one(typed("closeLocations", "\"locationTypes\": [5], \"enforceForWorkers\": 0")), "expected true or false");
         CHECK_THROWS(one(typed("curfew", "\"from\": \"2000\", \"until\": \"05:00\"")), "'from'", "HH:MM");
         CHECK_THROWS(one(typed("curfew", "\"from\": \"24:00\", \"until\": \"05:00\"")), "'from'", "HH:MM");
-        CHECK_THROWS(one(typed("curfew", "\"from\": \"00:00\", \"until\": \"05:00\"")), "inside one calendar day");
         CHECK_THROWS(one(typed("curfew", "\"from\": \"05:00\", \"until\": \"05:00\"")), "must differ");
         CHECK_THROWS(one(typed("masksLegacy", "\"multiplier\": 0")), "'multiplier'", "outside");
         CHECK_THROWS(one(typed("quarantinePolicy", "\"level\": 5")), "'level'", "outside");
@@ -240,6 +294,7 @@ int main() {
     legacyErrors();
     typedRules();
     typedErrors();
+    newInterventions();
     std::cout << (failures == 0 ? "npiReaderTests: all " : "npiReaderTests: FAILED ") << (failures == 0 ? checks : failures)
               << (failures == 0 ? " checks passed" : " of " + std::to_string(checks) + " checks failed") << '\n';
     return failures == 0 ? 0 : 1;

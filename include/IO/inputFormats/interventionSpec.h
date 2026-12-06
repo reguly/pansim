@@ -20,7 +20,13 @@ namespace npi {
         SchoolAgeLimit,      // legacy: SchoolAgeRestriction
         SeedVariant,         // legacy: ExposeToMutation
         ReduceMovement,      // legacy: ReduceMovement
-        TestingProbabilities // legacy: TestingProb
+        TestingProbabilities,// legacy: TestingProb
+        // Typed rules only:
+        Masks,               // infectiousness multiplier on chosen location types
+        Teleworking,         // share of workers who stay home
+        StayHome,            // targeted agents only make allowed trips
+        AccessCertificate,   // only immune agents may enter chosen location types
+        CapacityLimit        // per-visit thinning to a share of normal occupancy
     };
 
     enum class TriggerType { AfterDays, HospitalizedFraction, NewDeadFraction };
@@ -59,6 +65,16 @@ namespace npi {
         std::vector<double> testingProbabilities;  // testingProbabilities: random, home, work, school, hospital, nursingHome
         bool revertOnEnd = true;                   // quarantinePolicy, testingProbabilities
         bool enforceForWorkers = true;             // closeLocations
+        std::vector<int> exemptAgentTypes{ 7 };    // curfew: agent type IDs exempt while at work (7: afternoon shift)
+        double share = 1.0;                        // teleworking: share staying home; capacityLimit: share admitted
+        bool includeEssential = false;             // teleworking, accessCertificate, capacityLimit: also act on essential locations
+        bool acceptRecovered = false;              // accessCertificate: recovered agents may enter too
+        // stayHome target (all given selectors must match) and the location types still allowed
+        unsigned targetAgeMin = 0;
+        unsigned targetAgeMax = 255;
+        std::vector<int> targetPreconditions;      // empty: any
+        std::vector<int> targetAgentTypes;         // empty: any (agent type IDs)
+        std::vector<int> allowLocationTypes;
     };
 
     // Value of the "type" member for each kind.
@@ -75,6 +91,11 @@ namespace npi {
         case Kind::SeedVariant: return "seedVariant";
         case Kind::ReduceMovement: return "reduceMovement";
         case Kind::TestingProbabilities: return "testingProbabilities";
+        case Kind::Masks: return "masks";
+        case Kind::Teleworking: return "teleworking";
+        case Kind::StayHome: return "stayHome";
+        case Kind::AccessCertificate: return "accessCertificate";
+        case Kind::CapacityLimit: return "capacityLimit";
         }
         return "unknown";
     }
@@ -89,7 +110,15 @@ namespace npi {
         Kind::SchoolAgeLimit,
         Kind::SeedVariant,
         Kind::ReduceMovement,
-        Kind::TestingProbabilities };
+        Kind::TestingProbabilities,
+        Kind::Masks,
+        Kind::Teleworking,
+        Kind::StayHome,
+        Kind::AccessCertificate,
+        Kind::CapacityLimit };
+
+    // At most this many stayHome rules per file (they are evaluated per agent in the movement kernel).
+    constexpr int maxStayHomeRules = 8;
 
     // Location type ids used by typed rules must be below this bound (they index fixed-size arrays on the device).
     constexpr int maxLocationTypeId = 63;

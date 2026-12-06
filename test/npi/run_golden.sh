@@ -20,7 +20,7 @@ set -euo pipefail
 # while a run is in progress cannot change the running copy.
 
 run_one() {
-    local name="$1" rules="$2" extra="$3"
+    local name="$1" rules="$2" extra="$3" refname="${4:-$1}"
     local out="${OUT_DIR}/${name}"
     local report=""
     if [[ "${CONVERT}" == 1 ]]; then
@@ -50,28 +50,37 @@ run_one() {
     (cd "${OUT_DIR}" && sha256sum "${name}.json" | cut -d' ' -f1) >"${out}.json.sha256"
     [[ -n "${KEEP}" ]] || rm -f "${out}.json"
 
+    if [[ "${UPDATE}" == 1 && "${refname}" != "${name}" ]]; then
+        printf 'skip %s: compared with %s, which is updated on its own\n' "${name}" "${refname}"
+        return 0
+    fi
     if [[ "${UPDATE}" == 1 ]]; then
         cp "${out}.stdout" "${REF_DIR}/${name}.stdout"
         cp "${out}.json.sha256" "${REF_DIR}/${name}.json.sha256"
         printf 'UPDATED %s\n' "${name}"
         return 0
     fi
-    if [[ ! -f "${REF_DIR}/${name}.stdout" ]]; then
+    if [[ ! -f "${REF_DIR}/${refname}.stdout" ]]; then
         printf 'FAIL %s: no reference in %s\n' "${name}" "${REF_DIR}"
         return 1
     fi
-    local expected="${REF_DIR}/${name}.stdout"
+    local expected="${REF_DIR}/${refname}.stdout"
     if [[ "${CONVERT}" == 1 ]]; then
-        grep -v '^Changing testing rates to ' "${REF_DIR}/${name}.stdout" >"${out}.expected" || true
+        grep -v '^Changing testing rates to ' "${REF_DIR}/${refname}.stdout" >"${out}.expected" || true
         grep -v '^Changing testing rates to ' "${out}.stdout" >"${out}.stdout.f" || true
         mv "${out}.stdout.f" "${out}.stdout"
         expected="${out}.expected"
+    fi
+    if [[ "${refname}" != "${name}" ]]; then
+        # Compared with another scenario: the rules' own switch messages are not part of the comparison.
+        grep -v -E '^Rule .* (enabled|disabled)$' "${out}.stdout" >"${out}.stdout.f" || true
+        mv "${out}.stdout.f" "${out}.stdout"
     fi
     if ! cmp -s "${expected}" "${out}.stdout"; then
         report+="FAIL ${name}: stdout differs; first differences:"$'\n'
         report+="$(diff "${expected}" "${out}.stdout" | head -8 | sed 's/^/    /')"$'\n'
     fi
-    if ! cmp -s "${REF_DIR}/${name}.json.sha256" "${out}.json.sha256"; then
+    if ! cmp -s "${REF_DIR}/${refname}.json.sha256" "${out}.json.sha256"; then
         report+="FAIL ${name}: agent stats JSON differs (sha256)"$'\n'
     fi
     if [[ -n "${report}" ]]; then
@@ -130,9 +139,10 @@ main() {
 
     set +e
     echo "${LIST}" | xargs -d '\n' -P "${JOBS}" -I{} bash -c '
-        IFS=$'"'"'\t'"'"' read -r name rules extra <<<"$1"
+        # Tabs are whitespace to read and would merge empty columns; split on the unit separator instead.
+        IFS=$'"'"'\x1f'"'"' read -r name rules extra refname <<<"$(printf "%s" "$1" | tr "\t" "\037")"
         read -r -a BASE_ARGS <<<"${BASE_ARGS_STR}"
-        run_one "${name}" "${rules}" "${extra}"
+        run_one "${name}" "${rules}" "${extra}" "${refname}"
     ' _ {}
     STATUS=${PIPESTATUS[1]}
     set -e

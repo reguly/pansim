@@ -18,3 +18,6 @@ matlab/mexPanSim.mexa64
 thrust
 Fn_*_ode.m
 Fn_*_out.m
+
+# Python bytecode
+__pycache__/

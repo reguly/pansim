@@ -42,6 +42,21 @@ if(NOT (CUDAToolkit_FOUND AND USE_GPU))
     set_tests_properties(npi_golden_cpu_typed PROPERTIES LABELS "npi")
 endif()
 
+# Behaviour tests of the typed interventions on a fixture population (Python 3 with NumPy).
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_Interpreter_FOUND)
+    if(CUDAToolkit_FOUND AND USE_GPU)
+        set(NPI_BEHAVIOUR_ARGS --gpu --jobs 3)
+    else()
+        set(NPI_BEHAVIOUR_ARGS)
+    endif()
+    add_test(
+        NAME npi_behaviour
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/npi/behaviour/run_behaviour.py
+                $<TARGET_FILE:${MAIN_BINARY}> ${NPI_BEHAVIOUR_ARGS})
+    set_tests_properties(npi_behaviour PROPERTIES LABELS "npi")
+endif()
+
 if(NOT ENABLE_GTEST_TESTING)
     return()
 endif()

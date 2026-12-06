@@ -480,6 +480,7 @@ Simulation<PositionType,
         this->hospitalType = data.acquireLocationTypes().hospital;
         TestingPolicy<Simulation>::init(data.acquireLocationTypes());
         auto agentTypeMapping = agents->initAgentTypes(data.acquireAgentTypes());
+        agentTypeIdToIndex = agentTypeMapping;
         agents->initAgents(
             data.acquireAgents(),
             locationMapping,

@@ -1,0 +1,422 @@
+#!/usr/bin/env python3
+"""Behavioural tests of the typed interventions (docs/INTERVENTIONS.md), on a fixture population with known
+attributes (make_population.py).
+
+    python3 run_behaviour.py PANSIM_BINARY [--gpu] [--only REGEX] [--jobs N] [--keep DIR]
+
+Every test runs PanSim with one rule file and compares the agents' positions, step by step
+(--dumpLocationAgentList), with a run without rules from the same seed. Rules are active on days 3-9 of a
+two-week run (steps 432-1439; 144 ten-minute steps per day), unless a test says otherwise. Vaccination is off
+(--immunizationStart 100000), so no agent is immune.
+
+Each test prints its measurements, then PASS or FAIL per assertion. Exit status 1 if any assertion fails.
+
+--gpu: for a GPU binary. GPU runs are not reproducible (test/npi/README.md), so the checks that a run equals the
+run without rules before the rule starts are skipped; all other assertions must hold on both back ends.
+"""
+import argparse
+import concurrent.futures
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+STEPS_PER_DAY = 144
+ACTIVE = (3, 10)  # days [3, 10)
+SEED = 11
+HOME, PUBLIC, SCHOOL, WORK, HOSPITAL, DOCTOR, CLASSROOM = 2, 1, 3, 4, 12, 14, 33
+GPU = False
+
+
+def date_range(start=ACTIVE[0], end=ACTIVE[1]):
+    return {"type": "dateRange", "startDay": start, "durationDays": end - start}
+
+
+class Population:
+    def __init__(self, directory):
+        meta = json.load(open(os.path.join(directory, "meta.json")))
+        self.dir = directory
+        self.n = len(meta["agents"])
+        self.age = np.array([a["age"] for a in meta["agents"]])
+        self.type = np.array([a["type"] for a in meta["agents"]])
+        self.precond = np.array([a["precond"] for a in meta["agents"]])
+        self.home = np.array([a["home"] for a in meta["agents"]])
+        nloc = len(meta["locations"])
+        # one extra location at the end: the cemetery
+        self.loc_type = np.array([l["type"] for l in meta["locations"]] + [-1])
+        self.loc_essential = np.array([l["essential"] for l in meta["locations"]] + [0])
+        self.cemetery = nloc
+        # each agent's workplace (location of type 4 in its list), -1 if none
+        people = json.load(open(os.path.join(directory, "agents.json")))["people"]
+        ids = {p["ID"]: i for i, p in enumerate(json.load(open(os.path.join(directory, "locations.json")))["places"])}
+        self.work = np.array([next((ids[l["locID"]] for l in p["locations"] if l["typeID"] == WORK), -1) for p in people])
+
+
+class Run:
+    def __init__(self, pos, stdout, stats_file):
+        self.pos = pos  # [step, agent] -> location index
+        self.stdout = stdout
+        self.stats_file = stats_file
+
+    def recovered_timestamp(self):
+        """Per agent: time step of the last recovery (2**32-1 if never), from --outAgentStat."""
+        stats = json.load(open(self.stats_file))["Statistics"]
+        out = np.full(len(stats), 2**32 - 1, dtype=np.int64)
+        for a in stats:
+            out[a["ID"]] = a["recoveredTimestamp"]
+        return out
+
+    def infections(self):
+        header, last = None, None
+        for line in self.stdout.splitlines():
+            cols = line.split("\t")
+            if cols[0] == "S":
+                header = cols
+            elif header and len(cols) == len(header) and cols[0].isdigit():
+                last = dict(zip(header, cols))
+        return int(last["INF"])
+
+
+def run_pansim(binary, pop, name, rules, workdir, weeks=2, seed=SEED, extra=()):
+    d = os.path.join(workdir, name)
+    os.makedirs(d, exist_ok=True)
+    rules_file = os.path.join(d, "rules.json")
+    with open(rules_file, "w") as f:
+        json.dump({"rules": rules}, f, indent=1)
+    dump = os.path.join(d, "dump")
+    os.makedirs(dump, exist_ok=True)
+    cmd = [binary, "--seed", str(seed)] + ([] if GPU else ["--threads", "1"]) + ["-w", str(weeks), "-a", os.path.join(pop.dir, "agents.json"),
+           "-l", os.path.join(pop.dir, "locations.json"), "--closures", rules_file, "--immunizationStart", "100000",
+           "--dumpLocationAgentList", dump, "--diags", "1", "--outAgentStat", os.path.join(d, "agentstats.json")] + list(extra)
+    res = subprocess.run(cmd, cwd=REPO, capture_output=True, text=True)
+    if res.returncode != 0:
+        raise RuntimeError("%s: panSim failed (%d): %s" % (name, res.returncode, res.stderr[-2000:]))
+    files = [f for f in os.listdir(dump) if f.startswith("locationList")]
+    steps = sorted(int(re.sub(r"\D", "", f)) for f in files)
+    pos = np.empty((len(steps), pop.n), dtype=np.int32)
+    for s in steps:
+        lines = open(os.path.join(dump, "locationList%d.txt" % s)).read().split("\n")
+        nl = int(lines[0])
+        off = np.array(lines[1].split(), dtype=np.int64)
+        agents = np.array(lines[2].split(), dtype=np.int64)
+        pos[s, agents] = np.repeat(np.arange(nl), np.diff(off))
+    shutil.rmtree(dump)
+    with open(os.path.join(d, "stdout.txt"), "w") as f:
+        f.write(res.stdout)
+    return Run(pos, res.stdout, os.path.join(d, "agentstats.json"))
+
+
+def active_steps(day_from=ACTIVE[0], day_to=ACTIVE[1], minute_from=0, minute_to=24 * 60):
+    """Steps of days [day_from, day_to) whose time of day lies in [minute_from, minute_to)."""
+    out = []
+    for d in range(day_from, day_to):
+        for s in range(minute_from // 10, minute_to // 10):
+            out.append(d * STEPS_PER_DAY + s)
+    return np.array(out)
+
+
+def unit_hash(a, b, c):
+    """Python copy of npi::unitHash (include/policies/npiMovement.h)."""
+    m = 0xFFFFFFFF
+    h = (a * 0x9E3779B1) & m
+    h ^= (b + 0x85EBCA77 + ((h << 6) & m) + (h >> 2)) & m
+    h ^= (c + 0xC2B2AE3D + ((h << 6) & m) + (h >> 2)) & m
+    h ^= h >> 16
+    h = (h * 0x7FEB352D) & m
+    h ^= h >> 15
+    h = (h * 0x846CA68B) & m
+    h ^= h >> 16
+    return (h >> 8) / 16777216.0
+
+
+class Report:
+    def __init__(self, name):
+        self.name, self.lines, self.failed = name, [], 0
+
+    def info(self, text):
+        self.lines.append("    " + text)
+
+    def check(self, ok, text):
+        self.lines.append("  %s %s" % ("PASS" if ok else "FAIL", text))
+        self.failed += 0 if ok else 1
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Tests: each returns a Report. 'base' is the run without rules (same seed).
+
+
+def same_before_activation(r, run, base):
+    if GPU:
+        return
+    first = ACTIVE[0] * STEPS_PER_DAY
+    r.check(np.array_equal(run.pos[:first], base.pos[:first]), "positions identical to the run without rules before day %d" % ACTIVE[0])
+
+
+def t_curfew_midnight(binary, pop, wd, base):
+    r = Report("curfew 00:00-05:00 (typed): home from midnight to 05:00, normal day afterwards")
+    run = run_pansim(binary, pop, "curfew_midnight", [{"type": "curfew", "trigger": date_range(), "from": "00:00", "until": "05:00",
+                                                       "exemptAgentTypes": []}], wd)
+    same_before_activation(r, run, base)
+    night = active_steps(minute_from=0, minute_to=5 * 60)
+    lt = pop.loc_type[run.pos[night]]
+    away = (lt != HOME) & (lt != HOSPITAL) & (run.pos[night] != pop.cemetery)
+    r.info("agent-steps away from home (not in hospital) 00:00-05:00 on days 3-9: %d of %d" % (away.sum(), away.size))
+    r.check(away.sum() == 0, "nobody away from home 00:00-05:00 while active")
+    morning = active_steps(minute_from=10 * 60, minute_to=10 * 60 + 10)
+    home_run = (pop.loc_type[run.pos[morning]] == HOME).mean()
+    home_base = (pop.loc_type[base.pos[morning]] == HOME).mean()
+    r.info("share at home at 10:00 on days 3-9: %.3f (no rules: %.3f)" % (home_run, home_base))
+    r.check(abs(home_run - home_base) < 0.05, "daytime not confined: share at home at 10:00 within 0.05 of the run without rules")
+    return r
+
+
+def t_curfew_exempt(binary, pop, wd, base):
+    r = Report("curfew 20:00-05:00 (typed): exempt agent types")
+    late = active_steps(minute_from=21 * 60, minute_to=24 * 60)
+    shift = pop.type == 7
+    for label, exempt in (("default exemptAgentTypes [7]", None), ("exemptAgentTypes []", [])):
+        rule = {"type": "curfew", "trigger": date_range(), "from": "20:00", "until": "05:00"}
+        if exempt is not None:
+            rule["exemptAgentTypes"] = exempt
+        run = run_pansim(binary, pop, "curfew_exempt_%s" % ("none" if exempt == [] else "default"), [rule], wd)
+        lt = pop.loc_type[run.pos[late]]
+        away = (lt != HOME) & (lt != HOSPITAL) & (run.pos[late] != pop.cemetery)
+        at_work_shift = (away & (lt == WORK) & shift[None, :]).sum()
+        away_other = (away & ~((lt == WORK) & shift[None, :])).sum()
+        r.info("%s: agent-steps 21:00-24:00 away from home: afternoon-shift workers at work %d, anyone else %d" % (label, at_work_shift, away_other))
+        r.check(away_other == 0, "%s: no other agent away from home 21:00-24:00" % label)
+        if exempt is None:
+            r.check(at_work_shift > 0, "%s: afternoon-shift workers stay at work during the curfew" % label)
+        else:
+            r.check(at_work_shift == 0, "%s: afternoon-shift workers are home too" % label)
+    return r
+
+
+def t_close_work(binary, pop, wd, base):
+    r = Report("closeLocations [4]: enforceForWorkers keeps workers of non-essential workplaces home")
+    steps = active_steps()
+    for enforce in (True, False):
+        run = run_pansim(binary, pop, "close_work_%s" % enforce,
+                         [{"type": "closeLocations", "trigger": date_range(), "locationTypes": [WORK], "enforceForWorkers": enforce}], wd)
+        loc = run.pos[steps]
+        at_work = pop.loc_type[loc] == WORK
+        nonessential = (at_work & (pop.loc_essential[loc] == 0)).sum()
+        essential = (at_work & (pop.loc_essential[loc] == 1)).sum()
+        r.info("enforceForWorkers %s: agent-steps at non-essential workplaces %d, at essential workplaces %d" % (enforce, nonessential, essential))
+        if enforce:
+            same_before_activation(r, run, base)
+            r.check(nonessential == 0, "enforceForWorkers true: nobody at a non-essential workplace while active")
+            r.check(essential > 0, "enforceForWorkers true: essential workplaces still work")
+        else:
+            r.check(nonessential > 0, "enforceForWorkers false (legacy behaviour): workers still go to closed workplaces")
+    return r
+
+
+def t_teleworking(binary, pop, wd, base):
+    r = Report("teleworking 0.3: the same 30% of non-essential workers stay home every day")
+    run = run_pansim(binary, pop, "teleworking", [{"type": "teleworking", "trigger": date_range(), "share": 0.3}], wd)
+    same_before_activation(r, run, base)
+    steps = active_steps(minute_from=11 * 60, minute_to=11 * 60 + 10)
+    wp = pop.work
+    has_ne_work = (wp >= 0) & (pop.loc_essential[np.maximum(wp, 0)] == 0)
+    has_e_work = (wp >= 0) & (pop.loc_essential[np.maximum(wp, 0)] == 1)
+    teleworker = np.array([unit_hash(i, 0x7E1E0001, 0) < np.float32(0.3) for i in range(pop.n)]) & has_ne_work
+    at_own_work = run.pos[steps] == wp[None, :]
+    base_at_work = base.pos[steps] == wp[None, :]
+    r.info("hashed teleworkers: %d of %d agents with a non-essential workplace (%.3f)" % (teleworker.sum(), has_ne_work.sum(),
+                                                                                           teleworker.sum() / has_ne_work.sum()))
+    r.check(abs(teleworker.sum() / has_ne_work.sum() - 0.3) < 0.04, "share of teleworkers within 0.04 of 0.3")
+    r.check(at_own_work[:, teleworker].sum() == 0, "no teleworker at work at 11:00 on any active day")
+    ne_ratio = at_own_work[:, has_ne_work].sum() / max(1, base_at_work[:, has_ne_work].sum())
+    e_ratio = at_own_work[:, has_e_work].sum() / max(1, base_at_work[:, has_e_work].sum())
+    r.info("at work at 11:00, days 3-9, relative to no rules: non-essential %.3f, essential %.3f" % (ne_ratio, e_ratio))
+    r.check(abs(ne_ratio - 0.7) < 0.06, "non-essential workplace attendance within 0.06 of 0.7")
+    r.check(abs(e_ratio - 1.0) < 0.06, "essential workplace attendance within 0.06 of 1.0")
+    return r
+
+
+def t_stayhome_age(binary, pop, wd, base):
+    r = Report("stayHome ageMin 65, allow [12, 14]: agents 65+ only at home, hospital, doctor")
+    run = run_pansim(binary, pop, "stayhome_65", [{"type": "stayHome", "trigger": date_range(), "target": {"ageMin": 65},
+                                                   "allowLocationTypes": [HOSPITAL, DOCTOR]}], wd)
+    same_before_activation(r, run, base)
+    steps = active_steps()
+    old = pop.age >= 65
+    lt = pop.loc_type[run.pos[steps]]
+    allowed = (lt == HOME) | (lt == HOSPITAL) | (lt == DOCTOR) | (run.pos[steps] == pop.cemetery)
+    base_lt = pop.loc_type[base.pos[steps]]
+    base_out = (~((base_lt == HOME) | (base_lt == HOSPITAL) | (base_lt == DOCTOR)))[:, old].sum()
+    r.info("agents 65+: %d; agent-steps elsewhere while active: %d (no rules: %d)" % (old.sum(), (~allowed)[:, old].sum(), base_out))
+    r.check(base_out > 0, "without rules, agents 65+ do go out (the test is meaningful)")
+    r.check((~allowed)[:, old].sum() == 0, "no agent 65+ outside home, hospital and doctor while active")
+    day3 = active_steps(3, 4)
+    young_out = (pop.loc_type[run.pos[day3]] != HOME)[:, ~old].sum()
+    young_base = (pop.loc_type[base.pos[day3]] != HOME)[:, ~old].sum()
+    r.info("agents under 65, agent-steps away from home on day 3: %d (no rules: %d)" % (young_out, young_base))
+    r.check(abs(young_out / young_base - 1) < 0.1, "agents under 65 move as without rules on day 3 (within 10%)")
+    return r
+
+
+def t_stayhome_target_and(binary, pop, wd, base):
+    r = Report("stayHome target {ageMin 60, preconditions [1, 2]}: all selectors must match")
+    run = run_pansim(binary, pop, "stayhome_and", [{"type": "stayHome", "trigger": date_range(),
+                                                    "target": {"ageMin": 60, "preconditions": [1, 2]}}], wd)
+    steps = active_steps()
+    away = pop.loc_type[run.pos[steps]] != HOME
+    away &= run.pos[steps] != pop.cemetery
+    targeted = (pop.age >= 60) & np.isin(pop.precond, [1, 2])
+    others60 = (pop.age >= 60) & ~np.isin(pop.precond, [1, 2])
+    r.info("targeted agents %d, agent-steps away %d; agents 60+ with other preconditions %d, agent-steps away %d"
+           % (targeted.sum(), away[:, targeted].sum(), others60.sum(), away[:, others60].sum()))
+    r.check(targeted.sum() > 0 and away[:, targeted].sum() == 0, "targeted agents stay home (no allowed types)")
+    r.check(away[:, others60].sum() > 0, "agents 60+ without those preconditions still go out")
+    return r
+
+
+def t_certificate(binary, pop, wd, base):
+    r = Report("accessCertificate [5, 6] with nobody vaccinated: nobody enters")
+    run = run_pansim(binary, pop, "certificate", [{"type": "accessCertificate", "trigger": date_range(), "locationTypes": [5, 6]}], wd)
+    same_before_activation(r, run, base)
+    steps = active_steps()
+    lt, blt = pop.loc_type[run.pos[steps]], pop.loc_type[base.pos[steps]]
+    r.info("agent-steps at types 5/6 while active: %d (no rules: %d)" % (np.isin(lt, [5, 6]).sum(), np.isin(blt, [5, 6]).sum()))
+    r.check(np.isin(blt, [5, 6]).sum() > 0, "without rules, agents visit types 5/6")
+    r.check(np.isin(lt, [5, 6]).sum() == 0, "no non-immune agent at types 5/6 while active")
+    return r
+
+
+def t_certificate_recovered(binary, pop, wd, base):
+    r = Report("accessCertificate requires vaccinatedOrRecovered, nobody vaccinated: only recovered agents enter")
+    types = [5, 6, 7, 8, 9, 10]
+    run = run_pansim(binary, pop, "certificate_recovered", [{"type": "accessCertificate", "trigger": date_range(3, 14),
+                                                             "locationTypes": types, "requires": "vaccinatedOrRecovered"}], wd)
+    steps = active_steps(3, 14)
+    loc = run.pos[steps]
+    limited = np.isin(pop.loc_type[loc], types) & (pop.loc_essential[loc] == 0)
+    rec = run.recovered_timestamp()
+    step_idx = np.repeat(steps[:, None], pop.n, axis=1)
+    entered_recovered = limited & (rec[None, :] <= step_idx)
+    entered_other = limited & ~(rec[None, :] <= step_idx)
+    r.info("agent-steps at limited locations on days 3-13: by agents recovered at that time %d, by others %d"
+           % (entered_recovered.sum(), entered_other.sum()))
+    r.check(entered_other.sum() == 0, "nobody who is neither vaccinated nor recovered enters")
+    r.check(entered_recovered.sum() > 0, "recovered agents do enter")
+    return r
+
+
+def t_capacity(binary, pop, wd, base):
+    r = Report("capacityLimit 0.5 on [5, 6, 7, 8, 9, 10]: occupancy falls to about half; essential shops exempt")
+    types = [5, 6, 7, 8, 9, 10]
+    run = run_pansim(binary, pop, "capacity", [{"type": "capacityLimit", "trigger": date_range(), "locationTypes": types, "share": 0.5}], wd)
+    same_before_activation(r, run, base)
+    steps = active_steps(3, 4)  # day 3 only: later days also differ through the epidemic
+    loc, bloc = run.pos[steps], base.pos[steps]
+    lim = np.isin(pop.loc_type[loc], types) & (pop.loc_essential[loc] == 0)
+    blim = np.isin(pop.loc_type[bloc], types) & (pop.loc_essential[bloc] == 0)
+    ess = np.isin(pop.loc_type[loc], types) & (pop.loc_essential[loc] == 1)
+    bess = np.isin(pop.loc_type[bloc], types) & (pop.loc_essential[bloc] == 1)
+    ratio, eratio = lim.sum() / blim.sum(), ess.sum() / max(1, bess.sum())
+    r.info("agent-steps on day 3 relative to no rules: limited non-essential locations %.3f, essential %.3f" % (ratio, eratio))
+    r.check(0.4 <= ratio <= 0.65, "limited locations: occupancy between 0.40 and 0.65 of normal")
+    r.check(eratio >= 0.9, "essential locations of the listed types are not limited (at least 0.9 of normal)")
+    return r
+
+
+def t_masks(binary, pop, wd, base):
+    r = Report("masks 0.2 on all non-home types, whole run: fewer infections than without rules (3 seeds)")
+    types = [1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 22, 33, 44]
+    lower = 0
+    for seed in (21, 22, 23):
+        b = run_pansim(binary, pop, "masks_base_%d" % seed, [], wd, seed=seed)
+        m = run_pansim(binary, pop, "masks_%d" % seed, [{"type": "masks", "trigger": {"type": "always"}, "multiplier": 0.2,
+                                                         "locationTypes": types}], wd, seed=seed)
+        r.info("seed %d: cumulative infections %d without rules, %d with masks" % (seed, b.infections(), m.infections()))
+        lower += m.infections() < b.infections()
+    r.check(lower == 3, "fewer infections with masks for every seed")
+    return r
+
+
+def t_overlap_union(binary, pop, wd, base):
+    r = Report("two typed closeLocations rules sharing type 5 (days 3-6 and 5-9): closed throughout (union)")
+    run = run_pansim(binary, pop, "overlap_union", [
+        {"type": "closeLocations", "name": "a", "trigger": date_range(3, 7), "locationTypes": [5, 6]},
+        {"type": "closeLocations", "name": "b", "trigger": date_range(5, 10), "locationTypes": [5]}], wd)
+    steps = active_steps()
+    lt = pop.loc_type[run.pos[steps]]
+    r.info("agent-steps at type 5 on days 3-9: %d; at type 6 on days 7-9: %d" % ((lt == 5).sum(), (pop.loc_type[run.pos[active_steps(7, 10)]] == 6).sum()))
+    r.check((lt == 5).sum() == 0, "type 5 stays closed on days 3-9 (legacy rules would reopen it on day 7)")
+    r.check((pop.loc_type[run.pos[active_steps(7, 10)]] == 6).sum() > 0, "type 6 reopens on day 7")
+    return r
+
+
+def t_overlap_school(binary, pop, wd, base):
+    # Days 3-4 and 10-11 are a weekend (no school) with the default start day.
+    r = Report("two typed schoolAgeLimit rules (14 on days 1-6, 7 on days 5-9): lowest limit applies")
+    run = run_pansim(binary, pop, "overlap_school", [
+        {"type": "schoolAgeLimit", "trigger": date_range(1, 7), "minAgeExcluded": 14},
+        {"type": "schoolAgeLimit", "trigger": date_range(5, 10), "minAgeExcluded": 7}], wd)
+    at_school = np.isin(pop.loc_type[run.pos], [SCHOOL, CLASSROOM])
+
+    def max_age(day_from, day_to):
+        s = active_steps(day_from, day_to)
+        ages = pop.age[np.nonzero(at_school[s])[1]]
+        return ages.max() if ages.size else -1
+    r.info("oldest agent at school: days 1-2 %d, days 5-6 %d, days 7-9 %d, days 12-13 %d"
+           % (max_age(1, 3), max_age(5, 7), max_age(7, 10), max_age(12, 14)))
+    r.check(7 <= max_age(1, 3) < 14, "days 1-2 (first rule only): only under 14 at school, pupils 7-13 still go")
+    r.check(0 <= max_age(5, 7) < 7, "days 5-6 (both rules): the lower limit, 7, applies")
+    r.check(0 <= max_age(7, 10) < 7, "days 7-9 (first rule ended): limit 7 still applies (legacy rules would lift it)")
+    r.check(max_age(12, 14) >= 14, "days 12-13: no limit")
+    return r
+
+
+TESTS = [t_curfew_midnight, t_curfew_exempt, t_close_work, t_teleworking, t_stayhome_age, t_stayhome_target_and, t_certificate,
+         t_certificate_recovered, t_capacity, t_masks, t_overlap_union, t_overlap_school]
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("binary")
+    ap.add_argument("--only", default="")
+    ap.add_argument("--gpu", action="store_true", help="GPU binary: skip the reproducibility checks")
+    ap.add_argument("--jobs", type=int, default=os.cpu_count())
+    ap.add_argument("--keep", default="")
+    args = ap.parse_args()
+    binary = os.path.abspath(args.binary)
+    global GPU
+    GPU = args.gpu
+    wd = os.path.abspath(args.keep) if args.keep else tempfile.mkdtemp(prefix="npi_behaviour_")
+    os.makedirs(wd, exist_ok=True)
+    popdir = os.path.join(wd, "population")
+    subprocess.run([sys.executable, os.path.join(HERE, "make_population.py"), popdir], check=True)
+    pop = Population(popdir)
+    base = run_pansim(binary, pop, "base", [], wd)
+    tests = [t for t in TESTS if re.search(args.only, t.__name__)]
+    failed = 0
+    with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as ex:
+        futures = [(t, ex.submit(t, binary, pop, wd, base)) for t in tests]
+        for t, fut in futures:
+            try:
+                rep = fut.result()
+            except Exception as e:  # noqa: BLE001 - report and continue
+                print("%s: ERROR %s" % (t.__name__, e))
+                failed += 1
+                continue
+            print("%s: %s" % (t.__name__, rep.name))
+            print("\n".join(rep.lines))
+            failed += rep.failed
+    if not args.keep:
+        shutil.rmtree(wd)
+    print("behaviour tests: %s" % ("all passed" if failed == 0 else "%d failed" % failed))
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
