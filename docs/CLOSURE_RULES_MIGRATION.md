@@ -14,13 +14,14 @@ Differences you may see:
 | A missing member other than `threshold2`, `parameter` or `locationTypesToClose`, or a value of the wrong JSON type (e.g. `"threshold": "49"`), is now an error that names the rule and member. Before, it was undefined behaviour or silently 0. | No known file. | `41f3aea` |
 | After a curfew ends, agents are no longer held at their location until the old curfew end every morning (L6). | Runs in which a `Curfew` rule ends. | `cebbaa1` |
 | When the school age limit refuses a school trip and the agent draws another activity, that activity is checked on its own; before, it was always treated as closed (L10). | Runs with `SchoolAgeRestriction` (both Hungarian files). | `d0fb5fc` |
+| An agent with 30 to 60 minutes before its next activity waits at home instead of at its public space (type 1) while that public space is closed; before, closing type 1 had no effect on waiting agents (L19). | Runs with a rule closing type 1. None of the Hungarian files closes it. | `d9aad89` |
 | CPU runs with more than one thread: the agent lists of the first locations were read from the previous step when location 0 was empty. | Multi-threaded CPU runs. | `7a0cee4` |
 | GPU builds with `GPU_ATOMICS=OFF` exit with status 0 instead of aborting at exit. | Scripts checking the exit status. | `3484343` |
 | Runs are reproducible again on GPU (`GPU_ATOMICS=OFF`) and with several CPU threads. Within one step, agents now read location quarantine flags as they were at the start of the step, so an agent no longer sees a quarantine set earlier in the same step by a lower-numbered agent (it is quarantined at its next movement decision). Over 10 seeds no outcome changed significantly (cumulative infections, peak, quarantine-days, deaths; commit message has the intervals). | All runs, by trajectory; not by outcome. | `97ebfab` |
 | An error found while the simulation is set up (e.g. an invalid rule) exits with status 1; it exited with 0. | Scripts checking the exit status. | `b564511` |
 | Fewer `--variantSimilarity`, `--variantSimilarMultiplier`, `--diseaseProgressionScaling` or `--diseaseProgressionDeathScaling` values than variants is an error; the missing entries used to be uninitialised memory. `scripts/runtest*.sh` passed 6 values for 7 variants. | Command lines with short lists. | `da8e0dd` |
 
-### Measured effect of the two behaviour fixes
+### Measured effect of the behaviour fixes
 
 On the regression scenarios (20,000 random agents, 30 weeks, seed 1234, one CPU thread), each changed scenario is identical to the old binary until the fix first acts, and diverges afterwards. The end-of-run figures come from a single seed: they combine the effect of the fix with ordinary divergence of two stochastic runs, and are not effect sizes.
 
@@ -35,10 +36,11 @@ On the regression scenarios (20,000 random agents, 30 weeks, seed 1234, one CPU 
 | | `hu_default_noclosures` | 50 | 11,657 -> 11,898 (+2.1%) |
 | | `missing_threshold2` | 50 | 10,579 -> 10,586 (+0.1%) |
 | | `hu_jun6` (`closureJun6_...earlier8.json`) | 50 | 11,450 -> 11,396 (-0.5%) |
+| L19 public space | `close_nine_types` (types 1, 5-10, 22, 44 from day 20) | 41 | 11,181 -> 10,877 (-2.7%) |
 
-Rows are counted from 0, one per simulated day (`test/npi/tools/compare_stdout.py`); in every case the first difference is the row after the fix first acts.
+Rows are counted from 0, one per simulated day (`test/npi/tools/compare_stdout.py`). For L6 and L10 the first difference is the row after the fix first acts. For L19 it comes 21 days after the closure starts: with the stock agent types, activity windows mostly follow each other without gaps, so few agents ever wait at a public space, and moving them home first changes the daily table on day 41 (on GPU, day 79: 10,825 -> 10,811). The behaviour test `t_close_public` shows the fix acting from the first day, with agent types that have such a gap.
 
-All other scenarios are byte-identical. **Calibrations made with the Hungarian files should be re-checked.** Both files use `SchoolAgeRestriction`, so the L10 fix changes their results. The 28-rule file's last curfew ends on day 219, so the L6 fix also changes runs longer than 219 days.
+All other scenarios are byte-identical (for L19, on CPU and GPU). **Calibrations made with the Hungarian files should be re-checked.** Both files use `SchoolAgeRestriction`, so the L10 fix changes their results. The 28-rule file's last curfew ends on day 219, so the L6 fix also changes runs longer than 219 days.
 
 ## 2. Converting a legacy file
 
