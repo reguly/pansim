@@ -1467,8 +1467,9 @@ public:
             curfewEnd = curfewEnd / timeStep;
             curfewTimeConverted = true;
         }
-        // If curfew, noone moves before curfew ends
-        thrust::fill(stepsUntilMove.begin(), stepsUntilMove.end(), curfewEnd);
+        // If curfew, noone moves before curfew ends. Only while a curfew is active: a curfew that has ended must
+        // not keep holding agents until its old end time every morning.
+        thrust::fill(stepsUntilMove.begin(), stepsUntilMove.end(), enableCurfew ? curfewEnd : 0u);
         thrust::fill(realThis->agents->stayedHome.begin(), realThis->agents->stayedHome.end(), true);
 
         // For each agent that is under 14 years, check if quarantined or school closed, if so flag home as noWork
