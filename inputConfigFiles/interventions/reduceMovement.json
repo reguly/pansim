@@ -1,0 +1,14 @@
+{
+  "_comment": "Reduce non-home activities by 9.5%.",
+  "rules": [
+    {
+      "type": "reduceMovement",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 49,
+        "durationDays": 52
+      },
+      "fraction": 0.094929
+    }
+  ]
+}

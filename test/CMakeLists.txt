@@ -42,6 +42,10 @@ if(NOT (CUDAToolkit_FOUND AND USE_GPU))
     set_tests_properties(npi_golden_cpu_typed PROPERTIES LABELS "npi")
 endif()
 
+# Every example in inputConfigFiles/interventions/ must run.
+add_test(NAME npi_examples COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/npi/run_examples.sh $<TARGET_FILE:${MAIN_BINARY}>)
+set_tests_properties(npi_examples PROPERTIES LABELS "npi")
+
 # Behaviour tests of the typed interventions on a fixture population (Python 3 with NumPy).
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)

@@ -288,7 +288,22 @@ namespace {
     }
 }// namespace
 
-int main() {
+int main(int argc, char** argv) {
+    // With file arguments: read each closure-rule file and report errors (no unit tests).
+    if (argc > 1) {
+        int bad = 0;
+        for (int i = 1; i < argc; i++) {
+            try {
+                auto rules = parser::readClosureRulesFile(argv[i]);
+                std::cout << "ok   " << argv[i] << " (" << rules.rules.size() << " rules)\n";
+            } catch (const std::exception& e) {
+                std::cout << "FAIL " << argv[i] << ": " << e.what() << '\n';
+                bad++;
+            }
+        }
+        std::cout << (argc - 1 - bad) << " of " << (argc - 1) << " files read\n";
+        return bad == 0 ? 0 : 1;
+    }
     legacyConversions();
     legacyDispatch();
     legacyErrors();

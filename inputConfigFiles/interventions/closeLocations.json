@@ -1,0 +1,32 @@
+{
+  "_comment": "Close restaurants, cinemas, care homes and universities from day 49; workers of closed non-essential workplaces stay home from day 60.",
+  "rules": [
+    {
+      "type": "closeLocations",
+      "name": "venues closed",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 49,
+        "durationDays": 400
+      },
+      "locationTypes": [
+        5,
+        6,
+        22,
+        44
+      ]
+    },
+    {
+      "type": "closeLocations",
+      "name": "non-essential workplaces closed",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 60,
+        "durationDays": 14
+      },
+      "locationTypes": [
+        4
+      ]
+    }
+  ]
+}

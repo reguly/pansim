@@ -1,0 +1,13 @@
+{
+  "_comment": "Christmas: every day follows the Sunday schedule.",
+  "rules": [
+    {
+      "type": "holidayMode",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 92,
+        "durationDays": 4
+      }
+    }
+  ]
+}

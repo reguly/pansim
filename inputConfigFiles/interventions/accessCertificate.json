@@ -1,0 +1,19 @@
+{
+  "_comment": "HU 2021-05-01: restaurants, cinemas/theatres and longer-visit sites only for vaccinated or recovered agents.",
+  "rules": [
+    {
+      "type": "accessCertificate",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 220,
+        "durationDays": 170
+      },
+      "locationTypes": [
+        5,
+        6,
+        8
+      ],
+      "requires": "vaccinatedOrRecovered"
+    }
+  ]
+}

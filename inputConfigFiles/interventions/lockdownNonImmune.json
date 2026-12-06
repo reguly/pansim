@@ -1,0 +1,13 @@
+{
+  "_comment": "Never-vaccinated agents stay home.",
+  "rules": [
+    {
+      "type": "lockdownNonImmune",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 150,
+        "durationDays": 30
+      }
+    }
+  ]
+}

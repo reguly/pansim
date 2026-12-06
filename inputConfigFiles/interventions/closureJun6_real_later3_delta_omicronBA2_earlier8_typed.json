@@ -1,0 +1,314 @@
+{
+  "rules": [
+    {
+      "type": "closeLocations",
+      "name": "sept_23_nov_11",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 0,
+        "durationDays": 49
+      },
+      "locationTypes": [
+        6,
+        22
+      ]
+    },
+    {
+      "type": "closeLocations",
+      "name": "nov_11_sept_1",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 49,
+        "durationDays": 293
+      },
+      "locationTypes": [
+        44
+      ]
+    },
+    {
+      "type": "closeLocations",
+      "name": "nov_11_apr_29",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 49,
+        "durationDays": 169
+      },
+      "locationTypes": [
+        22
+      ]
+    },
+    {
+      "type": "closeLocations",
+      "name": "nov_11_maj_22",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 49,
+        "durationDays": 192
+      },
+      "locationTypes": [
+        6
+      ]
+    },
+    {
+      "type": "closeLocations",
+      "name": "nov_11_apr_23",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 49,
+        "durationDays": 163
+      },
+      "locationTypes": [
+        5
+      ]
+    },
+    {
+      "type": "closeLocations",
+      "name": "marc8-apr8",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 166,
+        "durationDays": 31
+      },
+      "locationTypes": [
+        7,
+        8,
+        9
+      ]
+    },
+    {
+      "type": "seedVariant",
+      "name": "ExposeToMutation",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 132,
+        "durationDays": 6
+      },
+      "fraction": 0.00024,
+      "variant": 1
+    },
+    {
+      "type": "seedVariant",
+      "name": "ExposeToMutation",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 316,
+        "durationDays": 6
+      },
+      "fraction": 0.00035,
+      "variant": 2
+    },
+    {
+      "type": "seedVariant",
+      "name": "ExposeToMutation",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 437,
+        "durationDays": 6
+      },
+      "fraction": 0.00025,
+      "variant": 3
+    },
+    {
+      "type": "seedVariant",
+      "name": "ExposeToMutation",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 480,
+        "durationDays": 6
+      },
+      "fraction": 0.0002,
+      "variant": 4
+    },
+    {
+      "type": "seedVariant",
+      "name": "ExposeToMutation",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 1530,
+        "durationDays": 140
+      },
+      "fraction": 1e-05,
+      "variant": 4
+    },
+    {
+      "type": "seedVariant",
+      "name": "ExposeToMutation",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 604,
+        "durationDays": 150
+      },
+      "fraction": 0.0001,
+      "variant": 5
+    },
+    {
+      "type": "seedVariant",
+      "name": "ExposeToMutation",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 1085,
+        "durationDays": 150
+      },
+      "fraction": 1e-05,
+      "variant": 6
+    },
+    {
+      "type": "schoolAgeLimit",
+      "name": "SchoolAgeRestriction",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 49,
+        "durationDays": 117
+      },
+      "minAgeExcluded": 14
+    },
+    {
+      "type": "schoolAgeLimit",
+      "name": "SchoolAgeRestriction",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 166,
+        "durationDays": 42
+      },
+      "minAgeExcluded": 3
+    },
+    {
+      "type": "schoolAgeLimit",
+      "name": "SchoolAgeRestriction",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 397,
+        "durationDays": 8
+      },
+      "minAgeExcluded": 3
+    },
+    {
+      "type": "schoolAgeLimit",
+      "name": "SchoolAgeRestriction",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 208,
+        "durationDays": 20
+      },
+      "minAgeExcluded": 10
+    },
+    {
+      "type": "schoolAgeLimit",
+      "name": "SchoolAgeRestriction",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 263,
+        "durationDays": 79
+      },
+      "minAgeExcluded": 3
+    },
+    {
+      "type": "curfew",
+      "name": "Curfew",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 49,
+        "durationDays": 148
+      },
+      "from": "20:00",
+      "until": "05:00"
+    },
+    {
+      "type": "curfew",
+      "name": "Curfew",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 197,
+        "durationDays": 15
+      },
+      "from": "22:00",
+      "until": "05:00"
+    },
+    {
+      "type": "curfew",
+      "name": "Curfew",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 212,
+        "durationDays": 8
+      },
+      "from": "23:00",
+      "until": "05:00"
+    },
+    {
+      "type": "holidayMode",
+      "name": "HolidayMode",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 92,
+        "durationDays": 4
+      }
+    },
+    {
+      "type": "holidayMode",
+      "name": "HolidayMode",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 457,
+        "durationDays": 1
+      }
+    },
+    {
+      "type": "schoolAgeLimit",
+      "name": "SchoolAgeRestriction",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 455,
+        "durationDays": 11
+      },
+      "minAgeExcluded": 3
+    },
+    {
+      "type": "masksLegacy",
+      "name": "Masks",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 530,
+        "durationDays": 1700
+      },
+      "multiplier": 1.25
+    },
+    {
+      "type": "quarantinePolicy",
+      "name": "QuarantinePolicy",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 530,
+        "durationDays": 1
+      },
+      "level": 1,
+      "revertOnEnd": false
+    },
+    {
+      "type": "testingProbabilities",
+      "name": "TestingProb",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 259,
+        "durationDays": 1
+      },
+      "random": 5e-05,
+      "home": 0.01,
+      "work": 0.0005,
+      "school": 0.0005,
+      "hospital": 0.5,
+      "nursingHome": 0.05,
+      "revertOnEnd": false
+    },
+    {
+      "type": "reduceMovement",
+      "name": "ReduceMovement",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 49,
+        "durationDays": 52
+      },
+      "fraction": 0.094929
+    }
+  ]
+}

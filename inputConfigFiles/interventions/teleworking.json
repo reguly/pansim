@@ -1,0 +1,14 @@
+{
+  "_comment": "30% of workers of non-essential workplaces work from home.",
+  "rules": [
+    {
+      "type": "teleworking",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 49,
+        "durationDays": 120
+      },
+      "share": 0.3
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "_comment": "Quarantine of households and classrooms/workplaces (level 3) while hospital occupancy is high; back to --quarantinePolicy afterwards.",
+  "rules": [
+    {
+      "type": "quarantinePolicy",
+      "trigger": {
+        "type": "hospitalizedFraction",
+        "on": 0.002,
+        "onAfterDays": 3,
+        "off": 0.001,
+        "offAfterDays": 7
+      },
+      "level": 3
+    }
+  ]
+}

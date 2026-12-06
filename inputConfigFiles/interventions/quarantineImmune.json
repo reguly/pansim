@@ -1,0 +1,13 @@
+{
+  "_comment": "Quarantine vaccinated or previously diagnosed agents like everybody else.",
+  "rules": [
+    {
+      "type": "quarantineImmune",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 150,
+        "durationDays": 60
+      }
+    }
+  ]
+}

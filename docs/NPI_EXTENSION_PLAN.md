@@ -50,6 +50,7 @@ These are behaviours of the current code. All except L6, L10 and L16 are kept as
 
 | L15 | A numeric `parameter` is converted to a string with default stream formatting (6 significant digits): `10e-5` becomes `"0.0001"`, and any digit beyond the sixth is lost. | `JSONDecoder.h:254-276` |
 | L16 | The JSON decoder has no optional members. In Release builds (`NDEBUG`) a missing member dereferences `end()`, which is undefined behaviour, and a string given for a number silently becomes 0. About 90 local (untracked) rule files written before commit `0a86dd5` lack `threshold2`. | `JSONDecoder.h:365-394, 233-251` |
+| L17 | The midnight hold of an evening curfew also holds agents whose non-COVID hospital stay starts at midnight, until the curfew ends. | `movementPolicies.h` (`planLocations`) |
 
 L5, L6, L8 and L10 are defects. L6 and L10 sit in the movement kernel shared by all rules; they are fixed for all rules, as deliberate and measured behaviour changes (decision D1, section 10). L5 and L8 are fixed through v2 options. L16 is not behaviour anyone can rely on. The plan makes a missing `threshold2` default to 0, with a warning. For `afterDays` rules other than `ExposeToMutation` the field is unused. For `ExposeToMutation`, files written before `threshold2` existed had one variant, index 0.
 
@@ -135,8 +136,8 @@ Status: **existing** (legacy rule, same mechanism, v2 name), **fixed** (existing
 | `masksLegacy` | `Masks` | `multiplier` | As today (L9). Kept to reproduce calibrated runs. | existing | 1 |
 | `masks` | | `multiplier` in (0,1], `locationTypes` | Infectiousness multiplier on the listed settings only. Baseline is unmasked, so a calibration that absorbed masks must be redone before use. Recomputed from the baseline array, not by multiply/divide (no float drift). | new | 2 |
 | `teleworking` | | `share` in [0,1] | That share of workers (fixed per agent by hash) do not go to work while active; workers of essential workplaces are exempt. | new | 2 |
-| `stayHome` | | `target` (age range, preconditions 1-4, agent types), `allow` (location types still allowed, e.g. hospital, doctor, work) | Targeted agents make only the allowed trips. Covers age-targeted (TR 65+, under 20) and risk-group stay-home. | new | 2 |
-| `accessCertificate` | | `locationTypes`, `requires: "immune"` | Only agents with an immunisation timestamp may enter. Test-based access and certificate expiry throw. | new | 2 |
+| `stayHome` | | `target` (age range, preconditions 1-4, agent types), `allowLocationTypes` (location types still allowed, e.g. hospital, doctor, work) | Targeted agents make only the allowed trips. Covers age-targeted (TR 65+, under 20) and risk-group stay-home. | new | 2 |
+| `accessCertificate` | | `locationTypes`, `requires: "vaccinated"` or `"vaccinatedOrRecovered"` | Only vaccinated (or recovered) agents may enter. Test-based access and certificate expiry throw. (`immunizationTimestamp` is set by vaccination only.) | new | 2 |
 | `capacityLimit` | | `locationTypes`, `share` in (0,1] | Per-visit thinning by hash of (agent, location, day): expected occupancy is share x normal. A rejected visit falls back as a closed destination does. `maxPersons` and `m2PerPerson` throw (section 5). | new | 2 |
 | `openingHours` | | `locationTypes`, `closedFrom`, `closedUntil` | Listed types are closed in that time window: no arrivals, and agents present at `closedFrom` go home. | new | 3 |
 | region `scope` on any type | | `scope: {level, codes}` | Rule applies only to locations (or agents' homes) in the listed regions. Needs a `region` field in the locations file. | new | 3 |
@@ -197,6 +198,8 @@ T4 criteria (from the toolkit spec section 12, extended):
 
 ## 8. Documentation
 
+Status: written (`docs/INTERVENTIONS.md`, `docs/CLOSURE_RULES_MIGRATION.md`, `INPUTS.md` section 8, `inputConfigFiles/README.md`, `inputConfigFiles/interventions/`, `test/npi/README.md`). The toolkit files are outside this repository and were not changed.
+
 - `docs/INTERVENTIONS.md` (new): reference for every v2 type: parameters, semantics, interaction with other rules, status, test that covers it.
 - `INPUTS.md` section 8: rewritten for v2 and legacy; the misleading `Masks` + `locationTypesToClose` example corrected.
 - `docs/CLOSURE_RULES_MIGRATION.md` (new): legacy-to-v2 field mapping, the converter, the quirk table L1-L14 and which v2 options change which quirk.
@@ -211,7 +214,8 @@ T4 criteria (from the toolkit spec section 12, extended):
 | 0 | Build unmodified `origin/main` (CPU, GPU), golden harness T0 with references. | T0 passes against itself; references committed. Done: `190d1f2`. |
 | 1 | Parser refactor and `InterventionSpec`; legacy path moved, unchanged; v2 format for all existing types; converter; T1, T2. Then the two D1 fixes (L6, L10) as separate commits with regenerated references. | T0 identical through the refactor; after each fix, only curfew / school-age scenarios differ; T1, T2 pass. Done: `41f3aea`, `acd4327`, `cebbaa1`, `d0fb5fc`. |
 | 1+ | Found on the way: GPU builds without atomics aborted at exit (fixed, `3484343`); GPU output is not reproducible (documented, statistical checks instead); `scripts/runtest.sh` passes 6 variant-similarity values for 7 variants (uninitialised read, `immunization.h:204-207`; reported, not changed). | |
-| 2 | New and fixed types: `closeLocations` workers, `curfew`, `masks`, `teleworking`, `stayHome`, `accessCertificate`, `capacityLimit`; throwing types. One commit per type, each with T1, T3, T4; `--dumpLoctypeStat` on CPU for T4. | T0 identical after each commit. |
+| 2 | New and fixed types: `closeLocations` workers, `curfew`, `masks`, `teleworking`, `stayHome`, `accessCertificate`, `capacityLimit`; throwing types; T1, T3 (inertness), T4 (behaviour, on a fixture population with per-step positions from `--dumpLocationAgentList` instead of `--dumpLoctypeStat`); documentation and examples. | T0 identical after each commit. Done: `2248c3d`, `68c8fa4`, and the documentation commit. One commit for all types instead of one per type. T5 is replaced by running the behaviour tests on the GPU binary. |
+| 2+ | Found on the way: stale location offsets on multi-threaded CPU runs (fixed, `7a0cee4`); midnight hold delayed hospital admissions under a typed same-day curfew (fixed, `68c8fa4`; legacy evening curfews keep it, L17); agents whose schedule uses an undefined location type (tourists, type 15) are dropped without a warning (not changed); set-up errors exit with status 0 (not changed). | |
 | 3 | `openingHours`, region `scope`, `adherence`. Region needs the locations-file field. | As phase 2. |
 | 4 (option) | Absolute capacity caps (deterministic two-pass), toolkit exporter to v2. | As phase 2. |
 
