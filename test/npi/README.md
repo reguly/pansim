@@ -19,12 +19,12 @@ Through CTest (build with `-DENABLE_TESTING=ON`; `ctest -L npi` runs all of them
 
 | Test | What | Back end |
 |---|---|---|
-| `npi_reader` | `readerTests.cpp`: 131 checks of reading and validating both rule formats. `npiReaderTests FILE...` instead checks that rule files can be read. | any |
+| `npi_reader` | `readerTests.cpp`: 149 checks of reading and validating both rule formats. `npiReaderTests FILE...` instead checks that rule files can be read. | any |
 | `npi_golden_cpu` | `run_golden.sh ... cpu`: 34 scenarios against stored outputs, byte for byte. | CPU |
 | `npi_golden_gpu` | `run_golden.sh ... gpu`: the same on the GPU references (label `slow`, about 15 minutes). | GPU, `GPU_ATOMICS=OFF` |
 | `npi_golden_cpu_typed` | `run_golden.sh ... cpu --convert-v2`: the same scenarios with the rule files converted to typed rules. | CPU |
 | `npi_examples` | `run_examples.sh`: every file in `inputConfigFiles/interventions/` runs for a week. | any |
-| `npi_behaviour` | `behaviour/run_behaviour.py`: 12 tests of agent positions on a fixture population. | CPU and GPU (`--gpu` only for `GPU_ATOMICS=ON` builds) |
+| `npi_behaviour` | `behaviour/run_behaviour.py`: 17 tests of agent positions on a fixture population. | CPU and GPU (`--gpu` only for `GPU_ATOMICS=ON` builds) |
 
 **Back ends.** CPU runs with `--threads 1` and GPU runs built with `GPU_ATOMICS=OFF` are reproducible bit for bit, and each has its own references (`reference/cpu`, `reference/gpu`; they draw random numbers differently). Until commit `97ebfab` neither GPU runs nor multi-threaded CPU runs were reproducible: two of three concurrent GPU runs of the same seed differed within the first week. The causes were races on location quarantine flags inside the movement step, a timing-dependent float summation order in the non-atomic per-location reduction (which also scattered stale values into location 0), and a non-atomic stay-home-with-children selection on CPU threads. Multi-threaded CPU runs are reproducible for a fixed number of threads (each thread has its own random stream). GPU builds with `GPU_ATOMICS=ON` remain non-reproducible by design. The script accepts the exit-time `cudaErrorCudartUnloading` abort of GPU binaries built before commit `3484343`, so older binaries can still be compared.
 
@@ -65,7 +65,7 @@ The CPU references were first produced by the unmodified `origin/main` binary at
 
 ## Behaviour tests (`behaviour/`)
 
-`make_population.py` builds a 3,000-agent population with known attributes: ages by agent type (agents 65 and over exist), preconditions, households, workplaces of which 30% are essential, schools with classrooms. It writes `agents.json`, `locations.json` and `meta.json`. `run_behaviour.py PANSIM [--gpu]` runs PanSim on it for two weeks with `--dumpLocationAgentList`, rules active on days 3-9, vaccination off. It checks agent positions step by step against a run without rules from the same seed:
+`make_population.py` builds a 3,000-agent population with known attributes: ages by agent type (agents 65 and over exist), preconditions, households, workplaces of which 30% are essential, schools with classrooms. It writes `agents.json`, `locations.json` and `meta.json`. `run_behaviour.py PANSIM [--gpu]` runs PanSim on it for two weeks with `--dumpLocationAgentList`, rules active on days 3-9, vaccination off. It checks agent positions step by step against a run without rules from the same seed. Tests with a regional scope write a regions file in which even-numbered locations are in region A, odd-numbered ones in B, and all in AB:
 
 | Test | Main assertion |
 |---|---|
@@ -79,6 +79,11 @@ The CPU references were first produced by the unmodified `origin/main` binary at
 | `capacityLimit` 0.5 | occupancy 0.40-0.65 of normal; essential locations exempt |
 | `masks` 0.2 | fewer infections than without rules for 3 of 3 seeds |
 | overlapping typed closures / school limits | combined as most restrictive, also after one rule ends |
+| `openingHours` [5, 6] 22:00-06:00 | nobody there in the window; occupancy before 21:00 as without rules |
+| `closeLocations` with `scope` | closed in region A, open in B; a location with several codes is in the scope of each |
+| `stayHome` 65+ with `scope` and `adherence` 0.5 | complying agents living in A stay home; non-compliers and agents living in B go out; about half comply |
+| `curfew` with `scope` and `adherence` 0.7 | complying agents living in A home 21:00-05:00 (except the first night, L18); others not held |
+| `stayHome` `vaccinated: false`, vaccination on | never-vaccinated agents stay home; vaccinated agents go out |
 
 Most tests also check that positions are identical to the run without rules before day 3 (skipped with `--gpu`, for builds whose runs are not reproducible). Days 3-4 and 10-11 are a weekend with the default start day, so the school tests use other days. The GPU run of these tests found the hospital-admission problem of midnight curfews fixed in `68c8fa4`.
 

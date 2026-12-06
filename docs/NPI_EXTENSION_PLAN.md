@@ -51,6 +51,7 @@ These are behaviours of the current code. All except L6, L10 and L16 are kept as
 | L15 | A numeric `parameter` is converted to a string with default stream formatting (6 significant digits): `10e-5` becomes `"0.0001"`, and any digit beyond the sixth is lost. | `JSONDecoder.h:254-276` |
 | L16 | The JSON decoder has no optional members. In Release builds (`NDEBUG`) a missing member dereferences `end()`, which is undefined behaviour, and a string given for a number silently becomes 0. About 90 local (untracked) rule files written before commit `0a86dd5` lack `threshold2`. | `JSONDecoder.h:365-394, 233-251` |
 | L17 | The midnight hold of an evening curfew also holds agents whose non-COVID hospital stay starts at midnight, until the curfew ends. | `movementPolicies.h` (`planLocations`) |
+| L18 | An evening curfew switches on at midnight but sends agents home only at its start time: on its first night, agents out at midnight are held where they are until the curfew ends. Kept for typed curfews too, so converted files stay identical. | `movementPolicies.h` (`doMovement`, `planLocations`) |
 
 L5, L6, L8 and L10 are defects. L6 and L10 sit in the movement kernel shared by all rules; they are fixed for all rules, as deliberate and measured behaviour changes (decision D1, section 10). L5 and L8 are fixed through v2 options. L16 is not behaviour anyone can rely on. The plan makes a missing `threshold2` default to 0, with a warning. For `afterDays` rules other than `ExposeToMutation` the field is unused. For `ExposeToMutation`, files written before `threshold2` existed had one variant, index 0.
 
@@ -104,7 +105,7 @@ Common fields of a v2 rule:
 | type-specific parameters | per type | Named and typed (numbers are numbers, times are `"HH:MM"`), validated at load time. |
 | `target` | later phase | Agent selector: `ageMin`, `ageMax`, `preconditions`, `agentTypes`. |
 | `scope` | later phase | Region selector (needs region ids on locations). Throws until implemented. |
-| `adherence` | later phase | Share of targeted agents who comply, in [0,1]. |
+| `adherence` | no | Share of targeted agents who comply, in [0,1] (`stayHome`, `curfew`, `accessCertificate`). |
 
 Triggers:
 
@@ -139,9 +140,10 @@ Status: **existing** (legacy rule, same mechanism, v2 name), **fixed** (existing
 | `stayHome` | | `target` (age range, preconditions 1-4, agent types), `allowLocationTypes` (location types still allowed, e.g. hospital, doctor, work) | Targeted agents make only the allowed trips. Covers age-targeted (TR 65+, under 20) and risk-group stay-home. | new | 2 |
 | `accessCertificate` | | `locationTypes`, `requires: "vaccinated"` or `"vaccinatedOrRecovered"` | Only vaccinated (or recovered) agents may enter. Test-based access and certificate expiry throw. (`immunizationTimestamp` is set by vaccination only.) | new | 2 |
 | `capacityLimit` | | `locationTypes`, `share` in (0,1] | Per-visit thinning by hash of (agent, location, day): expected occupancy is share x normal. A rejected visit falls back as a closed destination does. `maxPersons` and `m2PerPerson` throw (section 5). | new | 2 |
-| `openingHours` | | `locationTypes`, `closedFrom`, `closedUntil` | Listed types are closed in that time window: no arrivals, and agents present at `closedFrom` go home. | new | 3 |
-| region `scope` on any type | | `scope: {level, codes}` | Rule applies only to locations (or agents' homes) in the listed regions. Needs a `region` field in the locations file. | new | 3 |
-| `adherence` on agent-targeted types | | share in [0,1] | Fixed share of targeted agents (hash) comply. | new | 3 |
+| `openingHours` | | `locationTypes`, `closedFrom`, `closedUntil` | Listed types are closed in that time window: no arrivals, and agents present at `closedFrom` go home. | new | 3 (done) |
+| region `scope` | | `scope: {regions: [codes]}`, with `--regions` (CSV `locationID,code[;code...]`) | Location rules act on locations in the regions, agent rules (stayHome, teleworking, curfew) on agents whose home is there. Realised with a separate regions file instead of a field in the locations file, whose decoder has no optional members. Kinds with a global state (school age limit, quarantine, testing, holiday, reduced movement) reject a scope. | new | 3 (done) |
+| `adherence` | | share in [0,1] | Fixed share of targeted agents (hash of agent and rule) comply; `stayHome`, `curfew`, `accessCertificate`. | new | 3 (done) |
+| `stayHome` `target.vaccinated` | | true / false | Lockdown of the unvaccinated with scope and adherence. | new | 3 (done) |
 | `homeVisits` | | | PanSim has no household-to-household visit event. | throws | |
 | `publicTransport` | | | No transport location type or commute leg. | throws | |
 | `capacityLimit` with `maxPersons` / `m2PerPerson` | | | Needs a deterministic per-location occupancy count inside the movement kernel; see section 5. | throws | 4 (option) |
@@ -216,7 +218,7 @@ Status: written (`docs/INTERVENTIONS.md`, `docs/CLOSURE_RULES_MIGRATION.md`, `IN
 | 1+ | Found on the way: GPU builds without atomics aborted at exit (fixed, `3484343`); GPU and multi-threaded CPU output not reproducible (fixed, `97ebfab`); `scripts/runtest.sh` passed 6 variant-similarity values for 7 variants, an uninitialised read (now an error, scripts fixed, `da8e0dd`). | |
 | 2 | New and fixed types: `closeLocations` workers, `curfew`, `masks`, `teleworking`, `stayHome`, `accessCertificate`, `capacityLimit`; throwing types; T1, T3 (inertness), T4 (behaviour, on a fixture population with per-step positions from `--dumpLocationAgentList` instead of `--dumpLoctypeStat`); documentation and examples. | T0 identical after each commit. Done: `f8225f4`, `68c8fa4`, `51f5a89` (documentation). One commit for all types instead of one per type. T5 is replaced by running the behaviour tests on the GPU binary. |
 | 2+ | Found on the way: stale location offsets on multi-threaded CPU runs (fixed, `7a0cee4`); midnight hold delayed hospital admissions under a typed same-day curfew (fixed, `68c8fa4`; legacy evening curfews keep it, L17); set-up errors exited with status 0 (fixed, `b564511`). (Tourists, agent type 9, are left out by the existing option `--disableTourists`, default 1; not a defect.) | |
-| 3 | `openingHours`, region `scope`, `adherence`. Region needs the locations-file field. | As phase 2. |
+| 3 | `openingHours`, region `scope`, `adherence`, stay-home by vaccination; movement state as lists of active rules. | As phase 2. Done on branch `npi-phase3`: golden 34/34 identical on CPU and GPU, 149 reader checks, 17 behaviour tests on CPU and GPU, 20 examples. |
 | 4 (option) | Absolute capacity caps (deterministic two-pass), toolkit exporter to v2. | As phase 2. |
 
 ## 10. Decisions (answered 6 December 2026)

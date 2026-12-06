@@ -73,7 +73,7 @@ Both Hungarian files convert without such a case, and the converted files give b
 
 ## 4. Interventions that exist only as typed rules
 
-`masks` (setting-scoped), `teleworking`, `stayHome`, `accessCertificate`, `capacityLimit`, and the typed options `enforceForWorkers`, curfew windows inside one day, `exemptAgentTypes`, `revertOnEnd`, `includeEssential`. See `docs/INTERVENTIONS.md` section 3.
+`masks` (setting-scoped), `teleworking`, `stayHome`, `accessCertificate`, `capacityLimit`, `openingHours`, and the typed options `enforceForWorkers`, curfew windows inside one day, `exemptAgentTypes`, `revertOnEnd`, `includeEssential`, a regional `scope` (with `--regions`) and `adherence`. See `docs/INTERVENTIONS.md` sections 3 and 5.
 
 `masks` has an unmasked baseline. A calibration that absorbed the effect of masks (the Hungarian one: its `Masks` rule 1.25 from 7 March 2022 models mask removal) must be redone before `masks` replaces `masksLegacy`.
 

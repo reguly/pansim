@@ -3,7 +3,7 @@
 A closure-rule file (`--closures`, default `inputConfigFiles/closureRules.json`) lists the interventions of a run. It has the form `{"rules": [ ... ]}`. Each rule is either:
 
 - a **typed rule**, which has a `type` member. This is the format described here. Its members are named and typed, it is validated when the file is read, and it gives access to every intervention; or
-- a **legacy rule**, which has no `type` member and is read exactly as before (section 7). Existing files keep working unchanged.
+- a **legacy rule**, which has no `type` member and is read exactly as before (section 8). Existing files keep working unchanged.
 
 The two formats can be mixed in one file, except that all rules of one kind must use the same format. `tools/closure_rules_upgrade.py` converts a legacy file to typed rules (`docs/CLOSURE_RULES_MIGRATION.md`).
 
@@ -25,6 +25,8 @@ Example files, one per type: `inputConfigFiles/interventions/`. Implementation: 
 | `type` | yes | The intervention (section 3). An unknown type is an error that lists the known ones. |
 | `name` | no | A label for messages (`--diags 1`). It never changes behaviour. Default: the type. |
 | `trigger` | yes | When the rule is active (section 2). |
+| `scope` | no | `{"regions": ["code", ...]}`: the rule acts only in these regions (section 5). For `closeLocations`, `masks`, `accessCertificate`, `capacityLimit`, `openingHours`, `stayHome`, `teleworking`, `curfew`. |
+| `adherence` | no | Share of targeted agents who comply, in [0, 1], default 1 (section 5). For `stayHome`, `curfew`, `accessCertificate`. |
 | type-specific members | per type | See section 3. Unknown members are errors (a typo cannot be silently ignored); members whose name starts with `_` (e.g. `_comment`) are ignored. |
 
 Numbers are JSON numbers, times are `"HH:MM"` strings, lists of location types are arrays of type ids (0-63; ids in `locationTypes.json`). Every check happens when the file is read, before the simulation starts. An error names the file, the rule's position and `name`, and the member.
@@ -46,8 +48,8 @@ Rules of one kind that are active on the same day are combined; the "Combination
 
 | `type` | Members | What it does | Combination |
 |---|---|---|---|
-| `closeLocations` | `locationTypes`; `enforceForWorkers` (default `true`) | Closes every non-essential location of the listed types: agents who would go there go to another activity of the same time slot if they have one, otherwise home. Essential locations (`essential: 1` in the locations file) stay open. With `enforceForWorkers`, a closed workplace (the work location type, 4) also keeps its own workers home. A warning is printed if no workplace is essential, since then every worker stays home. | A location type is closed while any active rule closes it. |
-| `curfew` | `from`, `until` (`"HH:MM"`); `exemptAgentTypes` (default `[7]`) | Agents go home at `from` and stay there until `until`. A window may run over midnight (`20:00`-`05:00`) or lie inside one day (`00:00`-`05:00`). Agents in hospital (COVID or not) and the dead are not affected. Agents of the exempt agent types (IDs in `agentTypes.json`; 7 is the afternoon-shift worker) may stay at or go to their open workplace during the curfew, but nowhere else. Times are rounded down to the 10-minute time step. | The active rule listed last applies (a warning is printed when two `dateRange` curfews overlap). |
+| `closeLocations` | `locationTypes`; `enforceForWorkers` (default `true`) | Closes every non-essential location of the listed types: agents who would go there go to another activity of the same time slot if they have one, otherwise home. Essential locations (`essential: 1` in the locations file) stay open. With `enforceForWorkers`, a closed workplace (the work location type, 4) also keeps its own workers home. A warning is printed if no workplace is essential, since then every worker stays home. | A location is closed while any active rule that applies to it (type and scope) closes it. |
+| `curfew` | `from`, `until` (`"HH:MM"`); `exemptAgentTypes` (default `[7]`) | Agents go home at `from` and stay there until `until`. A window may run over midnight (`20:00`-`05:00`) or lie inside one day (`00:00`-`05:00`). Agents in hospital (COVID or not) and the dead are not affected. Agents of the exempt agent types (IDs in `agentTypes.json`; 7 is the afternoon-shift worker) may stay at or go to their open workplace during the curfew, but nowhere else. Times are rounded down to the 10-minute time step. An evening curfew switches on at midnight and first sends agents home at `from`: on its first night, agents who are out at midnight stay where they are until `until` (L18). With `scope`, it applies to agents whose home is in the regions. | The active rule listed last applies (a warning is printed when two `dateRange` curfews overlap). |
 | `holidayMode` | none | Every day follows the Sunday schedule. | Any active rule. |
 | `quarantinePolicy` | `level` 0-4; `revertOnEnd` (default `true`) | Sets the quarantine policy: 0 none, 1 the diagnosed agent, 2 + household, 3 + classroom/workplace, 4 + school. When no rule is active any more, the level returns to `--quarantinePolicy` (with `revertOnEnd: false`, the last level stays). | Highest level. |
 | `quarantineImmune` | none | Agents immune through vaccination or an earlier diagnosis are quarantined like everybody else. | Any active rule. |
@@ -57,11 +59,12 @@ Rules of one kind that are active on the same day are combined; the "Combination
 | `reduceMovement` | `fraction` (0 to below 1) | In every time slot of every schedule, the chance of each non-home activity is multiplied by `1 - fraction` and the difference moves to staying home. | Largest fraction. |
 | `testingProbabilities` | `random`, `home`, `work`, `school`, `hospital`, `nursingHome` (0-1); `revertOnEnd` (default `true`) | Replaces the six testing probabilities. When no rule is active any more they return to `--testingProbabilities` (with `revertOnEnd: false`, the last values stay). | The active rule listed last (warning on overlap). |
 | `masksLegacy` | `multiplier` (> 0) | The legacy `Masks` rule: multiplies the infectiousness of every non-home location while active and divides it back afterwards. Kept to reproduce calibrated runs. The Hungarian files use 1.25 from 7 March 2022, i.e. they model mask *removal* against a baseline calibrated with masks. | Each rule multiplies on its own. |
-| `masks` | `multiplier` in (0, 1]; `locationTypes` | Multiplies the infectiousness of the listed location types by `multiplier` while active. The baseline is unmasked, so a calibration that absorbed the effect of masks has to be redone before this type is used (the Hungarian calibration is such a case). Infectiousness is recomputed from the values saved when the first `masks` rule switched on, so it returns exactly to them. Cannot be combined with `masksLegacy` or legacy `Masks` rules, or with the `MA*` control flags, which rescale the same values in place. | Lowest multiplier per location type. |
+| `masks` | `multiplier` in (0, 1]; `locationTypes` | Multiplies the infectiousness of the listed location types by `multiplier` while active. The baseline is unmasked, so a calibration that absorbed the effect of masks has to be redone before this type is used (the Hungarian calibration is such a case). Infectiousness is recomputed from the values saved when the first `masks` rule switched on, so it returns exactly to them. Cannot be combined with `masksLegacy` or legacy `Masks` rules, or with the `MA*` control flags, which rescale the same values in place. | Lowest multiplier among the rules that apply to the location. |
 | `teleworking` | `share` (0-1); `includeEssential` (default `false`) | That share of workers do not go to work. Who they are is fixed per agent by a hash of the agent index, so the same agents stay home every day, and the teleworkers of a smaller share are among those of a larger share. Workers of essential workplaces are exempt unless `includeEssential`. | Largest share. |
-| `stayHome` | `target`: any of `ageMin`, `ageMax` (inclusive, 0-255), `preconditions` (ids 0-31, `parameters.json`), `agentTypes` (IDs); `allowLocationTypes` (default none) | Targeted agents (all given selectors must match) only go to the allowed location types and home. A trip anywhere else, including a wait in public space between activities, becomes a stay at home. Hospital stays (COVID and non-COVID) are not affected. At most 8 `stayHome` rules per file. Examples: `{"ageMin": 65}` with `allowLocationTypes: [12, 14]` (TR, older people); `{"ageMax": 19}` (TR, young people); `{"preconditions": [1, 2, 3, 4]}` (risk groups). | Each rule acts on its own targets; an agent targeted by several rules may only go where all of them allow. |
+| `stayHome` | `target`: any of `ageMin`, `ageMax` (inclusive, 0-255), `preconditions` (ids 0-31, `parameters.json`), `agentTypes` (IDs); `allowLocationTypes` (default none) | Targeted agents (all given selectors must match) only go to the allowed location types and home. A trip anywhere else, including a wait in public space between activities, becomes a stay at home. Hospital stays (COVID and non-COVID) are not affected. At most 8 `stayHome` rules per file. Selector `vaccinated`: `false` targets agents never vaccinated, `true` agents vaccinated at least once. Examples: `{"ageMin": 65}` with `allowLocationTypes: [12, 14]` (TR, older people); `{"ageMax": 19}` (TR, young people); `{"preconditions": [1, 2, 3, 4]}` (risk groups); `{"vaccinated": false}` (lockdown of the unvaccinated; unlike `lockdownNonImmune` it also covers waits in public space, and it takes `scope` and `adherence`). With `scope`, it applies to agents whose home is in the regions. | Each rule acts on its own targets; an agent targeted by several rules may only go where all of them allow. |
 | `accessCertificate` | `locationTypes`; `requires`: `"vaccinated"` (default) or `"vaccinatedOrRecovered"`; `includeEssential` (default `false`) | Only agents vaccinated at least once (or, with `vaccinatedOrRecovered`, also those who have recovered) may enter the listed location types. Others go to another activity or home. Essential locations are exempt unless `includeEssential`. Certificates do not expire, and access by negative test is not modelled (rejected, see section 4). | A location type requires a certificate while any active rule lists it; recovery is accepted where any active rule accepts it. |
-| `capacityLimit` | `locationTypes`; `share` in (0, 1]; `includeEssential` (default `false`) | Each visit to a non-essential location of the listed types is admitted with probability `share`, decided by a hash of (agent, location, day): one agent gets the same answer for one location all day. A refused visit goes to another activity or home, as for a closed location. Measured in the behaviour tests, `share` 0.5 gives about 0.54 of normal occupancy, since refused agents sometimes reach another listed location instead. | Lowest share per location type. |
+| `capacityLimit` | `locationTypes`; `share` in (0, 1]; `includeEssential` (default `false`) | Each visit to a non-essential location of the listed types is admitted with probability `share`, decided by a hash of (agent, location, day): one agent gets the same answer for one location all day. A refused visit goes to another activity or home, as for a closed location. Measured in the behaviour tests, `share` 0.5 gives about 0.54 of normal occupancy, since refused agents sometimes reach another listed location instead. | Lowest share among the rules that apply to the location. |
+| `openingHours` | `locationTypes`; `closedFrom`, `closedUntil` (`"HH:MM"`); `includeEssential` (default `false`) | The listed location types are closed every day from `closedFrom` to `closedUntil` (the window may run over midnight, e.g. `23:00`-`06:00`). Nobody arrives during the window; agents who are there when it starts go home and choose their next activity at the next step. Essential locations are exempt unless `includeEssential`. Example: HU restaurants closed 23:00-06:00 from 21 September 2020. | Closed while any applicable rule's window is on. |
 
 **Essential locations.** `closeLocations`, `teleworking`, `accessCertificate` and `capacityLimit` leave locations with `essential: 1` alone, unless the rule says `includeEssential: true` (`closeLocations` has no such option, as before).
 
@@ -78,22 +81,37 @@ These are refused when the file is read, with a message that gives the reason.
 | `capacityLimit` with `maxPersons` or `m2PerPerson` | An absolute cap needs a deterministic per-location occupancy count inside the parallel movement kernel. Use `share`. |
 | `accessCertificate` with any other `requires` (e.g. a negative test) | Testing on entry is not modelled. |
 
-## 5. Interaction with other options
+## 5. Regional scope and adherence
+
+**Regions file.** `--regions FILE` gives the regions of locations, one location per line: `locationID,code[;code...]`. Lines starting with `#` are comments, and the first other line may be a header `locationID,...`. A location may belong to several codes, so a hierarchy is written out in full, e.g. `L1234,HU110;HU11;HU1;HU` for a location in NUTS3 HU110. Codes are matched exactly, never by prefix. Locations missing from the file belong to no region. A location ID that is not in the locations file is reported once as a warning and ignored. Example: `inputConfigFiles/interventions/regions_example.csv` with `regional.json`.
+
+**Scope.** `"scope": {"regions": ["HU110", "ES511"]}` restricts a rule to those regions:
+
+- `closeLocations`, `masks`, `accessCertificate`, `capacityLimit`, `openingHours` act on locations in the regions;
+- `stayHome`, `teleworking`, `curfew` act on agents whose home is in the regions, wherever they go.
+
+A rule file may use at most 64 distinct codes. Using `scope` without `--regions`, or a code that no location has, is an error. Other types reject `scope`: their state is global in PanSim (holiday mode, school age limit, quarantine policy, testing probabilities, reduced movement). A regional school closure can be written as `closeLocations` of types 3 and 33 with a scope.
+
+**Adherence.** `"adherence": a` makes a rule apply to a share `a` of the agents it targets. Which agents comply is fixed per agent and rule (a hash of the agent index and the rule's position in the file), so the same agents comply every day, and two rules have independent sets of compliers. For `stayHome` and `curfew`, non-compliers behave as without the rule. For `accessCertificate`, non-compliers without a certificate enter anyway (incomplete enforcement). Other types reject `adherence`: a mask mandate's compliance is part of its multiplier, and a teleworking share already is a share.
+
+**Limits per file**, because the rules are evaluated in fixed-size arrays on the device: 8 `stayHome`, 8 `teleworking`, 16 `accessCertificate` + `capacityLimit` + `openingHours`, 32 typed `closeLocations`, 16 `masks`.
+
+## 6. Interaction with other options
 
 - `--enableClosures 0` disables `closeLocations` rules (and legacy generic closures) only; all other rules still run.
 - The control flags of the MATLAB/Python interface (`runForDay` with `TP*`, `PL*`, `CF*`, `SO*`, `QU*`, `MA*`) set the same states as the rules, between midnights. A rule only changes a state when its own result changes, so a flag stays in force until a rule switches that state. `masks` rules and `MA*` flags must not be combined.
 - `quarantinePolicy` and `testingProbabilities` rules return to the command-line values (`--quarantinePolicy`, `--testingProbabilities`) when they end, unless `revertOnEnd: false`.
 
-## 6. Determinism and tests
+## 7. Determinism and tests
 
 Runs are reproducible bit for bit on CPU (for a fixed number of threads) and on GPU builds with `GPU_ATOMICS=OFF`. Tests (`test/npi/README.md`):
 
-- `npi_reader`: reading and validation of both formats (131 checks).
+- `npi_reader`: reading and validation of both formats (149 checks).
 - `npi_golden_cpu`, `npi_golden_cpu_typed`, `npi_golden_gpu`: 34 scenarios against stored outputs, with legacy rules and with the same files converted to typed rules; inert typed rules against the run without rules.
-- `npi_behaviour`: 12 tests of agent positions, step by step, on a fixture population with known attributes, each compared with a run without rules, on CPU and GPU.
+- `npi_behaviour`: 17 tests of agent positions, step by step, on a fixture population with known attributes, each compared with a run without rules, on CPU and GPU.
 - `npi_examples`: every example file runs.
 
-## 7. Legacy rules
+## 8. Legacy rules
 
 A rule without `type` has the eight members `name`, `conditionType`, `threshold`, `threshold2`, `parameter`, `closeAfter`, `openAfter`, `locationTypesToClose`. Its `name` selects the intervention: `Masks`, `Curfew`, `HolidayMode`, `QuarantineImmune`, `LockdownNonvacc`, `QuarantinePolicy`, `SchoolAgeRestriction`, `ExposeToMutation`, `ReduceMovement`, `TestingProb`. **Any other name is a generic closure** of `locationTypesToClose` (at most 9 types). This list is frozen: new interventions exist only as typed rules, so that no existing file changes meaning.
 
@@ -124,6 +142,7 @@ Behaviour of legacy rules that typed rules do differently (kept for legacy rules
 | L14 | Generic closures never close essential locations. | Same. |
 | L15 | A numeric `parameter` keeps 6 significant digits. | Numbers are read at full precision. |
 | L17 | The midnight hold of an evening curfew also holds agents whose non-COVID hospital stay starts at midnight, until the curfew ends. | Same for evening windows; windows inside one day have no midnight hold. |
+| L18 | An evening curfew switches on at midnight but sends agents home only at its start time, so on its first night agents who are out at midnight are held where they are until the curfew ends. | Same (kept so that converted legacy files give identical results). |
 
 Fixed for all rules, legacy included (decision D1 in `docs/NPI_EXTENSION_PLAN.md`; the measured effect on the regression scenarios is in `docs/CLOSURE_RULES_MIGRATION.md`):
 
