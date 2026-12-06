@@ -11,7 +11,7 @@ int main(int argc, char** argv) {
         runtime::BootstrapResult bootstrap = runtime::bootstrapSimulation(argc, argv);
         END_PROFILING("bootstrap");
         if (bootstrap.shouldExit) {
-            std::cout << bootstrap.output << std::endl;
+            (bootstrap.exitCode == EXIT_SUCCESS ? std::cout : std::cerr) << bootstrap.output << std::endl;
             return bootstrap.exitCode;
         }
 
