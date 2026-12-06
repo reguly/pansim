@@ -4,7 +4,7 @@ Branch `npi-extension`, based on `origin/main` at `ccc3d03` (5 December 2026). I
 
 ## 1. Goals and rules of the work
 
-1. **No silent behaviour change.** Every closure-rule file that runs today must give bit-identical output after every step of this work, on CPU (OpenMP, `--threads 1`) and on GPU (`GPU_ATOMICS=OFF`). This is enforced by a golden-output harness built first (section 6), not by inspection. The only exceptions are the two defect fixes chosen in decision D1. Each is its own commit, and the scenarios it changes are listed and measured.
+1. **No silent behaviour change.** Every closure-rule file that runs today must give bit-identical output after every step of this work, on CPU (OpenMP, `--threads 1`). This is enforced by a golden-output harness built first (section 6), not by inspection. The GPU back end cannot be held to bit-identity: GPU runs of unmodified `origin/main` differ from run to run even with `GPU_ATOMICS=OFF` (measured, see `test/npi/README.md`). GPU changes are therefore checked statistically (T5). The only exceptions are the two defect fixes chosen in decision D1. Each is its own commit, and the scenarios it changes are listed and measured.
 2. **New behaviour is opt-in and explicit.** New interventions are selected by an explicit `type` field, never by the rule's `name`. Legacy rules (no `type`) keep today's name dispatch, frozen to the ten names it knows today.
 3. **Implement where the mechanism is clear; reject at load time where it is not.** A rule that PanSim cannot represent throws `CustomErrors` when the file is read, with a message naming the rule and the missing mechanism. Nothing is silently approximated or silently ignored.
 4. **Deterministic.** New stochastic decisions (teleworking share, capacity thinning, adherence) use a counter-based hash of (agent, location, day, rule), not the shared RNG stream, so adding an inactive rule does not shift any random draw.
@@ -163,12 +163,12 @@ Capacity with an absolute cap (`maxPersons`, `m2PerPerson`): a correct cap needs
 
 | Id | What | How | Accept |
 |---|---|---|---|
-| T0 | Golden regression | `test/npi/run_golden.sh <binary> <ref-dir>`: fixed seed, random population of 20,000 agents, 30 weeks (19 s per run on one CPU thread), rule files: no rules; both HU files; each legacy rule alone, including `QuarantineImmune` and `LockdownNonvacc`; overlapping legacy rules; both fraction triggers; `--enableClosures 0`; a rule without `threshold2`. Compares stdout and `--outAgentStat`. References come from the unmodified `origin/main` binary, CPU (`--threads 1`) and GPU (`GPU_ATOMICS=OFF`). Registered in CTest next to `deterministic_cpu_reference`. | Byte-identical after every commit. |
+| T0 | Golden regression | `test/npi/run_golden.sh <binary> <ref-dir>`: fixed seed, random population of 20,000 agents, 30 weeks (19 s per run on one CPU thread), rule files: no rules; both HU files; each legacy rule alone, including `QuarantineImmune` and `LockdownNonvacc`; overlapping legacy rules; both fraction triggers; `--enableClosures 0`; a rule without `threshold2`. Compares stdout and `--outAgentStat`. References come from the unmodified `origin/main` binary on CPU (`--threads 1`). Registered in CTest next to `deterministic_cpu_reference`. | Byte-identical after every commit (CPU). |
 | T1 | Parser and validation | Unit tests of `legacyToSpec` and the v2 parser: every field, every error message, numbers given as strings and strings given as numbers. | All pass. Each throwing type throws at load time. |
 | T2 | Migration equivalence | Run each legacy file and its `closure_rules_upgrade.py` conversion. | Identical output. |
 | T3 | Inertness | Each new type with a zero-effect parameter (share 0, multiplier 1, empty target, window after the run). | Identical to the run without the rule. |
 | T4 | Behavioural sanity | Per-intervention checks on per-location-type occupancy by step (the `--dumpLoctypeStat` output, extended to CPU) and agent stats. | Numeric criteria per intervention (below). |
-| T5 | CPU and GPU agreement | Same scenario on both back ends, several seeds. | Daily infection and occupancy means agree within sampling error. |
+| T5 | CPU and GPU agreement | Same scenario on both back ends, several seeds; GPU runs are not reproducible (section 1), so only distributions are compared. | Daily infection and occupancy means agree within sampling error. |
 
 Populations for T4: hand-built fixture populations of a few dozen agents (`test/npi/fixtures/`) for exact assertions (one essential and one non-essential workplace, agents aged 64 and 65, one afternoon-shift worker, known preconditions). The random population is used for statistical criteria. The Szeged population (`inputRealExample`, not in git) is used for a local end-to-end check only.
 
@@ -208,9 +208,10 @@ T4 criteria (from the toolkit spec section 12, extended):
 
 | Phase | Content | Exit criterion |
 |---|---|---|
-| 0 | Build unmodified `origin/main` (CPU, GPU), golden harness T0 with references, CPU `--dumpLoctypeStat`. | T0 passes against itself; references committed. |
-| 1 | Parser refactor and `InterventionSpec`; legacy path moved, unchanged; v2 format for all existing types; converter; T1, T2. Then the two D1 fixes (L6, L10) as separate commits with regenerated references. | T0 identical through the refactor; after each fix, only curfew / school-age scenarios differ; T1, T2 pass. |
-| 2 | New and fixed types: `closeLocations` workers, `curfew`, `masks`, `teleworking`, `stayHome`, `accessCertificate`, `capacityLimit`; throwing types. One commit per type, each with T1, T3, T4. | T0 identical after each commit. |
+| 0 | Build unmodified `origin/main` (CPU, GPU), golden harness T0 with references. | T0 passes against itself; references committed. Done: `190d1f2`. |
+| 1 | Parser refactor and `InterventionSpec`; legacy path moved, unchanged; v2 format for all existing types; converter; T1, T2. Then the two D1 fixes (L6, L10) as separate commits with regenerated references. | T0 identical through the refactor; after each fix, only curfew / school-age scenarios differ; T1, T2 pass. Done: `41f3aea`, `acd4327`, `cebbaa1`, `d0fb5fc`. |
+| 1+ | Found on the way: GPU builds without atomics aborted at exit (fixed, `3484343`); GPU output is not reproducible (documented, statistical checks instead); `scripts/runtest.sh` passes 6 variant-similarity values for 7 variants (uninitialised read, `immunization.h:204-207`; reported, not changed). | |
+| 2 | New and fixed types: `closeLocations` workers, `curfew`, `masks`, `teleworking`, `stayHome`, `accessCertificate`, `capacityLimit`; throwing types. One commit per type, each with T1, T3, T4; `--dumpLoctypeStat` on CPU for T4. | T0 identical after each commit. |
 | 3 | `openingHours`, region `scope`, `adherence`. Region needs the locations-file field. | As phase 2. |
 | 4 (option) | Absolute capacity caps (deterministic two-pass), toolkit exporter to v2. | As phase 2. |
 

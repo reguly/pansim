@@ -30,18 +30,16 @@ add_test(NAME npi_reader COMMAND npiReaderTests)
 set_tests_properties(npi_reader PROPERTIES LABELS "npi")
 
 # Golden-output regression for closure rules (interventions); see test/npi/README.md.
-if(CUDAToolkit_FOUND AND USE_GPU)
-    if(NOT GPU_ATOMICS)
-        add_test(
-            NAME npi_golden_gpu
-            COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/npi/run_golden.sh $<TARGET_FILE:${MAIN_BINARY}> gpu)
-        set_tests_properties(npi_golden_gpu PROPERTIES LABELS "npi;slow")
-    endif()
-else()
+# CPU only: GPU runs differ from run to run even with GPU_ATOMICS=OFF, so they cannot be compared byte for byte.
+if(NOT (CUDAToolkit_FOUND AND USE_GPU))
     add_test(
         NAME npi_golden_cpu
         COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/npi/run_golden.sh $<TARGET_FILE:${MAIN_BINARY}> cpu)
     set_tests_properties(npi_golden_cpu PROPERTIES LABELS "npi")
+    add_test(
+        NAME npi_golden_cpu_typed
+        COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/npi/run_golden.sh $<TARGET_FILE:${MAIN_BINARY}> cpu --convert-v2)
+    set_tests_properties(npi_golden_cpu_typed PROPERTIES LABELS "npi")
 endif()
 
 if(NOT ENABLE_GTEST_TESTING)

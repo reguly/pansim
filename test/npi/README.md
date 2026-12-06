@@ -10,14 +10,14 @@ Runs every scenario in `scenarios.tsv` with a fixed seed and compares the result
 Base arguments: `--seed 1234 -w 30 -n 20000 -N 4000 --diags 1`, plus `--threads 1` on CPU. The population is the random one built from `inputConfigFiles/configRandom.json`, so no input files outside the repository are needed.
 
 ```
-test/npi/run_golden.sh build/cpu/panSim cpu            # about 1 minute with 12 jobs
-test/npi/run_golden.sh build/gpu/panSim gpu            # about 13 minutes (GPU_ATOMICS=OFF is required)
+test/npi/run_golden.sh build/cpu/panSim cpu                 # about 1 minute with 12 jobs
+test/npi/run_golden.sh build/cpu/panSim cpu --convert-v2    # the same scenarios, rule files converted to typed rules
 test/npi/run_golden.sh build/cpu/panSim cpu --only 'curfew_.*' --keep /tmp/golden
 ```
 
-Through CTest: `npi_golden_cpu` (CPU build with `-DENABLE_TESTING=ON`) and `npi_golden_gpu` (GPU build with `-DGPU_ATOMICS=OFF`, label `slow`).
+Through CTest (CPU build with `-DENABLE_TESTING=ON`): `npi_golden_cpu`, `npi_golden_cpu_typed`, and `npi_reader` (the reader unit tests in `readerTests.cpp`).
 
-The CPU and GPU back ends draw random numbers differently, so they have separate references. The GPU references need `GPU_ATOMICS=OFF`, the only deterministic GPU configuration. GPU binaries of that configuration built from `origin/main` up to `ccc3d03` abort at exit, after all output is written (`CUDA free failed: cudaErrorCudartUnloading`: static buffers in `Util` are freed after the CUDA runtime unloads). The script accepts exactly that failure when the run finished, so such binaries can still be checked.
+**Only the CPU back end can be compared byte for byte.** GPU runs of the same binary, seed and input differ from run to run, even with `GPU_ATOMICS=OFF`. This was measured on `origin/main` `ccc3d03`: two runs of each of the 27 scenarios on an RTX 4050 all differed, first by one agent in the `H` and `HOM` columns within the first three weeks, and the trajectories then drift apart. A likely cause (not verified) is that the movement kernel lets several agents write the state of one location in the same step (e.g. `quarantineAgent` sets `locationQuarantineUntilPtr[home]`); on one CPU thread those writes are ordered, on the GPU they race. The script still supports `gpu` (separate references, and it accepts the exit-time `cudaErrorCudartUnloading` abort of GPU binaries before commit `3484343`), but GPU changes are checked statistically, not with this script.
 
 ### Scenarios
 
@@ -44,8 +44,9 @@ Every scenario was checked to switch its rule on and off within the 30 weeks and
 References may only change in a commit whose purpose is a behaviour change. Regenerate with `--update` and list in the commit message which scenarios changed and why:
 
 ```
-test/npi/run_golden.sh build/cpu/panSim cpu --update
-test/npi/run_golden.sh build/gpu/panSim gpu --update
+test/npi/run_golden.sh build/cpu/panSim cpu --update --only 'scenario_a|scenario_b'
 ```
 
-The references in this directory were produced by the unmodified `origin/main` binary at commit `ccc3d03` (CPU: g++ 12.4, OpenMP; GPU: CUDA 12.0, sm_89, `GPU_ATOMICS=OFF`).
+The references were first produced by the unmodified `origin/main` binary at commit `ccc3d03` (g++ 12.4, OpenMP, `--threads 1`). Commits that changed them on purpose: `cebbaa1` (curfew morning hold: curfew_evening, curfew_midnight, curfew_chain) and `d0fb5fc` (school fallback: school_age, school_age_overlap, hu_default, hu_default_noclosures, missing_threshold2, hu_jun6).
+
+`tools/compare_stdout.py OLD.stdout NEW.stdout` summarises how two statistics tables differ (first differing day, cumulative infections, peak).
