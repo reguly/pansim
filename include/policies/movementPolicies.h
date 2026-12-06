@@ -145,7 +145,8 @@ namespace RealMovementOps {
         bool* stayedHomePtr;
         unsigned* closedUntilPtr;
         unsigned* locationCapacitiesPtr;
-        unsigned* locationQuarantineUntilPtr;
+        unsigned* locationQuarantineUntilPtr;      // written during the step (raiseQuarantineUntil only)
+        const unsigned* locationQuarantineStartPtr;// the same values at the start of the step: read these
         unsigned quarantinePolicy;
         unsigned quarantineLength;
         Days day;
@@ -230,6 +231,19 @@ namespace RealMovementOps {
         return false;
     }
 
+    // Agents of one step may flag the same location for quarantine. Writes only ever extend the quarantine (max),
+    // atomically, and reads use the values from the start of the step, so the result does not depend on the order
+    // in which agents are processed (GPU threads, OpenMP threads).
+    inline HD void raiseQuarantineUntil(unsigned* location, unsigned until) {
+#ifdef __CUDA_ARCH__
+        atomicMax(location, until);
+#else
+        unsigned current = __atomic_load_n(location, __ATOMIC_RELAXED);
+        while (current < until
+               && !__atomic_compare_exchange_n(location, &current, until, true, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) {}
+#endif
+    }
+
     template<typename PPState, typename AgentMeta, typename LocationType>
 #if THRUST_DEVICE_SYSTEM == THRUST_DEVICE_SYSTEM_CUDA
     __device__
@@ -262,7 +276,7 @@ namespace RealMovementOps {
                 0,
                 nullptr);
             if (a.quarantinePolicy > 1) {// Home under quarantine for 2 weeks from now
-                a.locationQuarantineUntilPtr[myHome] = until;// TODO: quarantine period
+                RealMovementOps::raiseQuarantineUntil(&a.locationQuarantineUntilPtr[myHome], until);// TODO: quarantine period
                 if (i == a.tracked) printf("\tFlagging home as quarantined: %d\n", myHome);
                 // if (myHome==2149) printf("LOCATION 2149 quarantined until %d
                 // because agent %d got
@@ -296,10 +310,10 @@ namespace RealMovementOps {
                         // only quarantining work & classrooms
                         //&& a.locationTypePtr[loc] != a.doctorType
                         //&& a.locationTypePtr[loc] != a.hospitalType
-                        && a.locationQuarantineUntilPtr[loc] < a.timestamp && a.locationStatesPtr[loc] == true
+                        && a.locationQuarantineStartPtr[loc] < a.timestamp && a.locationStatesPtr[loc] == true
                         && a.closedUntilPtr[loc] < a.timestamp) {
                         if (i == a.tracked) printf("\tFlagging work/classroom as quarantined: %d\n", loc);
-                        a.locationQuarantineUntilPtr[loc] = until;// TODO: quarantine period
+                        RealMovementOps::raiseQuarantineUntil(&a.locationQuarantineUntilPtr[loc], until);// TODO: quarantine period
                     }
                 }
             }
@@ -505,7 +519,7 @@ namespace RealMovementOps {
         }
 
         // Is agent currently in a place under quarantine
-        if (a.quarantinePolicy > 1 && a.timestamp < a.locationQuarantineUntilPtr[a.agentLocationsPtr[i]]
+        if (a.quarantinePolicy > 1 && a.timestamp < a.locationQuarantineStartPtr[a.agentLocationsPtr[i]]
             && (a.locationTypePtr[a.agentLocationsPtr[i]] == a.homeType
                 || a.locationTypePtr[a.agentLocationsPtr[i]] == a.schoolType// Only send agent to quarantine if this
                                                                             // is home, work or school
@@ -522,12 +536,12 @@ namespace RealMovementOps {
                         a.simTime.getMinutes() / 60,
                         a.simTime.getMinutes() % 60,
                         a.agentLocationsPtr[i],
-                        a.locationQuarantineUntilPtr[a.agentLocationsPtr[i]]);
-                RealMovementOps::quarantineAgent(i, a, a.locationQuarantineUntilPtr[a.agentLocationsPtr[i]], a.quarantineImmuneActive);
+                        a.locationQuarantineStartPtr[a.agentLocationsPtr[i]]);
+                RealMovementOps::quarantineAgent(i, a, a.locationQuarantineStartPtr[a.agentLocationsPtr[i]], a.quarantineImmuneActive);
             }
             // if now quarantined
             if (a.quarantinedPtr[i] == true) {
-                a.stepsUntilMovePtr[i] = MIN(a.locationQuarantineUntilPtr[a.agentLocationsPtr[i]] - a.timestamp - 1,
+                a.stepsUntilMovePtr[i] = MIN(a.locationQuarantineStartPtr[a.agentLocationsPtr[i]] - a.timestamp - 1,
                     a.simTime.getStepsUntilMidnight(a.timeStep));
 
                 if (i == a.tracked) {
@@ -544,7 +558,7 @@ namespace RealMovementOps {
                         a.agentLocationsPtr[i],
                         a.agentStatsPtr[i].quarantinedTimestamp,
                         a.agentStatsPtr[i].quarantinedUntilTimestamp,
-                        a.locationQuarantineUntilPtr[a.agentLocationsPtr[i]],
+                        a.locationQuarantineStartPtr[a.agentLocationsPtr[i]],
                         a.timestamp);
                 }
 
@@ -996,7 +1010,7 @@ namespace RealMovementOps {
         }
 
         // Has agent just gone someplace currently under quarantine
-        if (a.quarantinePolicy > 1 && a.timestamp < a.locationQuarantineUntilPtr[a.agentLocationsPtr[i]]
+        if (a.quarantinePolicy > 1 && a.timestamp < a.locationQuarantineStartPtr[a.agentLocationsPtr[i]]
             && (a.locationTypePtr[a.agentLocationsPtr[i]] == a.homeType
                 || a.locationTypePtr[a.agentLocationsPtr[i]] == a.schoolType// Only send agent to quarantine if this
                                                                             // is home, work or school
@@ -1004,7 +1018,7 @@ namespace RealMovementOps {
                 || a.locationTypePtr[a.agentLocationsPtr[i]] == a.workType)) {
             // if not currently under quarantine
             if (!a.quarantinedPtr[i]) {
-                RealMovementOps::quarantineAgent(i, a, a.locationQuarantineUntilPtr[a.agentLocationsPtr[i]], a.quarantineImmuneActive);
+                RealMovementOps::quarantineAgent(i, a, a.locationQuarantineStartPtr[a.agentLocationsPtr[i]], a.quarantineImmuneActive);
 
                 if (i == a.tracked && a.quarantinedPtr[i])
                     printf(
@@ -1016,10 +1030,10 @@ namespace RealMovementOps {
                         a.simTime.getMinutes() / 60,
                         a.simTime.getMinutes() % 60,
                         a.agentLocationsPtr[i],
-                        a.locationQuarantineUntilPtr[a.agentLocationsPtr[i]]);
+                        a.locationQuarantineStartPtr[a.agentLocationsPtr[i]]);
             }
             if (a.quarantinedPtr[i]) {
-                a.stepsUntilMovePtr[i] = MIN(a.locationQuarantineUntilPtr[a.agentLocationsPtr[i]] - a.timestamp - 1,
+                a.stepsUntilMovePtr[i] = MIN(a.locationQuarantineStartPtr[a.agentLocationsPtr[i]] - a.timestamp - 1,
                     a.simTime.getStepsUntilMidnight(a.timeStep));
                 checkLarger(i, a);
 
@@ -1037,7 +1051,7 @@ namespace RealMovementOps {
                         a.agentLocationsPtr[i],
                         a.agentStatsPtr[i].quarantinedTimestamp,
                         a.agentStatsPtr[i].quarantinedUntilTimestamp,
-                        a.locationQuarantineUntilPtr[a.agentLocationsPtr[i]],
+                        a.locationQuarantineStartPtr[a.agentLocationsPtr[i]],
                         a.timestamp);
                 }
 
@@ -1226,7 +1240,11 @@ namespace RealMovementOps {
 #if THRUST_DEVICE_SYSTEM == THRUST_DEVICE_SYSTEM_CUDA
                     atomicMin(&noWorkLocPtr[homeLocation], i);
 #else
-                    if (currentSelection == noWorkNeedsSelection || i < currentSelection) noWorkLocPtr[homeLocation] = i;
+                    // Atomic minimum, as on the GPU: with several OpenMP threads a plain compare-and-write could lose the
+                    // smaller agent index. (noWorkNeedsSelection is larger than any agent index.)
+                    unsigned current = currentSelection;
+                    while (i < current
+                           && !__atomic_compare_exchange_n(&noWorkLocPtr[homeLocation], &current, i, true, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) {}
 #endif
                 }
             }
@@ -1439,6 +1457,7 @@ class RealMovement {
     thrust::device_vector<unsigned> stepsUntilMove;
     thrust::device_vector<unsigned> noWorkLoc;// indicating children at home
     thrust::device_vector<uint8_t> noWorkAgent;// indicating agent staying home because children at home
+    thrust::device_vector<unsigned> locationQuarantineStart;// location quarantine at the start of the movement step
     thrust::device_vector<unsigned> locationTypeCounter;
     unsigned publicSpace;
     unsigned home;
@@ -1786,6 +1805,8 @@ public:
         a.locationCapacitiesPtr = thrust::raw_pointer_cast(locationCapacities.data());
         thrust::device_vector<unsigned>& locationQuarantineUntil = realThis->locs->quarantineUntil;
         a.locationQuarantineUntilPtr = thrust::raw_pointer_cast(locationQuarantineUntil.data());
+        locationQuarantineStart = locationQuarantineUntil;// snapshot read by the agents of this step
+        a.locationQuarantineStartPtr = thrust::raw_pointer_cast(locationQuarantineStart.data());
         thrust::device_vector<typename SimulationType::TypeOfLocation_t>& locationTypes = realThis->locs->locType;
         a.locationTypePtr = thrust::raw_pointer_cast(locationTypes.data());
         a.essentialLocPtr = thrust::raw_pointer_cast(realThis->locs->essential.data());

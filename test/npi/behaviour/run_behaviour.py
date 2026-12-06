@@ -269,13 +269,14 @@ def t_stayhome_target_and(binary, pop, wd, base):
     run = run_pansim(binary, pop, "stayhome_and", [{"type": "stayHome", "trigger": date_range(),
                                                     "target": {"ageMin": 60, "preconditions": [1, 2]}}], wd)
     steps = active_steps()
-    away = pop.loc_type[run.pos[steps]] != HOME
-    away &= run.pos[steps] != pop.cemetery
+    lt = pop.loc_type[run.pos[steps]]
+    # Hospital stays (COVID or not) are not affected by stay-home rules.
+    away = (lt != HOME) & (lt != HOSPITAL) & (run.pos[steps] != pop.cemetery)
     targeted = (pop.age >= 60) & np.isin(pop.precond, [1, 2])
     others60 = (pop.age >= 60) & ~np.isin(pop.precond, [1, 2])
     r.info("targeted agents %d, agent-steps away %d; agents 60+ with other preconditions %d, agent-steps away %d"
            % (targeted.sum(), away[:, targeted].sum(), others60.sum(), away[:, others60].sum()))
-    r.check(targeted.sum() > 0 and away[:, targeted].sum() == 0, "targeted agents stay home (no allowed types)")
+    r.check(targeted.sum() > 0 and away[:, targeted].sum() == 0, "targeted agents stay home or in hospital (no allowed types)")
     r.check(away[:, others60].sum() > 0, "agents 60+ without those preconditions still go out")
     return r
 

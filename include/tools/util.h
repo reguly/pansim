@@ -90,16 +90,14 @@ static void reduce_by_location(thrust::device_vector<unsigned>& locationListOffs
             agentLocationsPtr, fullInfectedCountsPtr, PPValuesPtr, numAgents, lam);
         cudaDeviceSynchronize();
 #else
-        thrust::device_vector<Count_t>  &reduced_values2 = Util::getBuffer((Count_t)0);//(numLocations);//*reduced_values);
-        if (reduced_keys.size()==0)reduced_keys.resize(numLocations);
-        thrust::fill(reduced_keys.begin(), reduced_keys.end(), (unsigned)0);
-        if (reduced_values2.size()==0)reduced_values2.resize(numLocations);
-        thrust::reduce_by_key(locationIdsOfAgents.begin(), locationIdsOfAgents.end(), //keys (locationIDs sorted)
-                              thrust::make_transform_iterator(
-                                    thrust::make_permutation_iterator(PPValues.begin(), locationAgentList.begin()), lam), //values lam(PPValues[locationAgentList[i]])
-                              reduced_keys.begin(), reduced_values2.begin());
+        // Deterministic path: one thread per location sums its agents in the order of the sorted agent list (agents are
+        // sorted by location whenever GPU_ATOMICS is off), the same order as the multi-threaded CPU path.
+        // (thrust::reduce_by_key, used before, could sum a location's values in a different order from run to run,
+        // and the scatter of its output also wrote stale entries of the previous steps into location 0.)
         thrust::fill(fullInfectedCounts.begin(), fullInfectedCounts.end(), (Count_t)0);
-        thrust::copy(reduced_values2.begin(), reduced_values2.end(), thrust::make_permutation_iterator(fullInfectedCounts.begin(), reduced_keys.begin()));
+        reduce_by_location_kernel<<<(numLocations - 1) / 256 + 1, 256>>>(
+            locationListOffsetsPtr, locationAgentListPtr, fullInfectedCountsPtr, PPValuesPtr, numLocations, lam);
+        cudaDeviceSynchronize();
 #endif
 #endif
     }
