@@ -125,13 +125,8 @@ namespace npi {
         Kind::CapacityLimit,
         Kind::OpeningHours };
 
-    // Limits on typed rules per file: they are evaluated in fixed-size arrays on the device.
-    constexpr int maxStayHomeRules = 8;     // stayHome
-    constexpr int maxTeleworkRules = 8;     // teleworking
-    constexpr int maxLocationRules = 16;    // accessCertificate + capacityLimit + openingHours
-    constexpr int maxCloseRules = 32;       // closeLocations
-    constexpr int maxMasksRules = 16;       // masks
-    constexpr int maxScopeCodes = 64;       // distinct region codes in "scope" members
+    // Distinct region codes in "scope" members per file (a location's region membership is a 64-bit mask).
+    constexpr int maxScopeCodes = 64;
 
     // Kinds that accept "scope" and "adherence".
     inline bool acceptsScope(Kind k) {

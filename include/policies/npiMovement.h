@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include <vector>
 #include "datatypes.h"
 #include "interventionSpec.h"
 
@@ -82,17 +83,51 @@ namespace npi {
         unsigned closedUntil = 0;
     };
 
+    // A typed curfew, times in time steps of the day. Several may be active (e.g. in different regions): each agent
+    // follows the last listed active curfew whose scope contains its home.
+    struct CurfewRule {
+        unsigned begin = 0;
+        unsigned end = 0;
+        uint64_t exemptAgentTypes = 0;// agent type indices that may stay at or go to their open workplace
+        uint64_t scope = 0;
+        float adherence = 1.0f;
+        uint32_t salt = 0;
+    };
+
+    // Index of the curfew that applies to agent i (-1: none): the last listed one whose scope contains the agent's home,
+    // if the agent complies with it.
+    inline HD int typedCurfewFor(unsigned i, const CurfewRule* curfews, unsigned numCurfews, uint64_t agentScope) {
+        for (unsigned k = numCurfews; k-- > 0;) {
+            if (inScope(agentScope, curfews[k].scope)) return complies(i, curfews[k].salt, curfews[k].adherence) ? static_cast<int>(k) : -1;
+        }
+        return -1;
+    }
+
+    // The rule lists live in device memory (RealMovement owns them), so there is no fixed limit on the number of active
+    // rules and the struct stays small enough to be passed to the movement kernel by value.
     struct MovementState {
         bool anyActive = false;
         bool enforceWorkClosure = false;// closed workplaces keep their workers home
         bool anyOpeningHours = false;   // agents present when a window starts are sent home
         unsigned numTelework = 0;
-        TeleworkRule telework[maxTeleworkRules];
+        const TeleworkRule* telework = nullptr;
         unsigned numStayHome = 0;
-        StayHomeTarget stayHome[maxStayHomeRules];
+        const StayHomeTarget* stayHome = nullptr;
         unsigned numLocationRules = 0;
-        LocationRule locationRules[maxLocationRules];
+        const LocationRule* locationRules = nullptr;
+        unsigned numCurfews = 0;// typed curfews (legacy curfews use the movement policy's global curfew)
+        const CurfewRule* curfews = nullptr;
         unsigned day = 0;// day index, varies the capacity draws from day to day
+    };
+
+    // Host-side lists from which the device lists are built.
+    struct MovementRules {
+        bool enforceWorkClosure = false;
+        bool anyOpeningHours = false;
+        std::vector<TeleworkRule> telework;
+        std::vector<StayHomeTarget> stayHome;
+        std::vector<LocationRule> locationRules;
+        std::vector<CurfewRule> curfews;
     };
 
 }// namespace npi

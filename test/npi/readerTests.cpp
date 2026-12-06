@@ -242,9 +242,10 @@ namespace {
         CHECK_THROWS(one(typed("capacityLimit", "\"locationTypes\": [5], \"share\": 0")), "'share'", "outside (0, 1]");
         CHECK_THROWS(one(typed("homeVisits", "")), "'homeVisits' is not supported", "household-to-household");
         CHECK_THROWS(one(typed("publicTransport", "")), "'publicTransport' is not supported", "transport location type");
-        std::string nine;
-        for (int k = 0; k < 9; k++) nine += std::string(k ? "," : "") + typed("stayHome", "\"target\": {\"ageMin\": 65}");
-        CHECK_THROWS(read(nine), "9 stayHome rules", "at most 8");
+        // No limit on the number of rules of a kind (the active rules are kept in device memory).
+        std::string many;
+        for (int k = 0; k < 40; k++) many += std::string(k ? "," : "") + typed("stayHome", "\"target\": {\"ageMin\": 65}");
+        CHECK(read(many).rules.size() == 40);
         CHECK_THROWS(read(typed("masks", "\"multiplier\": 0.8, \"locationTypes\": [5]") + "," + legacy("Masks", "1.25")),
             "cannot be combined");
     }
@@ -278,8 +279,8 @@ namespace {
         CHECK_THROWS(read(typed("closeLocations", "\"locationTypes\": [5], \"scope\": {\"regions\": [" + codes + "]}")),
             "65 distinct region codes", "at most 64");
         std::string locRules;
-        for (int k = 0; k < 17; k++) locRules += std::string(k ? "," : "") + typed("capacityLimit", "\"locationTypes\": [5], \"share\": 0.5");
-        CHECK_THROWS(read(locRules), "17 accessCertificate, capacityLimit and openingHours rules", "at most 16");
+        for (int k = 0; k < 200; k++) locRules += std::string(k ? "," : "") + typed("capacityLimit", "\"locationTypes\": [5], \"share\": 0.5");
+        CHECK(read(locRules).rules.size() == 200);
     }
 
     void typedErrors() {

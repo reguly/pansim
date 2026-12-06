@@ -163,14 +163,7 @@ public:
     void toggleQuarantineImmune(bool enable) { MovementPolicy<Simulation>::quarantineImmuneActive = enable; }
     void toggleLockdownNonvacc(bool enable) { MovementPolicy<Simulation>::lockdownNonvaccActive = enable; }
     // Typed interventions (docs/INTERVENTIONS.md)
-    void setNpiMovement(const npi::MovementState& state) { MovementPolicy<Simulation>::npiMovement = state; }
-    void setCurfewOptions(bool sameDayWindow, uint64_t exemptAgentTypes, uint64_t scope = 0, float adherence = 1.0f, uint32_t salt = 0) {
-        MovementPolicy<Simulation>::curfewSameDayWindow = sameDayWindow;
-        MovementPolicy<Simulation>::curfewExemptAgentTypes = exemptAgentTypes;
-        MovementPolicy<Simulation>::curfewScope = scope;
-        MovementPolicy<Simulation>::curfewAdherence = adherence;
-        MovementPolicy<Simulation>::curfewSalt = salt;
-    }
+    void setNpiMovement(const npi::MovementRules& rules) { MovementPolicy<Simulation>::setNpiMovementRules(rules); }
     // Region codes (bits) of every location and of every agent's home, for typed rules with a "scope".
     void setNpiScopes(const thrust::host_vector<uint64_t>& locationScope, const thrust::host_vector<uint64_t>& agentScope) {
         MovementPolicy<Simulation>::npiLocationScope = locationScope;

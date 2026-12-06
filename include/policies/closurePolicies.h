@@ -116,7 +116,6 @@ public:
     };
     std::vector<TypedRule> typedRules;
     struct TypedState {
-        int curfewRule = -1;// index into typedRules, -1: no curfew
         bool holiday = false, quarantineImmune = false, lockdownNonImmune = false;
         int quarantineLevel = -1;// -1: not set by a typed rule
         unsigned schoolAgeLimit = 99;
@@ -727,8 +726,8 @@ public:
     }
 
     // Recomputes the state of every kind driven by typed rules from the rules active today and applies what changed.
-    // Combination: closures union; masks lowest multiplier; curfew and testing probabilities: the active rule listed
-    // last; holiday mode, quarantine of immune and lockdown of non-immune: any; quarantine level: highest; school age
+    // Combination: closures union; masks lowest multiplier; curfews: per agent, the active curfew listed last whose
+    // scope contains the agent's home; testing probabilities: the active rule listed last; holiday mode, quarantine of immune and lockdown of non-immune: any; quarantine level: highest; school age
     // limit: lowest; reduced movement: largest fraction; teleworking, stay-home, certificates, capacity limits and
     // opening hours: every active rule acts, which gives the most restrictive combination (npiMovement.h).
     void applyTypedRules(unsigned timeStep) {
@@ -748,13 +747,17 @@ public:
 
         // Location closures
         if (anyTypedClosure && changed({ npi::Kind::CloseLocations })) {
-            std::array<CloseRuleDev, npi::maxCloseRules> closeRules{};
-            unsigned numClose = 0;
+            std::vector<CloseRuleDev> closeHost;
             for (std::size_t i = 0; i < n; i++) {
                 if (!active[i] || typedRules[i].spec.kind != npi::Kind::CloseLocations) continue;
-                for (int t : typedRules[i].spec.locationTypes) closeRules[numClose].types |= uint64_t(1) << t;
-                closeRules[numClose++].scope = typedRules[i].scope;
+                CloseRuleDev c;
+                for (int t : typedRules[i].spec.locationTypes) c.types |= uint64_t(1) << t;
+                c.scope = typedRules[i].scope;
+                closeHost.push_back(c);
             }
+            thrust::device_vector<CloseRuleDev> closeDev(closeHost.begin(), closeHost.end());
+            const CloseRuleDev* closeRules = closeHost.empty() ? nullptr : thrust::raw_pointer_cast(closeDev.data());
+            unsigned numClose = static_cast<unsigned>(closeHost.size());
             thrust::device_vector<typename SimulationType::TypeOfLocation_t>& locTypes = realThis->locs->locType;
             thrust::device_vector<bool>& locationOpenState = realThis->locs->states;
             thrust::device_vector<uint8_t>& locationEssential = realThis->locs->essential;
@@ -778,14 +781,18 @@ public:
 
         // Masks: recomputed from the baseline, so the infectiousness returns exactly to it when all masks rules end.
         if (anyTypedMasks && changed({ npi::Kind::Masks })) {
-            std::array<MasksRuleDev, npi::maxMasksRules> masksRules{};
-            unsigned numMasks = 0;
+            std::vector<MasksRuleDev> masksHost;
             for (std::size_t i = 0; i < n; i++) {
                 if (!active[i] || typedRules[i].spec.kind != npi::Kind::Masks) continue;
-                for (int t : typedRules[i].spec.locationTypes) masksRules[numMasks].types |= uint64_t(1) << t;
-                masksRules[numMasks].scope = typedRules[i].scope;
-                masksRules[numMasks++].multiplier = static_cast<float>(typedRules[i].spec.multiplier);
+                MasksRuleDev m_;
+                for (int t : typedRules[i].spec.locationTypes) m_.types |= uint64_t(1) << t;
+                m_.scope = typedRules[i].scope;
+                m_.multiplier = static_cast<float>(typedRules[i].spec.multiplier);
+                masksHost.push_back(m_);
             }
+            thrust::device_vector<MasksRuleDev> masksDev(masksHost.begin(), masksHost.end());
+            const MasksRuleDev* masksRules = masksHost.empty() ? nullptr : thrust::raw_pointer_cast(masksDev.data());
+            unsigned numMasks = static_cast<unsigned>(masksHost.size());
             thrust::device_vector<float>& infectiousness = realThis->locs->infectiousness;
             thrust::device_vector<typename SimulationType::TypeOfLocation_t>& locTypes = realThis->locs->locType;
             if (!baselineCaptured) {
@@ -811,8 +818,8 @@ public:
 
         // Movement: rebuilt from the active rules whenever one of them switches.
         if (changed({ npi::Kind::CloseLocations, npi::Kind::Teleworking, npi::Kind::StayHome, npi::Kind::AccessCertificate,
-                npi::Kind::CapacityLimit, npi::Kind::OpeningHours })) {
-            npi::MovementState m;
+                npi::Kind::CapacityLimit, npi::Kind::OpeningHours, npi::Kind::Curfew })) {
+            npi::MovementRules m;
             for (std::size_t i = 0; i < n; i++) {
                 if (!active[i]) continue;
                 const TypedRule& tr = typedRules[i];
@@ -821,12 +828,23 @@ public:
                 for (int t : s.locationTypes) types |= uint64_t(1) << t;
                 switch (s.kind) {
                 case npi::Kind::CloseLocations: m.enforceWorkClosure = m.enforceWorkClosure || tr.closesWorkplaces; break;
+                case npi::Kind::Curfew: {
+                    npi::CurfewRule c;
+                    c.begin = s.curfewFrom / timeStep;
+                    c.end = s.curfewUntil / timeStep;
+                    c.exemptAgentTypes = tr.agentTypeMask;
+                    c.scope = tr.scope;
+                    c.adherence = static_cast<float>(s.adherence);
+                    c.salt = tr.salt;
+                    m.curfews.push_back(c);
+                    break;
+                }
                 case npi::Kind::Teleworking: {
                     npi::TeleworkRule t;
                     t.share = static_cast<float>(s.share);
                     t.includeEssential = s.includeEssential;
                     t.scope = tr.scope;
-                    m.telework[m.numTelework++] = t;
+                    m.telework.push_back(t);
                     break;
                 }
                 case npi::Kind::StayHome: {
@@ -840,7 +858,7 @@ public:
                     t.scope = tr.scope;
                     t.adherence = static_cast<float>(s.adherence);
                     t.salt = tr.salt;
-                    m.stayHome[m.numStayHome++] = t;
+                    m.stayHome.push_back(t);
                     break;
                 }
                 case npi::Kind::AccessCertificate:
@@ -860,13 +878,12 @@ public:
                     r.closedFrom = s.closedFrom / timeStep;
                     r.closedUntil = s.closedUntil / timeStep;
                     m.anyOpeningHours = m.anyOpeningHours || r.kind == npi::OpeningHoursRule;
-                    m.locationRules[m.numLocationRules++] = r;
+                    m.locationRules.push_back(r);
                     break;
                 }
                 default: break;
                 }
             }
-            m.anyActive = m.enforceWorkClosure || m.numTelework > 0 || m.numStayHome > 0 || m.numLocationRules > 0;
             realThis->setNpiMovement(m);
         }
 
@@ -880,7 +897,6 @@ public:
             const npi::InterventionSpec& s = typedRules[i].spec;
             if (!active[i]) continue;
             switch (s.kind) {
-            case npi::Kind::Curfew: next.curfewRule = static_cast<int>(i); break;
             case npi::Kind::HolidayMode: next.holiday = true; break;
             case npi::Kind::QuarantineImmune: next.quarantineImmune = true; break;
             case npi::Kind::LockdownNonImmune: next.lockdownNonImmune = true; break;
@@ -911,17 +927,6 @@ public:
             lastTestingRule = testingRule;
         } else if (lastTestingRule >= 0 && typedRules[lastTestingRule].spec.revertOnEnd) {
             next.testingRule = -1;
-        }
-        if (next.curfewRule != appliedTyped.curfewRule) {
-            if (next.curfewRule >= 0) {
-                const TypedRule& c = typedRules[next.curfewRule];
-                realThis->setCurfewOptions(true, c.agentTypeMask, c.scope, static_cast<float>(c.spec.adherence), c.salt);
-                realThis->toggleCurfew(true, c.spec.curfewFrom, c.spec.curfewUntil);
-            } else {
-                const npi::InterventionSpec& c = typedRules[appliedTyped.curfewRule].spec;
-                realThis->toggleCurfew(false, c.curfewFrom, c.curfewUntil);
-                realThis->setCurfewOptions(false, uint64_t(1) << 6);// legacy defaults (for curfews set by control flags)
-            }
         }
         if (next.holiday != appliedTyped.holiday) realThis->toggleHolidayMode(next.holiday);
         if (next.quarantineImmune != appliedTyped.quarantineImmune) realThis->toggleQuarantineImmune(next.quarantineImmune);

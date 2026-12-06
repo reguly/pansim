@@ -472,20 +472,6 @@ namespace {
             if (r.kind == npi::Kind::Curfew && r.curfewFrom == r.curfewUntil)
                 throw CustomErrors(ctx.where("until") + ": must differ from 'from'");
         }
-        auto limit = [&](std::vector<npi::Kind> kinds, int maxRules, const std::string& what) {
-            int n = 0;
-            for (const npi::InterventionSpec& r : rules.rules)
-                for (npi::Kind k : kinds) n += (!r.legacy && r.kind == k) ? 1 : 0;
-            if (n > maxRules)
-                throw CustomErrors("closure rules file '" + source + "': " + std::to_string(n) + " " + what + " rules; at most "
-                                   + std::to_string(maxRules) + " are supported");
-        };
-        limit({ npi::Kind::StayHome }, npi::maxStayHomeRules, "stayHome");
-        limit({ npi::Kind::Teleworking }, npi::maxTeleworkRules, "teleworking");
-        limit({ npi::Kind::AccessCertificate, npi::Kind::CapacityLimit, npi::Kind::OpeningHours }, npi::maxLocationRules,
-            "accessCertificate, capacityLimit and openingHours");
-        limit({ npi::Kind::CloseLocations }, npi::maxCloseRules, "typed closeLocations");
-        limit({ npi::Kind::Masks }, npi::maxMasksRules, "masks");
         std::vector<std::string> codes;
         for (const npi::InterventionSpec& r : rules.rules)
             for (const std::string& c : r.scopeRegions)
@@ -514,10 +500,15 @@ namespace {
                 if (a.trigger.type == npi::TriggerType::AfterDays && b.trigger.type == npi::TriggerType::AfterDays)
                     overlap = a.trigger.threshold < b.trigger.threshold + b.trigger.openAfter
                               && b.trigger.threshold < a.trigger.threshold + a.trigger.openAfter;
+                // Curfews in disjoint regions apply to different agents and do not compete.
+                bool sharedScope = a.scopeRegions.empty() || b.scopeRegions.empty();
+                for (const std::string& c : a.scopeRegions)
+                    sharedScope = sharedScope || std::find(b.scopeRegions.begin(), b.scopeRegions.end(), c) != b.scopeRegions.end();
+                overlap = overlap && sharedScope;
                 if (overlap)
                     std::cerr << "Warning: closure rules file '" << source << "': rules #" << i << " ('" << a.name << "') and #" << j
                               << " ('" << b.name << "') of type " << npi::typeName(a.kind)
-                              << " can be active on the same day; the one listed later applies\n";
+                              << " can be active on the same day for the same agents; the one listed later applies\n";
             }
         }
     }

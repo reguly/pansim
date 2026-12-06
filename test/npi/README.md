@@ -24,7 +24,7 @@ Through CTest (build with `-DENABLE_TESTING=ON`; `ctest -L npi` runs all of them
 | `npi_golden_gpu` | `run_golden.sh ... gpu`: the same on the GPU references (label `slow`, about 15 minutes). | GPU, `GPU_ATOMICS=OFF` |
 | `npi_golden_cpu_typed` | `run_golden.sh ... cpu --convert-v2`: the same scenarios with the rule files converted to typed rules. | CPU |
 | `npi_examples` | `run_examples.sh`: every file in `inputConfigFiles/interventions/` runs for a week. | any |
-| `npi_behaviour` | `behaviour/run_behaviour.py`: 17 tests of agent positions on a fixture population. | CPU and GPU (`--gpu` only for `GPU_ATOMICS=ON` builds) |
+| `npi_behaviour` | `behaviour/run_behaviour.py`: 18 tests of agent positions on a fixture population. | CPU and GPU (`--gpu` only for `GPU_ATOMICS=ON` builds) |
 
 **Back ends.** CPU runs with `--threads 1` and GPU runs built with `GPU_ATOMICS=OFF` are reproducible bit for bit, and each has its own references (`reference/cpu`, `reference/gpu`; they draw random numbers differently). Until commit `97ebfab` neither GPU runs nor multi-threaded CPU runs were reproducible: two of three concurrent GPU runs of the same seed differed within the first week. The causes were races on location quarantine flags inside the movement step, a timing-dependent float summation order in the non-atomic per-location reduction (which also scattered stale values into location 0), and a non-atomic stay-home-with-children selection on CPU threads. Multi-threaded CPU runs are reproducible for a fixed number of threads (each thread has its own random stream). GPU builds with `GPU_ATOMICS=ON` remain non-reproducible by design. The script accepts the exit-time `cudaErrorCudartUnloading` abort of GPU binaries built before commit `3484343`, so older binaries can still be compared.
 
@@ -83,6 +83,7 @@ The CPU references were first produced by the unmodified `origin/main` binary at
 | `closeLocations` with `scope` | closed in region A, open in B; a location with several codes is in the scope of each |
 | `stayHome` 65+ with `scope` and `adherence` 0.5 | complying agents living in A stay home; non-compliers and agents living in B go out; about half comply |
 | `curfew` with `scope` and `adherence` 0.7 | complying agents living in A home 21:00-05:00 (except the first night, L18); others not held |
+| two curfews at once, 20:00 in A and 22:00 in B | agents living in A home from 20:00, agents living in B out until 22:00, everybody home after 22:00 |
 | `stayHome` `vaccinated: false`, vaccination on | never-vaccinated agents stay home; vaccinated agents go out |
 
 Most tests also check that positions are identical to the run without rules before day 3 (skipped with `--gpu`, for builds whose runs are not reproducible). Days 3-4 and 10-11 are a weekend with the default start day, so the school tests use other days. The GPU run of these tests found the hospital-admission problem of midnight curfews fixed in `68c8fa4`.

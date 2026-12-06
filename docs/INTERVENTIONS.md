@@ -49,7 +49,7 @@ Rules of one kind that are active on the same day are combined; the "Combination
 | `type` | Members | What it does | Combination |
 |---|---|---|---|
 | `closeLocations` | `locationTypes`; `enforceForWorkers` (default `true`) | Closes every non-essential location of the listed types: agents who would go there go to another activity of the same time slot if they have one, otherwise home. Essential locations (`essential: 1` in the locations file) stay open. With `enforceForWorkers`, a closed workplace (the work location type, 4) also keeps its own workers home. A warning is printed if no workplace is essential, since then every worker stays home. | A location is closed while any active rule that applies to it (type and scope) closes it. |
-| `curfew` | `from`, `until` (`"HH:MM"`); `exemptAgentTypes` (default `[7]`) | Agents go home at `from` and stay there until `until`. A window may run over midnight (`20:00`-`05:00`) or lie inside one day (`00:00`-`05:00`). Agents in hospital (COVID or not) and the dead are not affected. Agents of the exempt agent types (IDs in `agentTypes.json`; 7 is the afternoon-shift worker) may stay at or go to their open workplace during the curfew, but nowhere else. Times are rounded down to the 10-minute time step. An evening curfew switches on at midnight and first sends agents home at `from`: on its first night, agents who are out at midnight stay where they are until `until` (L18). With `scope`, it applies to agents whose home is in the regions. | The active rule listed last applies (a warning is printed when two `dateRange` curfews overlap). |
+| `curfew` | `from`, `until` (`"HH:MM"`); `exemptAgentTypes` (default `[7]`) | Agents go home at `from` and stay there until `until`. A window may run over midnight (`20:00`-`05:00`) or lie inside one day (`00:00`-`05:00`). Agents in hospital (COVID or not) and the dead are not affected. Agents of the exempt agent types (IDs in `agentTypes.json`; 7 is the afternoon-shift worker) may stay at or go to their open workplace during the curfew, but nowhere else. Times are rounded down to the 10-minute time step. An evening curfew switches on at midnight and first sends agents home at `from`: on its first night, agents who are out at midnight stay where they are until `until` (L18). With `scope`, it applies to agents whose home is in the regions. | Per agent: the active curfew listed last whose scope contains the agent's home, so curfews in different regions apply side by side (a warning is printed when two `dateRange` curfews that can apply to the same agents overlap). |
 | `holidayMode` | none | Every day follows the Sunday schedule. | Any active rule. |
 | `quarantinePolicy` | `level` 0-4; `revertOnEnd` (default `true`) | Sets the quarantine policy: 0 none, 1 the diagnosed agent, 2 + household, 3 + classroom/workplace, 4 + school. When no rule is active any more, the level returns to `--quarantinePolicy` (with `revertOnEnd: false`, the last level stays). | Highest level. |
 | `quarantineImmune` | none | Agents immune through vaccination or an earlier diagnosis are quarantined like everybody else. | Any active rule. |
@@ -94,7 +94,7 @@ A rule file may use at most 64 distinct codes. Using `scope` without `--regions`
 
 **Adherence.** `"adherence": a` makes a rule apply to a share `a` of the agents it targets. Which agents comply is fixed per agent and rule (a hash of the agent index and the rule's position in the file), so the same agents comply every day, and two rules have independent sets of compliers. For `stayHome` and `curfew`, non-compliers behave as without the rule. For `accessCertificate`, non-compliers without a certificate enter anyway (incomplete enforcement). Other types reject `adherence`: a mask mandate's compliance is part of its multiplier, and a teleworking share already is a share.
 
-**Limits per file**, because the rules are evaluated in fixed-size arrays on the device: 8 `stayHome`, 8 `teleworking`, 16 `accessCertificate` + `capacityLimit` + `openingHours`, 32 typed `closeLocations`, 16 `masks`.
+There is no limit on the number of rules: the active rules of each kind are kept in device memory. The only limit is the 64 distinct region codes per file.
 
 ## 6. Interaction with other options
 
@@ -108,7 +108,7 @@ Runs are reproducible bit for bit on CPU (for a fixed number of threads) and on 
 
 - `npi_reader`: reading and validation of both formats (149 checks).
 - `npi_golden_cpu`, `npi_golden_cpu_typed`, `npi_golden_gpu`: 34 scenarios against stored outputs, with legacy rules and with the same files converted to typed rules; inert typed rules against the run without rules.
-- `npi_behaviour`: 17 tests of agent positions, step by step, on a fixture population with known attributes, each compared with a run without rules, on CPU and GPU.
+- `npi_behaviour`: 18 tests of agent positions, step by step, on a fixture population with known attributes, each compared with a run without rules, on CPU and GPU.
 - `npi_examples`: every example file runs.
 
 ## 8. Legacy rules

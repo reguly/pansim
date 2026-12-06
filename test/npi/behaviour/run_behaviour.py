@@ -477,6 +477,29 @@ def t_curfew_scope_adherence(binary, pop, wd, base):
     return r
 
 
+def t_regional_curfews(binary, pop, wd, base):
+    r = Report("two curfews at once: 20:00-05:00 for agents living in A, 22:00-05:00 for agents living in B")
+    regions = regions_file(pop, wd)
+    run = run_pansim(binary, pop, "regional_curfews", [
+        {"type": "curfew", "name": "A", "trigger": date_range(), "from": "20:00", "until": "05:00", "exemptAgentTypes": [],
+         "scope": {"regions": ["A"]}},
+        {"type": "curfew", "name": "B", "trigger": date_range(), "from": "22:00", "until": "05:00", "exemptAgentTypes": [],
+         "scope": {"regions": ["B"]}}], wd, extra=["--regions", regions])
+    home_a = in_region_a(pop.home)
+
+    def away(steps):
+        lt = pop.loc_type[run.pos[steps]]
+        return (lt != HOME) & (lt != HOSPITAL) & (run.pos[steps] != pop.cemetery)
+    between = away(active_steps(minute_from=20 * 60 + 10, minute_to=22 * 60))
+    late = away(active_steps(minute_from=22 * 60 + 10))
+    r.info("agent-steps away 20:10-22:00: living in A %d, living in B %d; 22:10-24:00: A %d, B %d"
+           % (between[:, home_a].sum(), between[:, ~home_a].sum(), late[:, home_a].sum(), late[:, ~home_a].sum()))
+    r.check(between[:, home_a].sum() == 0, "agents living in A are home from 20:00")
+    r.check(between[:, ~home_a].sum() > 0, "agents living in B are still out before 22:00")
+    r.check(late.sum() == 0, "everybody is home after 22:00")
+    return r
+
+
 def t_stayhome_unvaccinated(binary, pop, wd, base):
     r = Report("stayHome target {vaccinated: false} with vaccination running: unvaccinated agents stay home")
     rules = [{"type": "stayHome", "trigger": date_range(3, 14), "target": {"vaccinated": False}, "allowLocationTypes": [HOSPITAL]}]
@@ -501,7 +524,7 @@ def t_stayhome_unvaccinated(binary, pop, wd, base):
 
 TESTS = [t_curfew_midnight, t_curfew_exempt, t_close_work, t_teleworking, t_stayhome_age, t_stayhome_target_and, t_certificate,
          t_certificate_recovered, t_capacity, t_masks, t_overlap_union, t_overlap_school, t_opening_hours, t_scope_close,
-         t_scope_stayhome_adherence, t_curfew_scope_adherence, t_stayhome_unvaccinated]
+         t_scope_stayhome_adherence, t_curfew_scope_adherence, t_regional_curfews, t_stayhome_unvaccinated]
 
 
 def main():
