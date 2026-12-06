@@ -1063,8 +1063,12 @@ namespace RealMovementOps {
                     a.workType,
                     0,
                     nullptr);
-                if (a.npi.anyActive && RealMovementOps::npiBlocksVisit(i, myPublicPlace, a.publicPlaceType, a)) {
-                    // a typed intervention (stay-home) keeps the agent from public space: wait at home instead
+                // A closed public space (closure rule on the public space type), or a typed intervention (stay-home)
+                // that keeps the agent from it: wait at home instead. Before L19 was fixed, closures of public
+                // space had no effect because this move did not check them.
+                bool publicClosed = myPublicPlace != std::numeric_limits<unsigned>::max()
+                                    && (a.locationStatesPtr[myPublicPlace] == false || a.closedUntilPtr[myPublicPlace] > a.timestamp);
+                if (publicClosed || (a.npi.anyActive && RealMovementOps::npiBlocksVisit(i, myPublicPlace, a.publicPlaceType, a))) {
                     myPublicPlace = RealMovementOps::findActualLocationForType(i,
                         a.homeType,
                         a.locationOffsetPtr,
