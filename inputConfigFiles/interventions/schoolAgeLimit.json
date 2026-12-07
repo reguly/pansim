@@ -1,0 +1,14 @@
+{
+  "_comment": "Only children under 14 attend school.",
+  "rules": [
+    {
+      "type": "schoolAgeLimit",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 49,
+        "durationDays": 400
+      },
+      "minAgeExcluded": 14
+    }
+  ]
+}

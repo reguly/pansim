@@ -1,0 +1,17 @@
+{
+  "rules": [
+    {
+      "name": "schools",
+      "conditionType": "afterDays",
+      "threshold": 20,
+      "threshold2": 20,
+      "openAfter": 40,
+      "closeAfter": -1,
+      "parameter": 0,
+      "locationTypesToClose": [
+        3,
+        33
+      ]
+    }
+  ]
+}

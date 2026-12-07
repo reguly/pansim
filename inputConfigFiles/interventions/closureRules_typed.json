@@ -1,0 +1,114 @@
+{
+  "rules": [
+    {
+      "type": "closeLocations",
+      "name": "sept_23_nov_11",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 0,
+        "durationDays": 49
+      },
+      "locationTypes": [
+        6,
+        22
+      ],
+      "enforceForWorkers": false
+    },
+    {
+      "type": "closeLocations",
+      "name": "nov_11_",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 49,
+        "durationDays": 400
+      },
+      "locationTypes": [
+        5,
+        6,
+        22,
+        44
+      ],
+      "enforceForWorkers": false
+    },
+    {
+      "type": "seedVariant",
+      "name": "ExposeToMutation",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 110,
+        "durationDays": 6
+      },
+      "fraction": 0.0001,
+      "variant": 1
+    },
+    {
+      "type": "schoolAgeLimit",
+      "name": "SchoolAgeRestriction",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 49,
+        "durationDays": 400
+      },
+      "minAgeExcluded": 14
+    },
+    {
+      "type": "curfew",
+      "name": "Curfew",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 49,
+        "durationDays": 400
+      },
+      "from": "20:00",
+      "until": "05:00"
+    },
+    {
+      "type": "holidayMode",
+      "name": "HolidayMode",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 92,
+        "durationDays": 4
+      }
+    },
+    {
+      "type": "holidayMode",
+      "name": "HolidayMode",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 100,
+        "durationDays": 3
+      }
+    },
+    {
+      "type": "masksLegacy",
+      "name": "Masks",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 0,
+        "durationDays": 400
+      },
+      "multiplier": 1
+    },
+    {
+      "type": "reduceMovement",
+      "name": "ReduceMovement",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 49,
+        "durationDays": 52
+      },
+      "fraction": 0.094929
+    },
+    {
+      "type": "reduceMovement",
+      "name": "ReduceMovement",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 166,
+        "durationDays": 15
+      },
+      "fraction": 0.094929
+    }
+  ]
+}

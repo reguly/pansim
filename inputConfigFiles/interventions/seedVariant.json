@@ -1,0 +1,15 @@
+{
+  "_comment": "Seed variant 1 for 6 days (needs at least 2 --infectiousnessMultiplier values).",
+  "rules": [
+    {
+      "type": "seedVariant",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 110,
+        "durationDays": 6
+      },
+      "fraction": 0.0001,
+      "variant": 1
+    }
+  ]
+}

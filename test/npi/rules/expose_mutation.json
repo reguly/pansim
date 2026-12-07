@@ -1,0 +1,14 @@
+{
+  "rules": [
+    {
+      "name": "ExposeToMutation",
+      "conditionType": "afterDays",
+      "threshold": 30,
+      "threshold2": 1,
+      "openAfter": 5,
+      "closeAfter": -1,
+      "parameter": 0.0001,
+      "locationTypesToClose": []
+    }
+  ]
+}

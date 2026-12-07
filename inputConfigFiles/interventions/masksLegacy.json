@@ -1,0 +1,14 @@
+{
+  "_comment": "Legacy masks rule (all non-home locations), as in the Hungarian files: 1.25 models mask removal against a baseline calibrated with masks.",
+  "rules": [
+    {
+      "type": "masksLegacy",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 530,
+        "durationDays": 400
+      },
+      "multiplier": 1.25
+    }
+  ]
+}

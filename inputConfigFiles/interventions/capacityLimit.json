@@ -1,0 +1,18 @@
+{
+  "_comment": "ES-style 50% capacity in restaurants and gyms/shops (essential locations exempt).",
+  "rules": [
+    {
+      "type": "capacityLimit",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 100,
+        "durationDays": 60
+      },
+      "locationTypes": [
+        5,
+        8
+      ],
+      "share": 0.5
+    }
+  ]
+}

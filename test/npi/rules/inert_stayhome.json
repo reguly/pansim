@@ -1,0 +1,14 @@
+{
+  "_comment": "Inertness test: active but without effect; must reproduce the norules reference exactly.",
+  "rules": [
+    {
+      "type": "stayHome",
+      "trigger": {
+        "type": "always"
+      },
+      "target": {
+        "ageMin": 200
+      }
+    }
+  ]
+}

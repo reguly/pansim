@@ -1,0 +1,49 @@
+{
+  "_comment": "HU curfew chain: 20:00-05:00, then 22:00, then 23:00, and a 00:00-05:00 window (inside one day) at the end.",
+  "rules": [
+    {
+      "type": "curfew",
+      "name": "curfew 20-05",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 49,
+        "durationDays": 148
+      },
+      "from": "20:00",
+      "until": "05:00"
+    },
+    {
+      "type": "curfew",
+      "name": "curfew 22-05",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 197,
+        "durationDays": 15
+      },
+      "from": "22:00",
+      "until": "05:00"
+    },
+    {
+      "type": "curfew",
+      "name": "curfew 23-05",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 212,
+        "durationDays": 8
+      },
+      "from": "23:00",
+      "until": "05:00"
+    },
+    {
+      "type": "curfew",
+      "name": "curfew 00-05",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 220,
+        "durationDays": 20
+      },
+      "from": "00:00",
+      "until": "05:00"
+    }
+  ]
+}

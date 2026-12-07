@@ -368,20 +368,32 @@ Notes:
 
 ## 8. Closure Rules JSON
 
-Header: [closuresFormat.h](/home/ireguly/pansim/include/IO/inputFormats/closuresFormat.h#L6)
+Read by [closureRulesReader.cpp](src/IO/dataProviders/closureRulesReader.cpp) into one `npi::InterventionSpec` per rule ([interventionSpec.h](include/IO/inputFormats/interventionSpec.h)); applied by [closurePolicies.h](include/policies/closurePolicies.h). Full reference: [docs/INTERVENTIONS.md](docs/INTERVENTIONS.md); examples of every intervention type: `inputConfigFiles/interventions/`.
 
 ```json
 {
   "rules": [
     {
-      "name": "Masks",
+      "type": "closeLocations",
+      "name": "venues closed",
+      "trigger": { "type": "dateRange", "startDay": 49, "durationDays": 400 },
+      "locationTypes": [5, 6, 22, 44]
+    },
+    {
+      "type": "curfew",
+      "trigger": { "type": "dateRange", "startDay": 49, "durationDays": 148 },
+      "from": "20:00",
+      "until": "05:00"
+    },
+    {
+      "name": "SchoolAgeRestriction",
       "conditionType": "afterDays",
-      "threshold": 0.0,
-      "threshold2": 0.0,
-      "parameter": "0.8",
+      "threshold": 49,
+      "threshold2": 49,
+      "parameter": 14,
       "closeAfter": -1,
-      "openAfter": 30,
-      "locationTypesToClose": [3, 4]
+      "openAfter": 400,
+      "locationTypesToClose": []
     }
   ]
 }
@@ -389,8 +401,10 @@ Header: [closuresFormat.h](/home/ireguly/pansim/include/IO/inputFormats/closures
 
 Notes:
 
-- the exact interpretation of `conditionType`, `parameter`, thresholds, and delays is implemented in [closurePolicies.h](/home/ireguly/pansim/include/policies/closurePolicies.h)
-- rule names are not just labels; some names trigger special behaviors such as masks, curfew, holiday mode, quarantine policy, testing probability, and lockdown controls
+- a rule with a `type` member is a typed rule: named, typed members, validated when the file is read (unknown members are errors, members starting with `_` are ignored). Types: `closeLocations`, `curfew`, `holidayMode`, `quarantinePolicy`, `quarantineImmune`, `lockdownNonImmune`, `schoolAgeLimit`, `seedVariant`, `reduceMovement`, `testingProbabilities`, `masksLegacy`, `masks`, `teleworking`, `stayHome`, `accessCertificate`, `capacityLimit`
+- a rule without `type` is a legacy rule (the third rule above): its `name` selects the intervention, and any name other than the ten special ones (`Masks`, `Curfew`, `HolidayMode`, `QuarantineImmune`, `LockdownNonvacc`, `QuarantinePolicy`, `SchoolAgeRestriction`, `ExposeToMutation`, `ReduceMovement`, `TestingProb`) closes `locationTypesToClose`. Named legacy rules ignore `locationTypesToClose` (legacy `Masks` acts on every non-home location). `threshold2`, `parameter` and `locationTypesToClose` may be omitted; a numeric `parameter` is converted to a string with 6 significant digits
+- all rules of one kind must use the same format; different kinds can be mixed
+- `tools/closure_rules_upgrade.py` converts legacy rules to typed rules that give identical results ([docs/CLOSURE_RULES_MIGRATION.md](docs/CLOSURE_RULES_MIGRATION.md))
 
 ## 9. Random Config JSON
 

@@ -15,14 +15,21 @@ This file stores information about the general behaviour of the different agent 
     * duration: if shorter than end-start, then the actual schedule will be randomly chosen 
 
 ## closureRules
-Describes the different events that can change the general state of the simulation.
-* name: human readable ID (won't be used in simulation)
-* conditionType: afterDays (enable after *threshold* days, for *openAfter* days), newDeadFraction (enable once the fraction of daily deaths w.r.t. total population exceeds *threshold* for *closeAfter* subsequent days. Disable once it goes below for *closeAfter* subsequent days), hospitalizedFraction (as with *newDeadFraction*, just with the fraction of people hospitalized w.r.t. total population).
+Describes the interventions of a run (`--closures`). Full reference: `docs/INTERVENTIONS.md`; examples of every intervention type: `interventions/`.
+
+A rule with a `type` member is a typed rule: `type` (the intervention), optional `name` (a label), `trigger` (`dateRange`, `always`, `hospitalizedFraction`, `newDeadFraction`) and named members per type.
+
+A rule without `type` is a legacy rule (still supported):
+* name: selects the intervention. `Masks`, `Curfew`, `HolidayMode`, `QuarantineImmune`, `LockdownNonvacc`, `QuarantinePolicy`, `SchoolAgeRestriction`, `ExposeToMutation`, `ReduceMovement` and `TestingProb` are special; any other name is a closure of *locationTypesToClose*, and the name is then only a label.
+* conditionType: afterDays (enable after *threshold* days, for *openAfter* days), newDeadFraction (enable once the fraction of daily deaths w.r.t. total population exceeds *threshold* for *closeAfter* subsequent days; disable once it is at or below *threshold2* for *openAfter* subsequent days), hospitalizedFraction (as with *newDeadFraction*, just with the fraction of people hospitalized w.r.t. total population).
 * threshold: parameter in condition for enabling rule
+* threshold2: parameter in condition for disabling rule; for ExposeToMutation, the variant index. Read as 0 if missing.
 * openAfter: see above
-* closeAfter: see above. Has to be -1 for *openAfter*
+* closeAfter: see above. Has to be -1 for *afterDays*
 * parameter: rule-specific parameter
-* locationTypesToClose: if the rule affects locations, the list of location types
+* locationTypesToClose: for closures, the list of location types (at most 9)
+
+`tools/closure_rules_upgrade.py` converts a legacy file to typed rules (`docs/CLOSURE_RULES_MIGRATION.md`).
 
 ## configRandom
 Defines different distributions for random data generation, which is used whne the agents and the locations files are not given, instead the agent number (*-n*) and the location number (*-N*) are given. If the *-r* flag is set, then the stateDistribution part will be used to set the agents' state randomly with this distribution. in all cases where we list chances the sum of those should be 1 (or empty list). *The current file is calculated from the realistic data town of Szeged (Hungary).*

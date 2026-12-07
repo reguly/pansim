@@ -1,12 +1,14 @@
 option(ENABLE_GTEST_TESTING "Enable GoogleTest/RapidCheck-based C++ tests" OFF)
 
-add_test(
-    NAME deterministic_cpu_reference
-    COMMAND
-        ${CMAKE_CURRENT_SOURCE_DIR}/run_determinism_reference.sh
-        $<TARGET_FILE:${MAIN_BINARY}>
-        ${CMAKE_CURRENT_SOURCE_DIR}/reference
-)
+if(NOT (CUDAToolkit_FOUND AND USE_GPU))
+    add_test(
+        NAME deterministic_cpu_reference
+        COMMAND
+            ${CMAKE_CURRENT_SOURCE_DIR}/run_determinism_reference.sh
+            $<TARGET_FILE:${MAIN_BINARY}>
+            ${CMAKE_CURRENT_SOURCE_DIR}/reference
+    )
+endif()
 
 if(CUDAToolkit_FOUND AND USE_GPU AND NOT GPU_ATOMICS)
     add_test(
@@ -15,6 +17,67 @@ if(CUDAToolkit_FOUND AND USE_GPU AND NOT GPU_ATOMICS)
             ${CMAKE_CURRENT_SOURCE_DIR}/run_determinism_smoke.sh
             $<TARGET_FILE:${MAIN_BINARY}>
     )
+endif()
+
+# Closure-rule reader unit tests (plain C++, no GoogleTest needed); see test/npi/README.md.
+add_executable(npiReaderTests
+    ${CMAKE_CURRENT_SOURCE_DIR}/npi/readerTests.cpp
+    ${PROJECT_SOURCE_DIR}/src/IO/dataProviders/closureRulesReader.cpp)
+target_include_directories(npiReaderTests PRIVATE
+    ${PROJECT_SOURCE_DIR}/include/IO/dataProviders
+    ${PROJECT_SOURCE_DIR}/include/IO/inputFormats
+    ${PROJECT_SOURCE_DIR}/include/tools
+    ${PROJECT_SOURCE_DIR}/rapidjson/include)
+add_test(NAME npi_reader COMMAND npiReaderTests)
+set_tests_properties(npi_reader PROPERTIES LABELS "npi")
+
+# Golden-output regression for closure rules (interventions); see test/npi/README.md.
+# GPU builds need GPU_ATOMICS=OFF (the atomic reductions are not reproducible).
+# Stored GPU references are tied to the GPU architecture/CUDA toolkit used to generate them, so npi_repro_gpu
+# verifies portable GPU bit-reproducibility across all architectures, while npi_golden_gpu checks the stored
+# references explicitly (-L gpu_ref or -R npi_golden_gpu).
+if(CUDAToolkit_FOUND AND USE_GPU)
+    if(NOT GPU_ATOMICS)
+        add_test(
+            NAME npi_repro_gpu
+            COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/npi/run_golden.sh $<TARGET_FILE:${MAIN_BINARY}> gpu
+                    --repro --only "norules|hu_default|hu_jun6")
+        set_tests_properties(npi_repro_gpu PROPERTIES LABELS "npi")
+        add_test(
+            NAME npi_golden_gpu
+            COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/npi/run_golden.sh $<TARGET_FILE:${MAIN_BINARY}> gpu)
+        set_tests_properties(npi_golden_gpu PROPERTIES LABELS "gpu_ref;slow")
+    endif()
+else()
+    add_test(
+        NAME npi_golden_cpu
+        COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/npi/run_golden.sh $<TARGET_FILE:${MAIN_BINARY}> cpu)
+    set_tests_properties(npi_golden_cpu PROPERTIES LABELS "npi")
+    add_test(
+        NAME npi_golden_cpu_typed
+        COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/npi/run_golden.sh $<TARGET_FILE:${MAIN_BINARY}> cpu --convert-v2)
+    set_tests_properties(npi_golden_cpu_typed PROPERTIES LABELS "npi")
+endif()
+
+# Every example in inputConfigFiles/interventions/ must run.
+add_test(NAME npi_examples COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/npi/run_examples.sh $<TARGET_FILE:${MAIN_BINARY}>)
+set_tests_properties(npi_examples PROPERTIES LABELS "npi")
+
+# Behaviour tests of the typed interventions on a fixture population (Python 3 with NumPy).
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_Interpreter_FOUND)
+    if(CUDAToolkit_FOUND AND USE_GPU AND GPU_ATOMICS)
+        set(NPI_BEHAVIOUR_ARGS --gpu --jobs 3)
+    elseif(CUDAToolkit_FOUND AND USE_GPU)
+        set(NPI_BEHAVIOUR_ARGS --jobs 3)
+    else()
+        set(NPI_BEHAVIOUR_ARGS)
+    endif()
+    add_test(
+        NAME npi_behaviour
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/npi/behaviour/run_behaviour.py
+                $<TARGET_FILE:${MAIN_BINARY}> ${NPI_BEHAVIOUR_ARGS})
+    set_tests_properties(npi_behaviour PROPERTIES LABELS "npi")
 endif()
 
 if(NOT ENABLE_GTEST_TESTING)

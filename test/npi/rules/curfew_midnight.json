@@ -1,0 +1,14 @@
+{
+  "rules": [
+    {
+      "name": "Curfew",
+      "conditionType": "afterDays",
+      "threshold": 20,
+      "threshold2": 20,
+      "openAfter": 20,
+      "closeAfter": -1,
+      "parameter": "0000-0500",
+      "locationTypesToClose": []
+    }
+  ]
+}

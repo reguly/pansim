@@ -1,0 +1,12 @@
+{
+  "_comment": "Inertness test: active but without effect; must reproduce the norules reference exactly.",
+  "rules": [
+    {
+      "type": "teleworking",
+      "trigger": {
+        "type": "always"
+      },
+      "share": 0
+    }
+  ]
+}

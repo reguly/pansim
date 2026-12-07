@@ -1,0 +1,39 @@
+{
+  "_comment": "TR-style age-targeted stay-home: 65 and over (hospital and doctor allowed), and under 20.",
+  "rules": [
+    {
+      "type": "stayHome",
+      "name": "65 and over",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 50,
+        "durationDays": 60
+      },
+      "target": {
+        "ageMin": 65
+      },
+      "allowLocationTypes": [
+        12,
+        14
+      ]
+    },
+    {
+      "type": "stayHome",
+      "name": "under 20",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 50,
+        "durationDays": 60
+      },
+      "target": {
+        "ageMax": 19
+      },
+      "allowLocationTypes": [
+        3,
+        33,
+        12,
+        14
+      ]
+    }
+  ]
+}

@@ -90,7 +90,15 @@ BootstrapResult bootstrapSimulation(int argc, char** argv) {
     }
 
     configureRuntime(result);
-    bootstrap.engine = std::make_unique<SimulationEngine>(std::make_unique<SimulationEngine::Impl>(std::move(result)));
+    auto impl = std::make_unique<SimulationEngine::Impl>(std::move(result));
+    if (!impl->simulation->succesfullyInitialized) {
+        // The error was printed where it was found (e.g. an invalid closure rule); do not run, and report failure.
+        bootstrap.shouldExit = true;
+        bootstrap.exitCode = EXIT_FAILURE;
+        bootstrap.output = "PanSim initialization failed; see the error above.";
+        return bootstrap;
+    }
+    bootstrap.engine = std::make_unique<SimulationEngine>(std::move(impl));
     return bootstrap;
 }
 

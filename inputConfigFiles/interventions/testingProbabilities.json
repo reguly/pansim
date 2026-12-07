@@ -1,0 +1,19 @@
+{
+  "_comment": "Raise home and work/school testing for 60 days, then return to --testingProbabilities.",
+  "rules": [
+    {
+      "type": "testingProbabilities",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 30,
+        "durationDays": 60
+      },
+      "random": 5e-05,
+      "home": 0.2,
+      "work": 0.04,
+      "school": 0.04,
+      "hospital": 0.005,
+      "nursingHome": 0.05
+    }
+  ]
+}

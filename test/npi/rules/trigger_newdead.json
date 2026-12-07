@@ -1,0 +1,19 @@
+{
+  "rules": [
+    {
+      "name": "dead_close",
+      "conditionType": "newDeadFraction",
+      "threshold": 1e-05,
+      "threshold2": 5e-06,
+      "openAfter": 7,
+      "closeAfter": 3,
+      "parameter": 0,
+      "locationTypesToClose": [
+        5,
+        6,
+        7,
+        8
+      ]
+    }
+  ]
+}

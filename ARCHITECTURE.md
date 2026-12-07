@@ -215,7 +215,7 @@ Their roles are:
 - movement: schedules, travel decisions, school/work behavior, quarantine-related relocation
 - infection: infectiousness accumulation and infection application
 - testing: diagnosis, testing probabilities, quarantine triggering
-- closure: rules driven by simulation statistics and intervention conditions
+- closure: rules driven by simulation statistics and intervention conditions. The rule file is read by `src/IO/dataProviders/closureRulesReader.cpp` into one `npi::InterventionSpec` per rule (`include/IO/inputFormats/interventionSpec.h`), for both the legacy and the typed format. `RuleClosure` evaluates the triggers every midnight. Legacy rules switch simulator state on their own edges. Typed rules are combined per kind in `applyTypedRules`, and the part that acts on movement is handed to the movement policy as an `npi::MovementState` (`include/policies/npiMovement.h`), read by `npiBlocksVisit` in the movement kernel. See `docs/INTERVENTIONS.md`.
 
 These policies still contain the largest concentration of header-defined logic. They are the main remaining area for further decomposition.
 
@@ -301,7 +301,7 @@ The policy headers still dominate compile time and architectural coupling. In pa
 - movement policy host setup and CUDA helpers
 - testing policy setup and execution
 - infection policy setup and aggregation helpers
-- closure rule parsing and rule execution
+- closure rule execution (parsing moved to `closureRulesReader.cpp`)
 
 ### Singleton-Style Access
 
