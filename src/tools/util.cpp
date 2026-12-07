@@ -33,9 +33,16 @@ thrust::device_vector<unsigned>& Util::getBuffer(unsigned valtype) {
 #if THRUST_DEVICE_SYSTEM == THRUST_DEVICE_SYSTEM_CUDA
 __global__ void extractOffsets_kernel(unsigned* locOfAgents, unsigned* locationListOffsets, unsigned length, unsigned nLocs) {
     unsigned i = threadIdx.x + blockIdx.x * blockDim.x;
-    if (i == 0)
-        locationListOffsets[0] = 0;
-    else if (i < length) {
+    if (i == 0) {
+        if (length == 0) {
+            for (unsigned j = 0; j <= nLocs; j++) { locationListOffsets[j] = 0; }
+        } else {
+            for (unsigned j = 0; j <= locOfAgents[0] && j <= nLocs; j++) { locationListOffsets[j] = 0; }
+            if (length == 1) {
+                for (unsigned j = locOfAgents[0] + 1; j <= nLocs; j++) { locationListOffsets[j] = 1; }
+            }
+        }
+    } else if (i < length) {
         if (locOfAgents[i - 1] != locOfAgents[i]) {
             for (unsigned j = locOfAgents[i - 1] + 1; j <= locOfAgents[i]; j++) { locationListOffsets[j] = i; }
         }
@@ -47,6 +54,10 @@ __global__ void extractOffsets_kernel(unsigned* locOfAgents, unsigned* locationL
 #endif
 void extractOffsets(unsigned* locOfAgents, unsigned* locationListOffsets, unsigned length, unsigned nLocs) {
 #if THRUST_DEVICE_SYSTEM == THRUST_DEVICE_SYSTEM_OMP
+    if (length == 0) {
+        for (unsigned j = 0; j <= nLocs; j++) { locationListOffsets[j] = 0; }
+        return;
+    }
     // Locations before the first occupied one are empty: their offsets are all 0. (Only offsets[0] used to be set,
     // so when location 0 was empty, offsets[1..first] kept the values of the previous step.)
     for (unsigned j = 0; j <= locOfAgents[0] && j <= nLocs; j++) { locationListOffsets[j] = 0; }
@@ -59,7 +70,8 @@ void extractOffsets(unsigned* locOfAgents, unsigned* locationListOffsets, unsign
     for (unsigned j = locOfAgents[length - 1] + 1; j <= nLocs; j++) { locationListOffsets[j] = length; }
     locationListOffsets[nLocs] = length;
 #elif THRUST_DEVICE_SYSTEM == THRUST_DEVICE_SYSTEM_CUDA
-    extractOffsets_kernel<<<(length - 1) / 256 + 1, 256>>>(locOfAgents, locationListOffsets, length, nLocs);
+    unsigned blocks = length == 0 ? 1 : (length - 1) / 256 + 1;
+    extractOffsets_kernel<<<blocks, 256>>>(locOfAgents, locationListOffsets, length, nLocs);
     cudaDeviceSynchronize();
 #endif
 }

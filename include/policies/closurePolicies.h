@@ -82,12 +82,16 @@ public:
     }
     unsigned enableClosures;
     unsigned diagnosticLevel = 0;
+    unsigned timeStepMinutes = 10;
     // Values from the command line, restored when typed quarantinePolicy / testingProbabilities rules end
     unsigned baselineQuarantinePolicy = 0;
     std::string baselineTestingProbabilities;
     void initializeArgs(const cxxopts::ParseResult& result) {
         enableClosures = result["enableClosures"].as<unsigned>();
         diagnosticLevel = result["diags"].as<unsigned>();
+        try {
+            timeStepMinutes = result["deltat"].as<unsigned>();
+        } catch (const std::exception&) {}
         // Options of the movement and testing policies; absent with other policy choices.
         try {
             baselineQuarantinePolicy = result["quarantinePolicy"].as<unsigned>();
@@ -584,7 +588,12 @@ public:
             }
             break;
         }
-        case npi::Kind::Curfew: tr.agentTypeMask = agentTypeIndices(spec.exemptAgentTypes, "exemptAgentTypes"); break;
+        case npi::Kind::Curfew:
+            if (timeStepMinutes > 0 && spec.curfewFrom / timeStepMinutes == spec.curfewUntil / timeStepMinutes)
+                throw CustomErrors("Closure rule '" + spec.name + "': curfew 'from' and 'until' fall in the same "
+                                   + std::to_string(timeStepMinutes) + "-minute time step");
+            tr.agentTypeMask = agentTypeIndices(spec.exemptAgentTypes, "exemptAgentTypes");
+            break;
         case npi::Kind::StayHome: tr.agentTypeMask = agentTypeIndices(spec.targetAgentTypes, "target.agentTypes"); break;
         case npi::Kind::Masks: anyTypedMasks = true; break;
         default: break;
@@ -651,8 +660,10 @@ public:
             if (!typedRules[i].condition->active) continue;
             switch (s.kind) {
             case npi::Kind::CloseLocations:
-                for (int t : s.locationTypes) next.closedTypes[t] = true;
-                if (typedRules[i].closesWorkplaces) next.movement.enforceWorkClosure = true;
+                for (int t : s.locationTypes) {
+                    next.closedTypes[t] = true;
+                    if (s.enforceForWorkers) next.movement.enforceWorkClosureTypes |= uint64_t(1) << t;
+                }
                 break;
             case npi::Kind::Curfew: next.curfewRule = static_cast<int>(i); break;
             case npi::Kind::Masks:
@@ -660,12 +671,8 @@ public:
                 break;
             case npi::Kind::Teleworking: {
                 float share = static_cast<float>(s.share);
-                if (share > next.movement.teleworkShare) {
-                    next.movement.teleworkShare = share;
-                    next.movement.teleworkIncludesEssential = s.includeEssential;
-                } else if (share == next.movement.teleworkShare) {
-                    next.movement.teleworkIncludesEssential = next.movement.teleworkIncludesEssential || s.includeEssential;
-                }
+                next.movement.teleworkShare = std::max(next.movement.teleworkShare, share);
+                if (s.includeEssential) next.movement.teleworkEssentialShare = std::max(next.movement.teleworkEssentialShare, share);
                 break;
             }
             case npi::Kind::StayHome: {
@@ -680,16 +687,24 @@ public:
             }
             case npi::Kind::AccessCertificate:
                 for (int t : s.locationTypes) {
-                    next.movement.certificateTypes |= uint64_t(1) << t;
-                    if (s.includeEssential) next.movement.certificateEssentialToo |= uint64_t(1) << t;
-                    if (s.acceptRecovered) next.movement.certificateRecoveredToo |= uint64_t(1) << t;
+                    uint64_t bit = uint64_t(1) << t;
+                    next.movement.certificateTypes |= bit;
+                    if (!s.acceptRecovered) next.movement.certificateVaccOnly |= bit;
+                    if (s.includeEssential) {
+                        next.movement.certificateEssentialTypes |= bit;
+                        if (!s.acceptRecovered) next.movement.certificateEssentialVaccOnly |= bit;
+                    }
                 }
                 break;
             case npi::Kind::CapacityLimit:
                 for (int t : s.locationTypes) {
                     next.movement.capacityTypes |= uint64_t(1) << t;
-                    if (s.includeEssential) next.movement.capacityEssentialToo |= uint64_t(1) << t;
                     next.movement.capacityShare[t] = std::min(next.movement.capacityShare[t], static_cast<float>(s.share));
+                    if (s.includeEssential) {
+                        next.movement.capacityEssentialToo |= uint64_t(1) << t;
+                        next.movement.capacityEssentialShare[t] =
+                            std::min(next.movement.capacityEssentialShare[t], static_cast<float>(s.share));
+                    }
                 }
                 break;
             case npi::Kind::HolidayMode: next.holiday = true; break;
@@ -766,8 +781,9 @@ public:
                     thrust::get<2>(tup) = type <= npi::maxLocationTypeId ? thrust::get<1>(tup) * mult[type] : thrust::get<1>(tup);
                 });
         }
-        next.movement.anyActive = next.movement.enforceWorkClosure || next.movement.teleworkShare > 0.0f
-                                  || next.movement.certificateTypes != 0 || next.movement.capacityTypes != 0
+        next.movement.anyActive = next.movement.enforceWorkClosureTypes != 0 || next.movement.teleworkShare > 0.0f
+                                  || next.movement.teleworkEssentialShare > 0.0f || next.movement.certificateTypes != 0
+                                  || next.movement.certificateEssentialTypes != 0 || next.movement.capacityTypes != 0
                                   || next.movement.numStayHome > 0;
         if (next.movement != appliedTyped.movement) realThis->setNpiMovement(next.movement);
         if (next.holiday != appliedTyped.holiday) realThis->toggleHolidayMode(next.holiday);

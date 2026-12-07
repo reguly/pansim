@@ -11,7 +11,8 @@
       "locationTypes": [
         6,
         22
-      ]
+      ],
+      "enforceForWorkers": false
     },
     {
       "type": "closeLocations",
@@ -26,7 +27,8 @@
         6,
         22,
         44
-      ]
+      ],
+      "enforceForWorkers": false
     },
     {
       "type": "seedVariant",

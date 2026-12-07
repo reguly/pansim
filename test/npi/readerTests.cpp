@@ -228,6 +228,9 @@ namespace {
         CHECK_THROWS(one(typed("teleworking", "\"share\": 1.5")), "'share'", "outside");
         CHECK_THROWS(one(typed("stayHome", "")), "'target'", "missing");
         CHECK_THROWS(one(typed("stayHome", "\"target\": {}")), "at least one of");
+        CHECK_THROWS(one(typed("stayHome", "\"target\": {\"_comment\": \"no selector\"}")), "at least one of");
+        CHECK_THROWS(one(typed("stayHome", "\"target\": {\"preconditions\": []}")), "'preconditions'", "at least one");
+        CHECK_THROWS(one(typed("stayHome", "\"target\": {\"agentTypes\": []}")), "'agentTypes'", "at least one");
         CHECK_THROWS(one(typed("stayHome", "\"target\": {\"ageMin\": 70, \"ageMax\": 60}")), "ageMin is above ageMax");
         CHECK_THROWS(one(typed("stayHome", "\"target\": {\"age\": 65}")), "unknown member 'age' in target");
         CHECK_THROWS(one(typed("stayHome", "\"target\": {\"preconditions\": [40]}")), "'preconditions'", "between 0 and 31");

@@ -182,26 +182,35 @@ def t_curfew_exempt(binary, pop, wd, base):
     r = Report("curfew 20:00-05:00 (typed): exempt agent types")
     late = active_steps(minute_from=21 * 60, minute_to=24 * 60)
     shift = pop.type == 7
-    for label, exempt in (("default exemptAgentTypes [7]", None), ("exemptAgentTypes []", [])):
+    for label, exempt in (("default exemptAgentTypes [7]", None), ("exemptAgentTypes [5, 7]", [5, 7]), ("exemptAgentTypes []", [])):
         rule = {"type": "curfew", "trigger": date_range(), "from": "20:00", "until": "05:00"}
         if exempt is not None:
             rule["exemptAgentTypes"] = exempt
-        run = run_pansim(binary, pop, "curfew_exempt_%s" % ("none" if exempt == [] else "default"), [rule], wd)
+        tag = "default" if exempt is None else ("none" if exempt == [] else "nonworker")
+        run = run_pansim(binary, pop, "curfew_exempt_%s" % tag, [rule], wd)
         lt = pop.loc_type[run.pos[late]]
         away = (lt != HOME) & (lt != HOSPITAL) & (run.pos[late] != pop.cemetery)
         at_work_shift = (away & (lt == WORK) & shift[None, :]).sum()
         away_other = (away & ~((lt == WORK) & shift[None, :])).sum()
         r.info("%s: agent-steps 21:00-24:00 away from home: afternoon-shift workers at work %d, anyone else %d" % (label, at_work_shift, away_other))
         r.check(away_other == 0, "%s: no other agent away from home 21:00-24:00" % label)
-        if exempt is None:
+        if exempt != []:
             r.check(at_work_shift > 0, "%s: afternoon-shift workers stay at work during the curfew" % label)
         else:
             r.check(at_work_shift == 0, "%s: afternoon-shift workers are home too" % label)
+    # A window shorter than one 10-minute step must fail at initialization instead of wrapping to 24h.
+    short_rules = os.path.join(wd, "curfew_short.json")
+    with open(short_rules, "w") as f:
+        json.dump({"rules": [{"type": "curfew", "trigger": date_range(), "from": "20:00", "until": "20:05"}]}, f)
+    res = subprocess.run([binary, "--seed", str(SEED), "--threads", "1", "-w", "1", "-a", os.path.join(pop.dir, "agents.json"),
+                          "-l", os.path.join(pop.dir, "locations.json"), "--closures", short_rules],
+                         cwd=REPO, capture_output=True, text=True)
+    r.check(res.returncode != 0 and "same" in res.stderr, "curfew 20:00-20:05 (same 10-min step) is rejected at setup")
     return r
 
 
 def t_close_work(binary, pop, wd, base):
-    r = Report("closeLocations [4]: enforceForWorkers keeps workers of non-essential workplaces home")
+    r = Report("closeLocations [4] and non-type-4 workplaces [7]: enforceForWorkers keeps workers of closed venues home")
     steps = active_steps()
     for enforce in (True, False):
         run = run_pansim(binary, pop, "close_work_%s" % enforce,
@@ -217,6 +226,33 @@ def t_close_work(binary, pop, wd, base):
             r.check(essential > 0, "enforceForWorkers true: essential workplaces still work")
         else:
             r.check(nonessential > 0, "enforceForWorkers false (legacy behaviour): workers still go to closed workplaces")
+    # Workers whose work slot points to a non-essential shop (locType 7, as in inputRealExample)
+    shop_dir = os.path.join(wd, "population_shop_workers")
+    shutil.copytree(pop.dir, shop_dir, dirs_exist_ok=True)
+    locs_j = json.load(open(os.path.join(shop_dir, "locations.json")))
+    agents_j = json.load(open(os.path.join(shop_dir, "agents.json")))
+    shop_ids = [p["ID"] for p in locs_j["places"] if p["type"] == 7 and p.get("essential", 0) == 0]
+    shop_workers = []
+    for idx, a in enumerate(agents_j["people"]):
+        for loc_entry in a["locations"]:
+            if loc_entry["typeID"] == WORK and len(shop_workers) < 100:
+                loc_entry["locID"] = shop_ids[len(shop_workers) % len(shop_ids)]
+                shop_workers.append(idx)
+                break
+    json.dump(agents_j, open(os.path.join(shop_dir, "agents.json"), "w"))
+    spop = Population(shop_dir)
+    sw = np.array(shop_workers)
+    workday = active_steps(5, 7, minute_from=10 * 60, minute_to=14 * 60)
+    for enforce in (True, False):
+        run = run_pansim(binary, spop, "close_shop_workers_%s" % enforce,
+                         [{"type": "closeLocations", "trigger": date_range(), "locationTypes": [7], "enforceForWorkers": enforce}], wd)
+        sloc = run.pos[workday][:, sw]
+        at_shop = ((spop.loc_type[sloc] == 7) & (spop.loc_essential[sloc] == 0)).sum()
+        r.info("closeLocations [7] enforceForWorkers %s: shop-worker agent-steps at closed non-essential shops %d" % (enforce, at_shop))
+        if enforce:
+            r.check(at_shop == 0, "enforceForWorkers true on [7]: shop workers stay home")
+        else:
+            r.check(at_shop > 0, "enforceForWorkers false on [7]: shop workers still go")
     return r
 
 
@@ -358,6 +394,14 @@ def t_certificate_recovered(binary, pop, wd, base):
            % (entered_recovered.sum(), entered_other.sum()))
     r.check(entered_other.sum() == 0, "nobody who is neither vaccinated nor recovered enters")
     r.check(entered_recovered.sum() > 0, "recovered agents do enter")
+    # Overlapping vaccinated (stricter) + vaccinatedOrRecovered (looser): strictest must win.
+    run_strict = run_pansim(binary, pop, "certificate_overlap", [
+        {"type": "accessCertificate", "trigger": date_range(3, 14), "locationTypes": types, "requires": "vaccinated"},
+        {"type": "accessCertificate", "trigger": date_range(3, 14), "locationTypes": types, "requires": "vaccinatedOrRecovered"}], wd)
+    loc_s = run_strict.pos[steps]
+    limited_s = np.isin(pop.loc_type[loc_s], types) & (pop.loc_essential[loc_s] == 0)
+    r.info("overlapping vaccinated + vaccinatedOrRecovered: agent-steps at limited locations %d" % limited_s.sum())
+    r.check(limited_s.sum() == 0, "overlapping vaccinated + vaccinatedOrRecovered blocks recovered unvaccinated agents")
     return r
 
 

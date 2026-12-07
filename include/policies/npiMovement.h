@@ -21,31 +21,38 @@ namespace npi {
 
     struct MovementState {
         bool anyActive = false;
-        bool enforceWorkClosure = false;    // closed workplaces keep their workers home
-        float teleworkShare = 0.0f;         // share of workers who do not go to work
-        bool teleworkIncludesEssential = false;
-        uint64_t certificateTypes = 0;      // only vaccinated agents may enter these location types
-        uint64_t certificateEssentialToo = 0;
-        uint64_t certificateRecoveredToo = 0;// recovered agents may enter these types too
+        uint64_t enforceWorkClosureTypes = 0;// closed locations of these actual types keep their workers home
+        float teleworkShare = 0.0f;          // share of non-essential workers who stay home
+        float teleworkEssentialShare = 0.0f; // share of essential workers who stay home
+        uint64_t certificateTypes = 0;          // non-essential: at least vaccinatedOrRecovered
+        uint64_t certificateVaccOnly = 0;       // non-essential: requires vaccinated (recovered not enough)
+        uint64_t certificateEssentialTypes = 0; // essential: at least vaccinatedOrRecovered
+        uint64_t certificateEssentialVaccOnly = 0;// essential: requires vaccinated
         uint64_t capacityTypes = 0;         // location types with a capacity limit
         uint64_t capacityEssentialToo = 0;
         float capacityShare[maxLocationTypes];
+        float capacityEssentialShare[maxLocationTypes];
         unsigned numStayHome = 0;
         StayHomeTarget stayHome[maxStayHomeRules];
         unsigned day = 0;                   // day index, varies the capacity draws from day to day
 
         MovementState() {
-            for (int t = 0; t < maxLocationTypes; t++) capacityShare[t] = 1.0f;
+            for (int t = 0; t < maxLocationTypes; t++) {
+                capacityShare[t] = 1.0f;
+                capacityEssentialShare[t] = 1.0f;
+            }
         }
         bool operator==(const MovementState& o) const {
-            if (anyActive != o.anyActive || enforceWorkClosure != o.enforceWorkClosure || teleworkShare != o.teleworkShare
-                || teleworkIncludesEssential != o.teleworkIncludesEssential || certificateTypes != o.certificateTypes
-                || certificateEssentialToo != o.certificateEssentialToo || certificateRecoveredToo != o.certificateRecoveredToo
-                || capacityTypes != o.capacityTypes
-                || capacityEssentialToo != o.capacityEssentialToo || numStayHome != o.numStayHome)
+            if (anyActive != o.anyActive || enforceWorkClosureTypes != o.enforceWorkClosureTypes
+                || teleworkShare != o.teleworkShare || teleworkEssentialShare != o.teleworkEssentialShare
+                || certificateTypes != o.certificateTypes || certificateVaccOnly != o.certificateVaccOnly
+                || certificateEssentialTypes != o.certificateEssentialTypes
+                || certificateEssentialVaccOnly != o.certificateEssentialVaccOnly
+                || capacityTypes != o.capacityTypes || capacityEssentialToo != o.capacityEssentialToo
+                || numStayHome != o.numStayHome)
                 return false;
             for (int t = 0; t < maxLocationTypes; t++)
-                if (capacityShare[t] != o.capacityShare[t]) return false;
+                if (capacityShare[t] != o.capacityShare[t] || capacityEssentialShare[t] != o.capacityEssentialShare[t]) return false;
             for (unsigned k = 0; k < numStayHome; k++) {
                 const StayHomeTarget &a = stayHome[k], &b = o.stayHome[k];
                 if (a.ageMin != b.ageMin || a.ageMax != b.ageMax || a.preconditionMask != b.preconditionMask

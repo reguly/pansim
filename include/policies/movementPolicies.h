@@ -10,6 +10,9 @@
 template<typename SimulationType>
 class NoMovement {
 public:
+    bool curfewSameDayWindow = false;
+    uint64_t curfewExemptAgentTypes = uint64_t(1) << 6;
+    npi::MovementState npiMovement;
     // add program parameters if we need any, this function got called already
     // from Simulation
     static void addProgramParameters(cxxopts::Options& options) {}
@@ -26,6 +29,9 @@ protected:
     thrust::device_vector<unsigned> stepsUntilMove;
 
 public:
+    bool curfewSameDayWindow = false;
+    uint64_t curfewExemptAgentTypes = uint64_t(1) << 6;
+    npi::MovementState npiMovement;
     // add program parameters if we need any, this function got called already
     // from Simulation
     static void addProgramParameters(cxxopts::Options& options) {}
@@ -181,13 +187,14 @@ namespace RealMovementOps {
     // Steps an agent sent home at the start of a curfew stays there.
     template<typename PPState, typename AgentMeta, typename LocationType>
     inline HD unsigned curfewHoldSteps(MovementArguments<PPState, AgentMeta, LocationType>& a) {
-        if (a.curfewSameDayWindow && a.curfewBegin < a.curfewEnd) return a.curfewEnd - a.curfewBegin;
+        if (a.curfewSameDayWindow && a.curfewBegin <= a.curfewEnd) return a.curfewEnd - a.curfewBegin;
         return a.simTime.getStepsUntilMidnight(a.timeStep);
     }
 
     // Whether time step 'now' (steps since midnight) lies inside the curfew window.
     template<typename PPState, typename AgentMeta, typename LocationType>
     inline HD bool inCurfewWindow(MovementArguments<PPState, AgentMeta, LocationType>& a, unsigned now) {
+        if (a.curfewSameDayWindow && a.curfewBegin == a.curfewEnd) return false;
         if (a.curfewSameDayWindow && a.curfewBegin < a.curfewEnd) return a.curfewBegin <= now && now < a.curfewEnd;
         return a.curfewBegin <= now || a.curfewEnd > now;
     }
@@ -206,10 +213,11 @@ namespace RealMovementOps {
         const npi::MovementState& n = a.npi;
         const bool essential = a.essentialLocPtr[newLocation] != 0;
         if (newLocationType == a.workType) {
-            if (n.enforceWorkClosure && a.locationStatesPtr[newLocation] == false) return true;
-            if (n.teleworkShare > 0.0f && (!essential || n.teleworkIncludesEssential)
-                && npi::unitHash(i, npi::teleworkSalt, 0u) < n.teleworkShare)
-                return true;
+            const unsigned actualType = a.locationTypePtr[newLocation];
+            const uint64_t actualTypeBit = actualType < 64 ? (uint64_t(1) << actualType) : 0;
+            if ((n.enforceWorkClosureTypes & actualTypeBit) && a.locationStatesPtr[newLocation] == false) return true;
+            const float twShare = essential ? n.teleworkEssentialShare : n.teleworkShare;
+            if (twShare > 0.0f && npi::unitHash(i, npi::teleworkSalt, 0u) < twShare) return true;
         }
         const uint64_t typeBit = newLocationType < 64 ? (uint64_t(1) << newLocationType) : 0;
         for (unsigned k = 0; k < n.numStayHome; k++) {
@@ -221,13 +229,15 @@ namespace RealMovementOps {
                             && (t.agentTypeMask == 0 || (agentType < 64 && ((t.agentTypeMask >> agentType) & 1u)));
             if (targeted && (t.allowedTypes & typeBit) == 0) return true;
         }
-        if ((n.certificateTypes & typeBit) && (!essential || (n.certificateEssentialToo & typeBit))
-            && a.agentStatsPtr[i].immunizationTimestamp == 0// never vaccinated
-            && !((n.certificateRecoveredToo & typeBit) && a.agentStatsPtr[i].recoveredTimestamp <= a.timestamp))
+        const uint64_t certAny = essential ? n.certificateEssentialTypes : n.certificateTypes;
+        const uint64_t certVaccOnly = essential ? n.certificateEssentialVaccOnly : n.certificateVaccOnly;
+        if ((certAny & typeBit) && a.agentStatsPtr[i].immunizationTimestamp == 0// never vaccinated
+            && ((certVaccOnly & typeBit) || a.agentStatsPtr[i].recoveredTimestamp > a.timestamp))
             return true;
-        if ((n.capacityTypes & typeBit) && (!essential || (n.capacityEssentialToo & typeBit))
-            && npi::unitHash(i, newLocation ^ npi::capacitySalt, n.day) >= n.capacityShare[newLocationType])
-            return true;
+        if ((n.capacityTypes & typeBit) && (!essential || (n.capacityEssentialToo & typeBit))) {
+            const float share = essential ? n.capacityEssentialShare[newLocationType] : n.capacityShare[newLocationType];
+            if (npi::unitHash(i, newLocation ^ npi::capacitySalt, n.day) >= share) return true;
+        }
         return false;
     }
 
@@ -358,8 +368,10 @@ namespace RealMovementOps {
                         a.workType,
                         0,
                         nullptr);
-                    // if not at workplace, or workplace is closed, move home, but allow movement later if not closed
-                    if (a.agentLocationsPtr[i] != workplace || a.locationStatesPtr[workplace] == false) {
+                    // if not at workplace, or no open workplace, move home (and hold if no open workplace)
+                    const bool noOpenWorkplace =
+                        workplace == std::numeric_limits<unsigned>::max() || a.locationStatesPtr[workplace] == false;
+                    if (a.agentLocationsPtr[i] != workplace || noOpenWorkplace) {
                         a.agentLocationsPtr[i] = RealMovementOps::findActualLocationForType(i,
                             a.homeType,
                             a.locationOffsetPtr,
@@ -370,7 +382,7 @@ namespace RealMovementOps {
                             a.workType,
                             0,
                             nullptr);
-                        if (a.locationStatesPtr[workplace] == false) {
+                        if (noOpenWorkplace) {
                             a.stepsUntilMovePtr[i] = RealMovementOps::curfewHoldSteps(a);
                             return;        
                         } 
@@ -909,7 +921,9 @@ namespace RealMovementOps {
                 && RealMovementOps::inCurfewWindow(a, a.simTime.getMinutes() / a.timeStep)) {
                 bool workButClosed =
                     (newLocationType == a.workType
-                        && (a.locationStatesPtr[newLocation] == false || a.closedUntilPtr[newLocation] > a.timestamp));
+                        && (newLocation == std::numeric_limits<unsigned>::max()
+                            || a.locationStatesPtr[newLocation] == false
+                            || a.closedUntilPtr[newLocation] > a.timestamp));
                 if (workButClosed || (newLocationType != a.workType && newLocationType != a.homeType)) {
                     a.agentLocationsPtr[i] = agentHome;
                     if (i == a.tracked) {
@@ -1572,7 +1586,7 @@ public:
         // exempts (hospital admissions, the dead) keep moving. (The midnight hold of evening curfews also holds
         // agents whose non-COVID hospital stay starts at midnight until the curfew ends; legacy quirk L17.)
         unsigned curfewHold = enableCurfew ? curfewEnd : 0u;
-        if (enableCurfew && curfewSameDayWindow && curfewBegin < curfewEnd) curfewHold = 0u;
+        if (enableCurfew && curfewSameDayWindow && curfewBegin <= curfewEnd) curfewHold = 0u;
         thrust::fill(stepsUntilMove.begin(), stepsUntilMove.end(), curfewHold);
         thrust::fill(realThis->agents->stayedHome.begin(), realThis->agents->stayedHome.end(), true);
 
