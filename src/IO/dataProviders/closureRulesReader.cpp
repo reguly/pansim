@@ -392,14 +392,25 @@ namespace {
             if (target == nullptr) throw CustomErrors(ctx.where("target") + ": missing");
             if (!target->IsObject()) throw CustomErrors(ctx.where("target") + ": expected an object, got " + typeName(*target));
             checkMembers(*target, { "ageMin", "ageMax", "preconditions", "agentTypes", "vaccinated" }, ctx, "target");
-            if (target->MemberCount() == 0)
+            bool hasSelector = findMember(*target, "ageMin") != nullptr || findMember(*target, "ageMax") != nullptr
+                               || findMember(*target, "preconditions") != nullptr || findMember(*target, "agentTypes") != nullptr
+                               || findMember(*target, "vaccinated") != nullptr;
+            if (!hasSelector)
                 throw CustomErrors(ctx.where("target") + ": give at least one of ageMin, ageMax, preconditions, agentTypes, vaccinated");
             if (findMember(*target, "vaccinated") != nullptr) spec.targetVaccinated = typedBool(*target, "vaccinated", ctx, false) ? 1 : 0;
             spec.targetAgeMin = static_cast<unsigned>(inRange(static_cast<double>(typedInteger(*target, "ageMin", ctx, false, 0)), 0, 255, false, ctx, "ageMin"));
             spec.targetAgeMax = static_cast<unsigned>(inRange(static_cast<double>(typedInteger(*target, "ageMax", ctx, false, 255)), 0, 255, false, ctx, "ageMax"));
             if (spec.targetAgeMin > spec.targetAgeMax) throw CustomErrors(ctx.where("target") + ": ageMin is above ageMax");
-            if (findMember(*target, "preconditions") != nullptr) spec.targetPreconditions = typedIdList(*target, "preconditions", ctx, 0, 31);
-            if (findMember(*target, "agentTypes") != nullptr) spec.targetAgentTypes = typedIdList(*target, "agentTypes", ctx, 1, 64);
+            if (findMember(*target, "preconditions") != nullptr) {
+                spec.targetPreconditions = typedIdList(*target, "preconditions", ctx, 0, 31);
+                if (spec.targetPreconditions.empty())
+                    throw CustomErrors(ctx.where("preconditions") + ": must list at least one precondition");
+            }
+            if (findMember(*target, "agentTypes") != nullptr) {
+                spec.targetAgentTypes = typedIdList(*target, "agentTypes", ctx, 1, 64);
+                if (spec.targetAgentTypes.empty())
+                    throw CustomErrors(ctx.where("agentTypes") + ": must list at least one agent type");
+            }
             if (findMember(obj, "allowLocationTypes") != nullptr) {
                 const Value& allowed = obj["allowLocationTypes"];
                 if (!allowed.IsArray()) throw CustomErrors(ctx.where("allowLocationTypes") + ": expected an array");

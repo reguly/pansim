@@ -6,12 +6,14 @@
 #   - the SHA-256 of the --outAgentStat JSON
 # against test/npi/reference/<backend>/.
 #
-# usage: run_golden.sh <panSim-binary> <cpu|gpu> [--update] [--convert-v2] [--jobs N] [--only REGEX] [--keep DIR]
+# usage: run_golden.sh <panSim-binary> <cpu|gpu> [--update] [--convert-v2] [--repro] [--allow-cudart-unloading] [--jobs N] [--only REGEX] [--keep DIR]
 #   --update   write the references instead of comparing (only for intentional behaviour changes)
 #   --convert-v2  run each scenario with its rule file converted to the typed format by
 #              tools/closure_rules_upgrade.py --strict and compare with the same references (lines
 #              "Changing testing rates to ..." are ignored: typed rules print the numbers with %g);
 #              scenarios the converter reports as order-dependent are skipped with the reason
+#   --repro    run each scenario twice and check that both runs match byte for byte (architecture-independent)
+#   --allow-cudart-unloading  accept the exit-time cudaErrorCudartUnloading abort of pre-3484343 GPU binaries
 #   --jobs N   scenarios run in parallel (default: number of cores for cpu, 2 for gpu)
 #   --only RE  run only scenarios whose name matches the extended regex RE
 #   --keep DIR keep the actual outputs (stdout, stderr, agent stats JSON) in DIR
@@ -35,10 +37,10 @@ run_one() {
     # shellcheck disable=SC2086
     if ! (cd "${REPO_ROOT}" && "${BIN}" "${BASE_ARGS[@]}" --closures "${rules}" ${extra} \
         --outAgentStat "${out}.json" >"${out}.raw" 2>"${out}.stderr"); then
-        # GPU builds with GPU_ATOMICS=OFF of origin/main up to ccc3d03 abort at exit, after all output is
-        # written: static thrust buffers in Util (util.h) are freed after the CUDA runtime has unloaded.
-        # Accept exactly that failure so references can be produced and checked with those binaries.
-        if ! { [[ "${BACKEND}" == gpu ]] && grep -q 'cudaErrorCudartUnloading' "${out}.stderr" \
+        # Pre-3484343 GPU builds with GPU_ATOMICS=OFF abort at exit after writing all output; only accept that
+        # when explicitly opted in with --allow-cudart-unloading so regressions are never masked in CTest.
+        if ! { [[ "${ALLOW_CUDART_UNLOADING}" == 1 && "${BACKEND}" == gpu ]] \
+            && grep -q 'cudaErrorCudartUnloading' "${out}.stderr" \
             && grep -q 'runSimulation' "${out}.stderr"; }; then
             printf 'FAIL %s: panSim failed (stderr kept in %s)\n' "${name}" "${out}.stderr"
             return 1
@@ -49,6 +51,32 @@ run_one() {
     rm -f "${out}.raw"
     (cd "${OUT_DIR}" && sha256sum "${name}.json" | cut -d' ' -f1) >"${out}.json.sha256"
     [[ -n "${KEEP}" ]] || rm -f "${out}.json"
+
+    if [[ "${REPRO}" == 1 ]]; then
+        # shellcheck disable=SC2086
+        if ! (cd "${REPO_ROOT}" && "${BIN}" "${BASE_ARGS[@]}" --closures "${rules}" ${extra} \
+            --outAgentStat "${out}.2.json" >"${out}.2.raw" 2>"${out}.2.stderr"); then
+            printf 'FAIL %s: second panSim run failed (stderr kept in %s)\n' "${name}" "${out}.2.stderr"
+            return 1
+        fi
+        grep -v -E ' seconds$' "${out}.2.raw" >"${out}.2.stdout" || true
+        rm -f "${out}.2.raw"
+        (cd "${OUT_DIR}" && sha256sum "${name}.2.json" | cut -d' ' -f1) >"${out}.2.json.sha256"
+        [[ -n "${KEEP}" ]] || rm -f "${out}.2.json"
+        if ! cmp -s "${out}.stdout" "${out}.2.stdout"; then
+            report+="FAIL ${name}: non-reproducible stdout between two runs; first differences:"$'\n'
+            report+="$(diff "${out}.stdout" "${out}.2.stdout" | head -8 | sed 's/^/    /')"$'\n'
+        fi
+        if ! cmp -s "${out}.json.sha256" "${out}.2.json.sha256"; then
+            report+="FAIL ${name}: non-reproducible agent stats JSON between two runs (sha256)"$'\n'
+        fi
+        if [[ -n "${report}" ]]; then
+            printf '%s' "${report}"
+            return 1
+        fi
+        printf 'ok   %s (reproducible)\n' "${name}"
+        return 0
+    fi
 
     if [[ "${UPDATE}" == 1 && "${refname}" != "${name}" ]]; then
         printf 'skip %s: compared with %s, which is updated on its own\n' "${name}" "${refname}"
@@ -100,6 +128,8 @@ main() {
 
     UPDATE=0
     CONVERT=0
+    REPRO=0
+    ALLOW_CUDART_UNLOADING=0
     ONLY=""
     KEEP=""
     if [[ "${BACKEND}" == cpu ]]; then JOBS="$(nproc)"; else JOBS=2; fi
@@ -107,6 +137,8 @@ main() {
         case "$1" in
             --update) UPDATE=1; shift ;;
             --convert-v2) CONVERT=1; shift ;;
+            --repro) REPRO=1; shift ;;
+            --allow-cudart-unloading) ALLOW_CUDART_UNLOADING=1; shift ;;
             --jobs) JOBS="$2"; shift 2 ;;
             --only) ONLY="$2"; shift 2 ;;
             --keep) KEEP="$(realpath -m "$2")"; shift 2 ;;
@@ -127,9 +159,10 @@ main() {
 
     [[ -x "${BIN}" ]] || { echo "Missing executable: ${BIN}" >&2; exit 2; }
     [[ "${UPDATE}" == 1 && "${CONVERT}" == 1 ]] && { echo "--update and --convert-v2 cannot be combined" >&2; exit 2; }
+    [[ "${UPDATE}" == 1 && "${REPRO}" == 1 ]] && { echo "--update and --repro cannot be combined" >&2; exit 2; }
 
     export -f run_one
-    export BIN BACKEND REPO_ROOT OUT_DIR REF_DIR UPDATE KEEP CONVERT
+    export BIN BACKEND REPO_ROOT OUT_DIR REF_DIR UPDATE KEEP CONVERT REPRO ALLOW_CUDART_UNLOADING
     export BASE_ARGS_STR="${BASE_ARGS[*]}"
 
     # Bash arrays cannot be exported; rebuild BASE_ARGS inside each worker.

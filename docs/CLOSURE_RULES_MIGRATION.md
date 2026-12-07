@@ -52,7 +52,7 @@ python3 tools/closure_rules_upgrade.py old.json new.json [--strict] [--work-type
 The converter writes the typed rules that reproduce each legacy rule exactly:
 
 - the `parameter` string is converted to numbers as PanSim converts it (6 significant digits, then `std::stod` / `std::stoi`);
-- closures that list the work type get `"enforceForWorkers": false`, since legacy closures never kept workers home;
+- closures get `"enforceForWorkers": false`, since legacy closures never kept workers home;
 - `quarantinePolicy` and `testingProbabilities` get `"revertOnEnd": false`, since legacy rules never reverted.
 
 It lists on stderr every case where the typed file can behave differently; `--strict` then refuses to write it (exit status 3):

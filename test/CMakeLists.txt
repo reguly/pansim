@@ -1,12 +1,14 @@
 option(ENABLE_GTEST_TESTING "Enable GoogleTest/RapidCheck-based C++ tests" OFF)
 
-add_test(
-    NAME deterministic_cpu_reference
-    COMMAND
-        ${CMAKE_CURRENT_SOURCE_DIR}/run_determinism_reference.sh
-        $<TARGET_FILE:${MAIN_BINARY}>
-        ${CMAKE_CURRENT_SOURCE_DIR}/reference
-)
+if(NOT (CUDAToolkit_FOUND AND USE_GPU))
+    add_test(
+        NAME deterministic_cpu_reference
+        COMMAND
+            ${CMAKE_CURRENT_SOURCE_DIR}/run_determinism_reference.sh
+            $<TARGET_FILE:${MAIN_BINARY}>
+            ${CMAKE_CURRENT_SOURCE_DIR}/reference
+    )
+endif()
 
 if(CUDAToolkit_FOUND AND USE_GPU AND NOT GPU_ATOMICS)
     add_test(
@@ -31,12 +33,20 @@ set_tests_properties(npi_reader PROPERTIES LABELS "npi")
 
 # Golden-output regression for closure rules (interventions); see test/npi/README.md.
 # GPU builds need GPU_ATOMICS=OFF (the atomic reductions are not reproducible).
+# Stored GPU references are tied to the GPU architecture/CUDA toolkit used to generate them, so npi_repro_gpu
+# verifies portable GPU bit-reproducibility across all architectures, while npi_golden_gpu checks the stored
+# references explicitly (-L gpu_ref or -R npi_golden_gpu).
 if(CUDAToolkit_FOUND AND USE_GPU)
     if(NOT GPU_ATOMICS)
         add_test(
+            NAME npi_repro_gpu
+            COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/npi/run_golden.sh $<TARGET_FILE:${MAIN_BINARY}> gpu
+                    --repro --only "norules|hu_default|hu_jun6")
+        set_tests_properties(npi_repro_gpu PROPERTIES LABELS "npi")
+        add_test(
             NAME npi_golden_gpu
             COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/npi/run_golden.sh $<TARGET_FILE:${MAIN_BINARY}> gpu)
-        set_tests_properties(npi_golden_gpu PROPERTIES LABELS "npi;slow")
+        set_tests_properties(npi_golden_gpu PROPERTIES LABELS "gpu_ref;slow")
     endif()
 else()
     add_test(

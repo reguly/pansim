@@ -47,6 +47,7 @@ namespace npi {
 
     // Whether 'now' (time step of the day) lies in [from, until), the window possibly running over midnight.
     inline HD bool inDailyWindow(unsigned now, unsigned from, unsigned until) {
+        if (from == until) return false;
         return from < until ? (from <= now && now < until) : (now >= from || now < until);
     }
 
@@ -103,12 +104,18 @@ namespace npi {
         return -1;
     }
 
+    struct WorkClosureRule {
+        uint64_t types = 0;// actual location types whose closed venues keep workers home
+        uint64_t scope = 0;// locations in these regions
+    };
+
     // The rule lists live in device memory (RealMovement owns them), so there is no fixed limit on the number of active
     // rules and the struct stays small enough to be passed to the movement kernel by value.
     struct MovementState {
         bool anyActive = false;
-        bool enforceWorkClosure = false;// closed workplaces keep their workers home
-        bool anyOpeningHours = false;   // agents present when a window starts are sent home
+        bool anyOpeningHours = false;// agents present when a window starts are sent home
+        unsigned numWorkClosures = 0;
+        const WorkClosureRule* workClosures = nullptr;
         unsigned numTelework = 0;
         const TeleworkRule* telework = nullptr;
         unsigned numStayHome = 0;
@@ -122,8 +129,8 @@ namespace npi {
 
     // Host-side lists from which the device lists are built.
     struct MovementRules {
-        bool enforceWorkClosure = false;
         bool anyOpeningHours = false;
+        std::vector<WorkClosureRule> workClosures;
         std::vector<TeleworkRule> telework;
         std::vector<StayHomeTarget> stayHome;
         std::vector<LocationRule> locationRules;

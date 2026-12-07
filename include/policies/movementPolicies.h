@@ -10,6 +10,9 @@
 template<typename SimulationType>
 class NoMovement {
 public:
+    thrust::device_vector<uint64_t> npiLocationScope;
+    thrust::device_vector<uint64_t> npiAgentScope;
+    void setNpiMovementRules(const npi::MovementRules&) {}
     // add program parameters if we need any, this function got called already
     // from Simulation
     static void addProgramParameters(cxxopts::Options& options) {}
@@ -26,6 +29,9 @@ protected:
     thrust::device_vector<unsigned> stepsUntilMove;
 
 public:
+    thrust::device_vector<uint64_t> npiLocationScope;
+    thrust::device_vector<uint64_t> npiAgentScope;
+    void setNpiMovementRules(const npi::MovementRules&) {}
     // add program parameters if we need any, this function got called already
     // from Simulation
     static void addProgramParameters(cxxopts::Options& options) {}
@@ -219,12 +225,13 @@ namespace RealMovementOps {
     // Steps an agent sent home at the start of a curfew stays there.
     template<typename PPState, typename AgentMeta, typename LocationType>
     inline HD unsigned curfewHoldSteps(const CurfewView& c, MovementArguments<PPState, AgentMeta, LocationType>& a) {
-        if (c.sameDayWindow && c.begin < c.end) return c.end - c.begin;
+        if (c.sameDayWindow && c.begin <= c.end) return c.end - c.begin;
         return a.simTime.getStepsUntilMidnight(a.timeStep);
     }
 
     // Whether time step 'now' (steps since midnight) lies inside the curfew window.
     inline HD bool inCurfewWindow(const CurfewView& c, unsigned now) {
+        if (c.sameDayWindow && c.begin == c.end) return false;
         if (c.sameDayWindow && c.begin < c.end) return c.begin <= now && now < c.end;
         return c.begin <= now || c.end > now;
     }
@@ -243,7 +250,13 @@ namespace RealMovementOps {
         const bool essential = a.essentialLocPtr[newLocation] != 0;
         const uint64_t myScope = agentScope(i, a);
         if (newLocationType == a.workType) {
-            if (n.enforceWorkClosure && a.locationStatesPtr[newLocation] == false) return true;
+            if (n.numWorkClosures > 0 && a.locationStatesPtr[newLocation] == false) {
+                const unsigned actualType = a.locationTypePtr[newLocation];
+                const uint64_t actualTypeBit = actualType < 64 ? (uint64_t(1) << actualType) : 0;
+                const uint64_t where = locationScope(newLocation, a);
+                for (unsigned k = 0; k < n.numWorkClosures; k++)
+                    if ((n.workClosures[k].types & actualTypeBit) && npi::inScope(where, n.workClosures[k].scope)) return true;
+            }
             if (n.numTelework > 0) {
                 float draw = npi::unitHash(i, npi::teleworkSalt, 0u);
                 for (unsigned k = 0; k < n.numTelework; k++) {
@@ -268,10 +281,13 @@ namespace RealMovementOps {
         if (n.numLocationRules > 0) {
             const uint64_t where = locationScope(newLocation, a);
             const unsigned now = a.simTime.getMinutes() / a.timeStep;
+            const unsigned actualType = a.locationTypePtr[newLocation];
+            const uint64_t actualTypeBit = actualType < 64 ? (uint64_t(1) << actualType) : 0;
             float capacityDraw = -1.0f;
             for (unsigned k = 0; k < n.numLocationRules; k++) {
                 const npi::LocationRule& r = n.locationRules[k];
-                if ((r.types & typeBit) == 0 || (essential && !r.includeEssential) || !npi::inScope(where, r.scope)) continue;
+                const uint64_t ruleTypeBit = r.kind == npi::OpeningHoursRule ? actualTypeBit : typeBit;
+                if ((r.types & ruleTypeBit) == 0 || (essential && !r.includeEssential) || !npi::inScope(where, r.scope)) continue;
                 switch (r.kind) {
                 case npi::CertificateRule:
                     if (a.agentStatsPtr[i].immunizationTimestamp == 0// never vaccinated
@@ -293,21 +309,42 @@ namespace RealMovementOps {
     }
 
     // At the step an opening-hours window starts, agents at a location it closes go home (and choose their next
-    // activity at the next step). Called only when a.npi.anyOpeningHours.
+    // activity at the next step). Skips dead, hospitalized, and quarantined agents, and agents already at their home.
+    // Called only when a.npi.anyOpeningHours.
     template<typename PPState, typename AgentMeta, typename LocationType>
-    inline HD bool npiClosingTime(unsigned i, MovementArguments<PPState, AgentMeta, LocationType>& a) {
+    inline HD bool npiClosingTime(unsigned i, MovementArguments<PPState, AgentMeta, LocationType>& a, unsigned& homeOut) {
+        if (a.quarantinedPtr[i]) return false;
+        states::WBStates wBState = a.agentStatesPtr[i].getWBState();
+        if (wBState == states::WBStates::D || wBState == states::WBStates::S) return false;
+        if (a.agentStatsPtr[i].hospitalizedTimestamp <= a.timestamp && a.agentStatsPtr[i].hospitalizedUntilTimestamp > a.timestamp)
+            return false;
         const unsigned loc = a.agentLocationsPtr[i];
         const unsigned type = a.locationTypePtr[loc];
         if (type == a.homeType || type >= 64) return false;
         const bool essential = a.essentialLocPtr[loc] != 0;
         const unsigned now = a.simTime.getMinutes() / a.timeStep;
+        bool closing = false;
         for (unsigned k = 0; k < a.npi.numLocationRules; k++) {
             const npi::LocationRule& r = a.npi.locationRules[k];
-            if (r.kind == npi::OpeningHoursRule && now == r.closedFrom && ((r.types >> type) & 1u) && (!essential || r.includeEssential)
-                && npi::inScope(locationScope(loc, a), r.scope))
-                return true;
+            if (r.kind == npi::OpeningHoursRule && r.closedFrom != r.closedUntil && now == r.closedFrom
+                && ((r.types >> type) & 1u) && (!essential || r.includeEssential)
+                && npi::inScope(locationScope(loc, a), r.scope)) {
+                closing = true;
+                break;
+            }
         }
-        return false;
+        if (!closing) return false;
+        homeOut = RealMovementOps::findActualLocationForType(i,
+            a.homeType,
+            a.locationOffsetPtr,
+            a.possibleLocationsPtr,
+            a.possibleTypesPtr,
+            a.homeType,
+            a.schoolType,
+            a.workType,
+            0,
+            nullptr);
+        return loc != homeOut;
     }
 
     // Agents of one step may flag the same location for quarantine. Writes only ever extend the quarantine (max),
@@ -438,8 +475,10 @@ namespace RealMovementOps {
                         a.workType,
                         0,
                         nullptr);
-                    // if not at workplace, or workplace is closed, move home, but allow movement later if not closed
-                    if (a.agentLocationsPtr[i] != workplace || a.locationStatesPtr[workplace] == false) {
+                    // if not at workplace, or no open workplace, move home (and hold if no open workplace)
+                    const bool noOpenWorkplace =
+                        workplace == std::numeric_limits<unsigned>::max() || a.locationStatesPtr[workplace] == false;
+                    if (a.agentLocationsPtr[i] != workplace || noOpenWorkplace) {
                         a.agentLocationsPtr[i] = RealMovementOps::findActualLocationForType(i,
                             a.homeType,
                             a.locationOffsetPtr,
@@ -450,7 +489,7 @@ namespace RealMovementOps {
                             a.workType,
                             0,
                             nullptr);
-                        if (a.locationStatesPtr[workplace] == false) {
+                        if (noOpenWorkplace) {
                             a.stepsUntilMovePtr[i] = RealMovementOps::curfewHoldSteps(curfew, a);
                             return;        
                         } 
@@ -481,20 +520,21 @@ namespace RealMovementOps {
             }
         }
 
-        // Closing time of an opening-hours rule: leave the venue, choose the next activity at the next step.
-        if (a.npi.anyOpeningHours && RealMovementOps::npiClosingTime(i, a)) {
-            a.agentLocationsPtr[i] = RealMovementOps::findActualLocationForType(i,
-                a.homeType,
-                a.locationOffsetPtr,
-                a.possibleLocationsPtr,
-                a.possibleTypesPtr,
-                a.homeType,
-                a.schoolType,
-                a.workType,
-                0,
-                nullptr);
-            a.stepsUntilMovePtr[i] = 0;
-            return;
+        // Closing time of an opening-hours rule: leave the venue, choose the next activity at the next step
+        // (preserving any active curfew hold so openingHours at midnight cannot release a curfewed agent).
+        if (a.npi.anyOpeningHours) {
+            unsigned closingHome = 0;
+            if (RealMovementOps::npiClosingTime(i, a, closingHome)) {
+                a.agentLocationsPtr[i] = closingHome;
+                bool underCurfewHold = curfew.active && !RealMovementOps::isCurfewExempt(curfew, agentType)
+                                       && RealMovementOps::inCurfewWindow(curfew, a.simTime.getMinutes() / a.timeStep)
+                                       && a.stepsUntilMovePtr[i] > 0;
+                if (underCurfewHold)
+                    a.stepsUntilMovePtr[i]--;
+                else
+                    a.stepsUntilMovePtr[i] = 0;
+                return;
+            }
         }
 
         if (a.stepsUntilMovePtr[i] > 0) {
@@ -1005,7 +1045,9 @@ namespace RealMovementOps {
                 && RealMovementOps::inCurfewWindow(curfew, a.simTime.getMinutes() / a.timeStep)) {
                 bool workButClosed =
                     (newLocationType == a.workType
-                        && (a.locationStatesPtr[newLocation] == false || a.closedUntilPtr[newLocation] > a.timestamp));
+                        && (newLocation == std::numeric_limits<unsigned>::max()
+                            || a.locationStatesPtr[newLocation] == false
+                            || a.closedUntilPtr[newLocation] > a.timestamp));
                 if (workButClosed || (newLocationType != a.workType && newLocationType != a.homeType)) {
                     a.agentLocationsPtr[i] = agentHome;
                     if (i == a.tracked) {
@@ -1582,23 +1624,25 @@ public:
     bool quarantineImmuneActive = false;
     bool lockdownNonvaccActive = false;
     npi::MovementState npiMovement;
+    thrust::device_vector<npi::WorkClosureRule> npiWorkClosures;
     thrust::device_vector<npi::CurfewRule> npiCurfews;
     thrust::device_vector<npi::TeleworkRule> npiTelework;
     thrust::device_vector<npi::StayHomeTarget> npiStayHome;
     thrust::device_vector<npi::LocationRule> npiLocationRules;
     void setNpiMovementRules(const npi::MovementRules& r) {
+        npiWorkClosures = r.workClosures;
         npiTelework = r.telework;
         npiStayHome = r.stayHome;
         npiLocationRules = r.locationRules;
         npiCurfews = r.curfews;
         npiMovement = npi::MovementState{};
+        npiMovement.numWorkClosures = static_cast<unsigned>(r.workClosures.size());
         npiMovement.numCurfews = static_cast<unsigned>(r.curfews.size());
-        npiMovement.enforceWorkClosure = r.enforceWorkClosure;
         npiMovement.anyOpeningHours = r.anyOpeningHours;
         npiMovement.numTelework = static_cast<unsigned>(r.telework.size());
         npiMovement.numStayHome = static_cast<unsigned>(r.stayHome.size());
         npiMovement.numLocationRules = static_cast<unsigned>(r.locationRules.size());
-        npiMovement.anyActive = r.enforceWorkClosure || !r.telework.empty() || !r.stayHome.empty() || !r.locationRules.empty();
+        npiMovement.anyActive = !r.workClosures.empty() || !r.telework.empty() || !r.stayHome.empty() || !r.locationRules.empty();
     }
     thrust::device_vector<uint64_t> npiLocationScope;// region codes of each location (empty: no rule has a scope)
     thrust::device_vector<uint64_t> npiAgentScope;   // region codes of each agent's home
@@ -1696,7 +1740,7 @@ public:
                 stepsUntilMove.begin(),
                 [agentScopePtr, curfews, numCurfews] HD(unsigned i) {
                     int k = npi::typedCurfewFor(i, curfews, numCurfews, agentScopePtr != nullptr ? agentScopePtr[i] : 0);
-                    if (k < 0 || curfews[k].begin < curfews[k].end) return 0u;
+                    if (k < 0 || curfews[k].begin <= curfews[k].end) return 0u;
                     return curfews[k].end;
                 });
         } else {
@@ -1920,6 +1964,7 @@ public:
         a.locationScopePtr = npiLocationScope.empty() ? nullptr : thrust::raw_pointer_cast(npiLocationScope.data());
         a.agentScopePtr = npiAgentScope.empty() ? nullptr : thrust::raw_pointer_cast(npiAgentScope.data());
         a.npi = npiMovement;
+        a.npi.workClosures = npiWorkClosures.empty() ? nullptr : thrust::raw_pointer_cast(npiWorkClosures.data());
         a.npi.telework = npiTelework.empty() ? nullptr : thrust::raw_pointer_cast(npiTelework.data());
         a.npi.stayHome = npiStayHome.empty() ? nullptr : thrust::raw_pointer_cast(npiStayHome.data());
         a.npi.locationRules = npiLocationRules.empty() ? nullptr : thrust::raw_pointer_cast(npiLocationRules.data());

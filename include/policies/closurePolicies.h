@@ -86,6 +86,7 @@ public:
     }
     unsigned enableClosures;
     unsigned diagnosticLevel = 0;
+    unsigned timeStepMinutes = 10;
     // Values from the command line, restored when typed quarantinePolicy / testingProbabilities rules end
     unsigned baselineQuarantinePolicy = 0;
     std::string baselineTestingProbabilities;
@@ -93,6 +94,9 @@ public:
         enableClosures = result["enableClosures"].as<unsigned>();
         regionsFile = result["regions"].as<std::string>();
         diagnosticLevel = result["diags"].as<unsigned>();
+        try {
+            timeStepMinutes = result["deltat"].as<unsigned>();
+        } catch (const std::exception&) {}
         // Options of the movement and testing policies; absent with other policy choices.
         try {
             baselineQuarantinePolicy = result["quarantinePolicy"].as<unsigned>();
@@ -674,8 +678,18 @@ public:
             }
             break;
         }
-        case npi::Kind::Curfew: tr.agentTypeMask = agentTypeIndices(spec.exemptAgentTypes, "exemptAgentTypes"); break;
+        case npi::Kind::Curfew:
+            if (timeStepMinutes > 0 && spec.curfewFrom / timeStepMinutes == spec.curfewUntil / timeStepMinutes)
+                throw CustomErrors("Closure rule '" + spec.name + "': curfew 'from' and 'until' fall in the same "
+                                   + std::to_string(timeStepMinutes) + "-minute time step");
+            tr.agentTypeMask = agentTypeIndices(spec.exemptAgentTypes, "exemptAgentTypes");
+            break;
         case npi::Kind::StayHome: tr.agentTypeMask = agentTypeIndices(spec.targetAgentTypes, "target.agentTypes"); break;
+        case npi::Kind::OpeningHours:
+            if (timeStepMinutes > 0 && spec.closedFrom / timeStepMinutes == spec.closedUntil / timeStepMinutes)
+                throw CustomErrors("Closure rule '" + spec.name + "': openingHours 'closedFrom' and 'closedUntil' fall in the same "
+                                   + std::to_string(timeStepMinutes) + "-minute time step");
+            break;
         case npi::Kind::Masks: anyTypedMasks = true; break;
         default: break;
         }
@@ -827,7 +841,9 @@ public:
                 uint64_t types = 0;
                 for (int t : s.locationTypes) types |= uint64_t(1) << t;
                 switch (s.kind) {
-                case npi::Kind::CloseLocations: m.enforceWorkClosure = m.enforceWorkClosure || tr.closesWorkplaces; break;
+                case npi::Kind::CloseLocations:
+                    if (s.enforceForWorkers) m.workClosures.push_back(npi::WorkClosureRule{ types, tr.scope });
+                    break;
                 case npi::Kind::Curfew: {
                     npi::CurfewRule c;
                     c.begin = s.curfewFrom / timeStep;

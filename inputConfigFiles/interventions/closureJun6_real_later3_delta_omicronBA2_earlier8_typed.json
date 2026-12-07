@@ -11,7 +11,8 @@
       "locationTypes": [
         6,
         22
-      ]
+      ],
+      "enforceForWorkers": false
     },
     {
       "type": "closeLocations",
@@ -23,7 +24,8 @@
       },
       "locationTypes": [
         44
-      ]
+      ],
+      "enforceForWorkers": false
     },
     {
       "type": "closeLocations",
@@ -35,7 +37,8 @@
       },
       "locationTypes": [
         22
-      ]
+      ],
+      "enforceForWorkers": false
     },
     {
       "type": "closeLocations",
@@ -47,7 +50,8 @@
       },
       "locationTypes": [
         6
-      ]
+      ],
+      "enforceForWorkers": false
     },
     {
       "type": "closeLocations",
@@ -59,7 +63,8 @@
       },
       "locationTypes": [
         5
-      ]
+      ],
+      "enforceForWorkers": false
     },
     {
       "type": "closeLocations",
@@ -73,7 +78,8 @@
         7,
         8,
         9
-      ]
+      ],
+      "enforceForWorkers": false
     },
     {
       "type": "seedVariant",

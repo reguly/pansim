@@ -6,8 +6,7 @@
 Every legacy rule becomes the typed rule that reproduces it exactly:
   - numbers are converted as PanSim converts the legacy "parameter" string (6 significant digits, then
     std::stod / std::stoi), so the typed file gives bit-identical results;
-  - closures that list the work location type get "enforceForWorkers": false (legacy closures never kept
-    workers home);
+  - closures get "enforceForWorkers": false (legacy closures never kept workers home for any location type);
   - quarantinePolicy and testingProbabilities get "revertOnEnd": false (legacy rules never reverted).
 
 Typed rules combine overlapping rules of one kind (most restrictive wins), while legacy rules switch a global
@@ -123,8 +122,7 @@ def convert_rule(rule, work_type):
         if not types:
             raise ConversionError("closure without locationTypesToClose")
         out["locationTypes"] = types
-        if work_type in types:
-            out["enforceForWorkers"] = False
+        out["enforceForWorkers"] = False
     elif kind == "masksLegacy":
         out["multiplier"] = json_number(cpp_stod(param))
     elif kind == "curfew":
