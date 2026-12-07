@@ -1,0 +1,19 @@
+{
+  "_comment": "HU 2020-09-21: restaurants and evening venues closed 23:00-06:00.",
+  "rules": [
+    {
+      "type": "openingHours",
+      "trigger": {
+        "type": "dateRange",
+        "startDay": 0,
+        "durationDays": 49
+      },
+      "locationTypes": [
+        5,
+        6
+      ],
+      "closedFrom": "23:00",
+      "closedUntil": "06:00"
+    }
+  ]
+}

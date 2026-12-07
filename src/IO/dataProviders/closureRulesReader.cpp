@@ -96,6 +96,12 @@ namespace {
         spec.name = legacyString(requireMember(obj, "name", ctx), ctx, "name");
         ctx.setName(spec.name);
         spec.kind = npi::legacyKindFromName(spec.name);
+        // Legacy rules ignore unknown members, but these two would silently be ignored although they look effective.
+        for (const char* typedOnly : { "scope", "adherence" })
+            if (findMember(obj, typedOnly) != nullptr)
+                throw CustomErrors(ctx.where(typedOnly) + ": only typed rules (with a \"type\" member) support '" + typedOnly
+                                   + "'; this legacy rule would ignore it. Write the rule in the typed format "
+                                     "(tools/closure_rules_upgrade.py converts legacy rules)");
         spec.conditionType = legacyString(requireMember(obj, "conditionType", ctx), ctx, "conditionType");
         spec.trigger.type = legacyTriggerType(spec.conditionType, ctx);
         spec.trigger.threshold = legacyNumber<double>(requireMember(obj, "threshold", ctx), ctx, "threshold");
@@ -298,7 +304,29 @@ namespace {
         spec.conditionType = spec.trigger.type == npi::TriggerType::AfterDays ? "afterDays"
                              : spec.trigger.type == npi::TriggerType::HospitalizedFraction ? "hospitalizedFraction"
                                                                                             : "newDeadFraction";
-        std::vector<const char*> common = { "type", "name", "trigger" };
+        std::vector<const char*> common = { "type", "name", "trigger", "scope", "adherence" };
+        if (const Value* scope = findMember(obj, "scope")) {
+            if (!npi::acceptsScope(spec.kind))
+                throw CustomErrors(ctx.where("scope") + ": not supported for type '" + type
+                                   + "' (supported: closeLocations, masks, accessCertificate, capacityLimit, openingHours, stayHome, "
+                                     "teleworking, curfew)");
+            if (!scope->IsObject()) throw CustomErrors(ctx.where("scope") + ": expected an object {\"regions\": [...]}, got " + typeName(*scope));
+            checkMembers(*scope, { "regions" }, ctx, "scope");
+            const Value* regions = findMember(*scope, "regions");
+            if (regions == nullptr || !regions->IsArray() || regions->Size() == 0)
+                throw CustomErrors(ctx.where("scope") + ": 'regions' must be a non-empty array of region codes");
+            for (const Value& r : regions->GetArray()) {
+                if (!r.IsString() || r.GetStringLength() == 0)
+                    throw CustomErrors(ctx.where("scope") + ": region codes must be non-empty strings");
+                spec.scopeRegions.push_back(r.GetString());
+            }
+        }
+        if (findMember(obj, "adherence") != nullptr) {
+            if (!npi::acceptsAdherence(spec.kind))
+                throw CustomErrors(ctx.where("adherence") + ": not supported for type '" + type
+                                   + "' (supported: stayHome, curfew, accessCertificate)");
+            spec.adherence = inRange(typedNumber(obj, "adherence", ctx, true), 0.0, 1.0, false, ctx, "adherence");
+        }
         auto allow = [&](std::vector<const char*> extra) {
             extra.insert(extra.end(), common.begin(), common.end());
             checkMembers(obj, extra, ctx, "rule");
@@ -363,11 +391,13 @@ namespace {
             const Value* target = findMember(obj, "target");
             if (target == nullptr) throw CustomErrors(ctx.where("target") + ": missing");
             if (!target->IsObject()) throw CustomErrors(ctx.where("target") + ": expected an object, got " + typeName(*target));
-            checkMembers(*target, { "ageMin", "ageMax", "preconditions", "agentTypes" }, ctx, "target");
+            checkMembers(*target, { "ageMin", "ageMax", "preconditions", "agentTypes", "vaccinated" }, ctx, "target");
             bool hasSelector = findMember(*target, "ageMin") != nullptr || findMember(*target, "ageMax") != nullptr
-                               || findMember(*target, "preconditions") != nullptr || findMember(*target, "agentTypes") != nullptr;
+                               || findMember(*target, "preconditions") != nullptr || findMember(*target, "agentTypes") != nullptr
+                               || findMember(*target, "vaccinated") != nullptr;
             if (!hasSelector)
-                throw CustomErrors(ctx.where("target") + ": give at least one of ageMin, ageMax, preconditions, agentTypes");
+                throw CustomErrors(ctx.where("target") + ": give at least one of ageMin, ageMax, preconditions, agentTypes, vaccinated");
+            if (findMember(*target, "vaccinated") != nullptr) spec.targetVaccinated = typedBool(*target, "vaccinated", ctx, false) ? 1 : 0;
             spec.targetAgeMin = static_cast<unsigned>(inRange(static_cast<double>(typedInteger(*target, "ageMin", ctx, false, 0)), 0, 255, false, ctx, "ageMin"));
             spec.targetAgeMax = static_cast<unsigned>(inRange(static_cast<double>(typedInteger(*target, "ageMax", ctx, false, 255)), 0, 255, false, ctx, "ageMax"));
             if (spec.targetAgeMin > spec.targetAgeMax) throw CustomErrors(ctx.where("target") + ": ageMin is above ageMax");
@@ -409,6 +439,14 @@ namespace {
             spec.share = inRange(typedNumber(obj, "share", ctx, true), 0.0, 1.0, true, ctx, "share");
             spec.includeEssential = typedBool(obj, "includeEssential", ctx, false);
             break;
+        case npi::Kind::OpeningHours:
+            allow({ "locationTypes", "closedFrom", "closedUntil", "includeEssential" });
+            spec.locationTypes = typedLocationTypes(obj, ctx, true);
+            spec.closedFrom = typedTime(obj, "closedFrom", ctx);
+            spec.closedUntil = typedTime(obj, "closedUntil", ctx);
+            if (spec.closedFrom == spec.closedUntil) throw CustomErrors(ctx.where("closedUntil") + ": must differ from 'closedFrom'");
+            spec.includeEssential = typedBool(obj, "includeEssential", ctx, false);
+            break;
         case npi::Kind::TestingProbabilities: {
             const char* fields[] = { "random", "home", "work", "school", "hospital", "nursingHome" };
             allow({ "random", "home", "work", "school", "hospital", "nursingHome", "revertOnEnd" });
@@ -445,11 +483,13 @@ namespace {
             if (r.kind == npi::Kind::Curfew && r.curfewFrom == r.curfewUntil)
                 throw CustomErrors(ctx.where("until") + ": must differ from 'from'");
         }
-        int stayHomeRules = 0;
-        for (const npi::InterventionSpec& r : rules.rules) stayHomeRules += (!r.legacy && r.kind == npi::Kind::StayHome) ? 1 : 0;
-        if (stayHomeRules > npi::maxStayHomeRules)
-            throw CustomErrors("closure rules file '" + source + "': " + std::to_string(stayHomeRules) + " stayHome rules; at most "
-                               + std::to_string(npi::maxStayHomeRules) + " are supported");
+        std::vector<std::string> codes;
+        for (const npi::InterventionSpec& r : rules.rules)
+            for (const std::string& c : r.scopeRegions)
+                if (std::find(codes.begin(), codes.end(), c) == codes.end()) codes.push_back(c);
+        if (static_cast<int>(codes.size()) > npi::maxScopeCodes)
+            throw CustomErrors("closure rules file '" + source + "': " + std::to_string(codes.size()) + " distinct region codes in 'scope'; at most "
+                               + std::to_string(npi::maxScopeCodes) + " are supported");
         // masks and masksLegacy both rescale location infectiousness; they cannot be combined.
         bool anyMasks = false, anyMasksLegacy = false;
         for (const npi::InterventionSpec& r : rules.rules) {
@@ -471,10 +511,15 @@ namespace {
                 if (a.trigger.type == npi::TriggerType::AfterDays && b.trigger.type == npi::TriggerType::AfterDays)
                     overlap = a.trigger.threshold < b.trigger.threshold + b.trigger.openAfter
                               && b.trigger.threshold < a.trigger.threshold + a.trigger.openAfter;
+                // Curfews in disjoint regions apply to different agents and do not compete.
+                bool sharedScope = a.scopeRegions.empty() || b.scopeRegions.empty();
+                for (const std::string& c : a.scopeRegions)
+                    sharedScope = sharedScope || std::find(b.scopeRegions.begin(), b.scopeRegions.end(), c) != b.scopeRegions.end();
+                overlap = overlap && sharedScope;
                 if (overlap)
                     std::cerr << "Warning: closure rules file '" << source << "': rules #" << i << " ('" << a.name << "') and #" << j
                               << " ('" << b.name << "') of type " << npi::typeName(a.kind)
-                              << " can be active on the same day; the one listed later applies\n";
+                              << " can be active on the same day for the same agents; the one listed later applies\n";
             }
         }
     }

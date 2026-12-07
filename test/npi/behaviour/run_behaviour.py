@@ -56,8 +56,23 @@ class Population:
         self.cemetery = nloc
         # each agent's workplace (location of type 4 in its list), -1 if none
         people = json.load(open(os.path.join(directory, "agents.json")))["people"]
-        ids = {p["ID"]: i for i, p in enumerate(json.load(open(os.path.join(directory, "locations.json")))["places"])}
+        self.loc_ids = [p["ID"] for p in json.load(open(os.path.join(directory, "locations.json")))["places"]]
+        ids = {lid: i for i, lid in enumerate(self.loc_ids)}
         self.work = np.array([next((ids[l["locID"]] for l in p["locations"] if l["typeID"] == WORK), -1) for p in people])
+
+
+def regions_file(pop, wd):
+    """Even-numbered locations in region A, odd-numbered in B; every location also in AB."""
+    path = os.path.join(wd, "regions.csv")
+    with open(path, "w") as f:
+        f.write("locationID,regions\n")
+        for i, lid in enumerate(pop.loc_ids):
+            f.write("%s,%s;AB\n" % (lid, "A" if i % 2 == 0 else "B"))
+    return path
+
+
+def in_region_a(location_index):
+    return location_index % 2 == 0
 
 
 class Run:
@@ -471,8 +486,191 @@ def t_overlap_school(binary, pop, wd, base):
     return r
 
 
+def t_opening_hours(binary, pop, wd, base):
+    r = Report("openingHours [5, 6] closed 22:00-06:00: nobody there in the window, normal before it")
+    run = run_pansim(binary, pop, "opening_hours", [{"type": "openingHours", "trigger": date_range(), "locationTypes": [5, 6],
+                                                     "closedFrom": "22:00", "closedUntil": "06:00"}], wd)
+    same_before_activation(r, run, base)
+    window = np.concatenate([active_steps(minute_from=0, minute_to=6 * 60), active_steps(minute_from=22 * 60)])
+    lt, blt = pop.loc_type[run.pos[window]], pop.loc_type[base.pos[window]]
+    r.info("agent-steps at types 5/6 in the window on days 3-9: %d (no rules: %d)" % (np.isin(lt, [5, 6]).sum(), np.isin(blt, [5, 6]).sum()))
+    r.check(np.isin(blt, [5, 6]).sum() > 0, "without rules, agents are at types 5/6 in the window")
+    r.check(np.isin(lt, [5, 6]).sum() == 0, "nobody at types 5/6 between 22:00 and 06:00 while active")
+    evening = active_steps(3, 4, minute_from=18 * 60, minute_to=21 * 60)
+    ratio = np.isin(pop.loc_type[run.pos[evening]], [5, 6]).sum() / max(1, np.isin(pop.loc_type[base.pos[evening]], [5, 6]).sum())
+    r.info("agent-steps at types 5/6 18:00-21:00 on day 3 relative to no rules: %.3f" % ratio)
+    r.check(0.9 <= ratio <= 1.1, "open hours unaffected (within 10%)")
+    # Hospitalized agents are never evicted even when openingHours targets hospitals with includeEssential: true.
+    run_hosp = run_pansim(binary, pop, "opening_hours_hosp", [
+        {"type": "openingHours", "trigger": date_range(0, 14), "locationTypes": [HOSPITAL],
+         "closedFrom": "22:00", "closedUntil": "06:00", "includeEssential": True}], wd)
+    evicted_hosp = 0
+    for d in range(14):
+        s = d * STEPS_PER_DAY + 22 * 6
+        if 0 < s < len(run_hosp.pos):
+            evicted_hosp += int(np.sum((pop.loc_type[run_hosp.pos[s - 1]] == HOSPITAL) & (pop.loc_type[run_hosp.pos[s]] == HOME)))
+    r.info("hospitalized agents evicted home at 22:00: %d" % evicted_hosp)
+    r.check(evicted_hosp == 0, "openingHours does not evict hospitalized agents")
+    # Shop workers (possibleType=4, locType=7) evicted at closedFrom must stay out through the window (no bounce-back).
+    shop_dir = os.path.join(wd, "population_oh_shop_workers")
+    shutil.copytree(pop.dir, shop_dir, dirs_exist_ok=True)
+    locs_j = json.load(open(os.path.join(shop_dir, "locations.json")))
+    agents_j = json.load(open(os.path.join(shop_dir, "agents.json")))
+    shop_ids = [p["ID"] for p in locs_j["places"] if p["type"] == 7 and p.get("essential", 0) == 0]
+    shop_workers = []
+    for idx, a in enumerate(agents_j["people"]):
+        for loc_entry in a["locations"]:
+            if loc_entry["typeID"] == WORK and len(shop_workers) < 100:
+                loc_entry["locID"] = shop_ids[len(shop_workers) % len(shop_ids)]
+                shop_workers.append(idx)
+                break
+    json.dump(agents_j, open(os.path.join(shop_dir, "agents.json"), "w"))
+    spop = Population(shop_dir)
+    sw = np.array(shop_workers)
+    run_sw = run_pansim(binary, spop, "opening_hours_shop_workers", [
+        {"type": "openingHours", "trigger": date_range(3, 7), "locationTypes": [7], "closedFrom": "10:00", "closedUntil": "16:00"}], wd, weeks=1)
+    sloc_oh = run_sw.pos[active_steps(5, 7, minute_from=10 * 60 + 10, minute_to=16 * 60)][:, sw]
+    at_shop_win = ((spop.loc_type[sloc_oh] == 7) & (spop.loc_essential[sloc_oh] == 0)).sum()
+    r.info("shop-worker agent-steps at non-essential locType 7 during 10:10-16:00 closed window: %d" % at_shop_win)
+    r.check(at_shop_win == 0, "openingHours keeps shop workers out of closed shops after eviction")
+    # Sub-timestep openingHours window (23:00-23:05) must fail at setup.
+    short_oh = os.path.join(wd, "oh_short.json")
+    with open(short_oh, "w") as f:
+        json.dump({"rules": [{"type": "openingHours", "trigger": date_range(), "locationTypes": [5],
+                              "closedFrom": "23:00", "closedUntil": "23:05"}]}, f)
+    res = subprocess.run([binary, "--seed", str(SEED), "--threads", "1", "-w", "1", "-a", os.path.join(pop.dir, "agents.json"),
+                          "-l", os.path.join(pop.dir, "locations.json"), "--closures", short_oh],
+                         cwd=REPO, capture_output=True, text=True)
+    r.check(res.returncode != 0 and "same" in res.stderr, "openingHours 23:00-23:05 (same 10-min step) is rejected at setup")
+    return r
+
+
+def t_scope_close(binary, pop, wd, base):
+    r = Report("closeLocations [5, 6] with scope region A: closed in A only")
+    regions = regions_file(pop, wd)
+    run = run_pansim(binary, pop, "scope_close", [{"type": "closeLocations", "trigger": date_range(), "locationTypes": [5, 6],
+                                                   "scope": {"regions": ["A"]}}], wd, extra=["--regions", regions])
+    same_before_activation(r, run, base)
+    loc = run.pos[active_steps()]
+    at = np.isin(pop.loc_type[loc], [5, 6])
+    in_a = at & in_region_a(loc)
+    in_b = at & ~in_region_a(loc)
+    r.info("agent-steps at types 5/6 while active: region A %d, region B %d" % (in_a.sum(), in_b.sum()))
+    r.check(in_a.sum() == 0, "closed in region A")
+    r.check(in_b.sum() > 0, "open in region B")
+    run2 = run_pansim(binary, pop, "scope_close_ab", [{"type": "closeLocations", "trigger": date_range(), "locationTypes": [5, 6],
+                                                       "scope": {"regions": ["AB"]}}], wd, extra=["--regions", regions])
+    at2 = np.isin(pop.loc_type[run2.pos[active_steps()]], [5, 6]).sum()
+    r.info("with scope AB (every location): agent-steps at types 5/6 while active %d" % at2)
+    r.check(at2 == 0, "a location listed with several codes is in the scope of each")
+    # Regional enforceForWorkers: true in A must not leak into B where enforceForWorkers is false.
+    run_work = run_pansim(binary, pop, "scope_close_work_enforce", [
+        {"type": "closeLocations", "trigger": date_range(), "locationTypes": [WORK], "enforceForWorkers": True, "scope": {"regions": ["A"]}},
+        {"type": "closeLocations", "trigger": date_range(), "locationTypes": [WORK], "enforceForWorkers": False, "scope": {"regions": ["B"]}},
+    ], wd, extra=["--regions", regions])
+    wloc = run_work.pos[active_steps()]
+    at_ne_work = (pop.loc_type[wloc] == WORK) & (pop.loc_essential[wloc] == 0)
+    work_a = (at_ne_work & in_region_a(wloc)).sum()
+    work_b = (at_ne_work & ~in_region_a(wloc)).sum()
+    r.info("regional closeLocations [4] (A enforce=true, B enforce=false): non-essential work agent-steps in A %d, in B %d" % (work_a, work_b))
+    r.check(work_a == 0, "region A workers stay home when enforceForWorkers is true in A")
+    r.check(work_b > 0, "region B workers still go to work when enforceForWorkers is false in B")
+    return r
+
+
+def t_scope_stayhome_adherence(binary, pop, wd, base):
+    r = Report("stayHome 65+ with scope A (home region) and adherence 0.5: only complying agents living in A stay home")
+    regions = regions_file(pop, wd)
+    run = run_pansim(binary, pop, "scope_stayhome", [{"type": "stayHome", "trigger": date_range(), "target": {"ageMin": 65},
+                                                      "allowLocationTypes": [HOSPITAL, DOCTOR], "scope": {"regions": ["A"]},
+                                                      "adherence": 0.5}], wd, extra=["--regions", regions])
+    steps = active_steps()
+    lt = pop.loc_type[run.pos[steps]]
+    out = ~np.isin(lt, [HOME, HOSPITAL, DOCTOR]) & (run.pos[steps] != pop.cemetery)
+    old = pop.age >= 65
+    home_a = in_region_a(pop.home)
+    complier = np.array([unit_hash(i, 0x5A170000 + 0, 0x0AD4E5E5) < np.float32(0.5) for i in range(pop.n)])
+    groups = {"65+, home in A, complying": old & home_a & complier, "65+, home in A, not complying": old & home_a & ~complier,
+              "65+, home in B": old & ~home_a}
+    for label, g in groups.items():
+        r.info("%s: %d agents, agent-steps out %d" % (label, g.sum(), out[:, g].sum()))
+    r.check(out[:, groups["65+, home in A, complying"]].sum() == 0, "complying agents 65+ living in A stay home")
+    r.check(out[:, groups["65+, home in A, not complying"]].sum() > 0, "non-complying agents 65+ living in A go out")
+    r.check(out[:, groups["65+, home in B"]].sum() > 0, "agents 65+ living in B go out")
+    share = (old & home_a & complier).sum() / max(1, (old & home_a).sum())
+    r.info("share of complying agents among 65+ living in A: %.3f" % share)
+    r.check(abs(share - 0.5) < 0.1, "share of complying agents within 0.1 of 0.5")
+    return r
+
+
+def t_curfew_scope_adherence(binary, pop, wd, base):
+    r = Report("curfew 20:00-05:00 with scope A and adherence 0.7: only complying agents living in A are home")
+    regions = regions_file(pop, wd)
+    run = run_pansim(binary, pop, "curfew_scope", [{"type": "curfew", "trigger": date_range(), "from": "20:00", "until": "05:00",
+                                                    "exemptAgentTypes": [], "scope": {"regions": ["A"]}, "adherence": 0.7}], wd,
+                     extra=["--regions", regions])
+    # Not 00:00-05:00 of day 3: an evening curfew switches on at midnight and first sends agents home at 20:00, so on
+    # its first night agents who are out at midnight are held where they are until 05:00 (legacy quirk L18).
+    steps = np.concatenate([active_steps(minute_from=21 * 60), active_steps(4, ACTIVE[1], minute_from=0, minute_to=5 * 60)])
+    lt = pop.loc_type[run.pos[steps]]
+    away = (lt != HOME) & (lt != HOSPITAL) & (run.pos[steps] != pop.cemetery)
+    home_a = in_region_a(pop.home)
+    complier = np.array([unit_hash(i, 0x5A170000 + 0, 0x0AD4E5E5) < np.float32(0.7) for i in range(pop.n)])
+    subject = home_a & complier
+    r.info("agent-steps away from home 21:00-05:00: subject to the curfew %d, others %d" % (away[:, subject].sum(), away[:, ~subject].sum()))
+    r.check(away[:, subject].sum() == 0, "complying agents living in A are home")
+    r.check(away[:, ~subject].sum() > 0, "other agents are not held")
+    return r
+
+
+def t_regional_curfews(binary, pop, wd, base):
+    r = Report("two curfews at once: 20:00-05:00 for agents living in A, 22:00-05:00 for agents living in B")
+    regions = regions_file(pop, wd)
+    run = run_pansim(binary, pop, "regional_curfews", [
+        {"type": "curfew", "name": "A", "trigger": date_range(), "from": "20:00", "until": "05:00", "exemptAgentTypes": [],
+         "scope": {"regions": ["A"]}},
+        {"type": "curfew", "name": "B", "trigger": date_range(), "from": "22:00", "until": "05:00", "exemptAgentTypes": [],
+         "scope": {"regions": ["B"]}}], wd, extra=["--regions", regions])
+    home_a = in_region_a(pop.home)
+
+    def away(steps):
+        lt = pop.loc_type[run.pos[steps]]
+        return (lt != HOME) & (lt != HOSPITAL) & (run.pos[steps] != pop.cemetery)
+    between = away(active_steps(minute_from=20 * 60 + 10, minute_to=22 * 60))
+    late = away(active_steps(minute_from=22 * 60 + 10))
+    r.info("agent-steps away 20:10-22:00: living in A %d, living in B %d; 22:10-24:00: A %d, B %d"
+           % (between[:, home_a].sum(), between[:, ~home_a].sum(), late[:, home_a].sum(), late[:, ~home_a].sum()))
+    r.check(between[:, home_a].sum() == 0, "agents living in A are home from 20:00")
+    r.check(between[:, ~home_a].sum() > 0, "agents living in B are still out before 22:00")
+    r.check(late.sum() == 0, "everybody is home after 22:00")
+    return r
+
+
+def t_stayhome_unvaccinated(binary, pop, wd, base):
+    r = Report("stayHome target {vaccinated: false} with vaccination running: unvaccinated agents stay home")
+    rules = [{"type": "stayHome", "trigger": date_range(3, 14), "target": {"vaccinated": False}, "allowLocationTypes": [HOSPITAL]}]
+    run = run_pansim(binary, pop, "stayhome_unvaccinated", rules, wd,
+                     extra=["--immunizationStart", "0", "--immunizationsPerWeek", "3000"])
+    stats = json.load(open(run.stats_file))["Statistics"]
+    vacc_time = np.full(pop.n, 2**32 - 1, dtype=np.int64)
+    for a in stats:
+        if a["immunizationTimestamp"] > 0:
+            vacc_time[a["ID"]] = a["immunizationTimestamp"]
+    steps = active_steps(3, 14)
+    lt = pop.loc_type[run.pos[steps]]
+    out = ~np.isin(lt, [HOME, HOSPITAL]) & (run.pos[steps] != pop.cemetery)
+    never = vacc_time == 2**32 - 1
+    vaccinated_by_day3 = vacc_time <= 3 * STEPS_PER_DAY
+    r.info("agents never vaccinated %d (agent-steps out %d); vaccinated before day 3 %d (agent-steps out %d)"
+           % (never.sum(), out[:, never].sum(), vaccinated_by_day3.sum(), out[:, vaccinated_by_day3].sum()))
+    r.check(never.sum() > 0 and out[:, never].sum() == 0, "never-vaccinated agents stay home")
+    r.check(out[:, vaccinated_by_day3].sum() > 0, "vaccinated agents go out")
+    return r
+
+
 TESTS = [t_curfew_midnight, t_curfew_exempt, t_close_work, t_close_public, t_teleworking, t_stayhome_age, t_stayhome_target_and, t_certificate,
-         t_certificate_recovered, t_capacity, t_masks, t_overlap_union, t_overlap_school]
+         t_certificate_recovered, t_capacity, t_masks, t_overlap_union, t_overlap_school, t_opening_hours, t_scope_close,
+         t_scope_stayhome_adherence, t_curfew_scope_adherence, t_regional_curfews, t_stayhome_unvaccinated]
 
 
 def main():

@@ -51,6 +51,7 @@ The loader behavior matters:
 | `-p`, `--parameters` | `inputConfigFiles/parameters.json` | General parameter JSON file. |
 | `-c`, `--configRandom` | `inputConfigFiles/configRandom.json` | Random generation and state-randomization config. |
 | `--closures` | `inputConfigFiles/closureRules.json` | Closure/intervention rule JSON file. |
+| `--regions` | none | Regions of locations for intervention rules with a `scope`: CSV lines `locationID,code[;code...]` ([docs/INTERVENTIONS.md](docs/INTERVENTIONS.md), section 5). |
 | `-r`, `--randomStates` | disabled | Replace loaded agent states from `configRandom.stateDistribution`. |
 | `--outAgentStat` | `""` | If non-empty, write per-agent stats JSON to this file. |
 | `--seed` | unset | Base RNG seed. Required for repeatable deterministic runs. |
@@ -401,7 +402,7 @@ Read by [closureRulesReader.cpp](src/IO/dataProviders/closureRulesReader.cpp) in
 
 Notes:
 
-- a rule with a `type` member is a typed rule: named, typed members, validated when the file is read (unknown members are errors, members starting with `_` are ignored). Types: `closeLocations`, `curfew`, `holidayMode`, `quarantinePolicy`, `quarantineImmune`, `lockdownNonImmune`, `schoolAgeLimit`, `seedVariant`, `reduceMovement`, `testingProbabilities`, `masksLegacy`, `masks`, `teleworking`, `stayHome`, `accessCertificate`, `capacityLimit`
+- a rule with a `type` member is a typed rule: named, typed members, validated when the file is read (unknown members are errors, members starting with `_` are ignored). Types: `closeLocations`, `curfew`, `holidayMode`, `quarantinePolicy`, `quarantineImmune`, `lockdownNonImmune`, `schoolAgeLimit`, `seedVariant`, `reduceMovement`, `testingProbabilities`, `masksLegacy`, `masks`, `teleworking`, `stayHome`, `accessCertificate`, `capacityLimit`, `openingHours`. Many take a regional `scope` (with `--regions`) and an `adherence` share
 - a rule without `type` is a legacy rule (the third rule above): its `name` selects the intervention, and any name other than the ten special ones (`Masks`, `Curfew`, `HolidayMode`, `QuarantineImmune`, `LockdownNonvacc`, `QuarantinePolicy`, `SchoolAgeRestriction`, `ExposeToMutation`, `ReduceMovement`, `TestingProb`) closes `locationTypesToClose`. Named legacy rules ignore `locationTypesToClose` (legacy `Masks` acts on every non-home location). `threshold2`, `parameter` and `locationTypesToClose` may be omitted; a numeric `parameter` is converted to a string with 6 significant digits
 - all rules of one kind must use the same format; different kinds can be mixed
 - `tools/closure_rules_upgrade.py` converts legacy rules to typed rules that give identical results ([docs/CLOSURE_RULES_MIGRATION.md](docs/CLOSURE_RULES_MIGRATION.md))
