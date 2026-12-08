@@ -48,6 +48,13 @@ P_ASYMPT = {
 # Population-average ancestral-strain severity targets (severity_recommended_parameters_ages.csv)
 # Note: Herrera critical = ICU or out-of-ICU death, matching PanSim I6_h as sole death pathway.
 # target_IFR for 30+ uses the multi-study mean (Herrera, Levin, IHME); for <30 uses Herrera consistent with IHR*xi*mu.
+# Care-home note: the 70-79 (5.0%) and 80+ (15.5%) IFR targets are care-home-inclusive (higher than
+# community-only estimates such as O'Driscoll et al. 2021 ~8.3% at 80+), which is consistent with
+# PanSim explicitly representing nursing-home residents (locType == 22).
+# Stage 2 warning: healthy baselines are solved against the Szeged agents1.json population weights,
+# where ages 71+ currently have 0% recorded comorbidity. If the synthetic population is updated in
+# Stage 2 to add realistic elderly comorbidity prevalence, this script MUST be re-run so 70+/80+
+# severity does not overshoot.
 SEVERITY_TARGETS = {
     "0-4":   {"IHR": 0.000821, "P_icu_hosp": 0.079046, "P_death_icu": 0.054634, "IFR": 0.000004},
     "5-14":  {"IHR": 0.001477, "P_icu_hosp": 0.095158, "P_death_icu": 0.072219, "IFR": 0.000010},
@@ -59,11 +66,15 @@ SEVERITY_TARGETS = {
 }
 
 # Adjusted comorbidity HRs applied once on odds scale (COVID_PARAMETER_REVIEW.md Sec. 3)
+# Endpoint note for CKD (preCond 3): OpenSAFELY (Williamson et al. 2020, 10.1038/s41586-020-2521-4)
+# estimated population-level COVID-19 *death* HR 1.33 (1.28-1.40) for eGFR 30-60 (not hospitalization
+# directly); 1.35 is used here as a hospitalization proxy alongside Kompaniyets 2021 in-hospital
+# mortality aRR 1.21 (captured via COMORB_HR_DEATH = 1.20).
 COMORB_HR_HOSP = {
     "0": 1.00,  # healthy
     "1": 1.60,  # diabetes
     "2": 1.30,  # cardiovascular disease
-    "3": 1.35,  # CKD (without dialysis)
+    "3": 1.35,  # CKD without dialysis (proxy from OpenSAFELY eGFR 30-60 death HR; see note above)
     "4": 1.55,  # COPD / chronic respiratory
 }
 COMORB_HR_DEATH = {
@@ -100,6 +111,33 @@ DEATH_LOS_AGE_MULT = {
 SEX_HOSP = {"F": 0.869565, "M": 1.130435}
 SEX_ICU = {"F": 0.851064, "M": 1.148936}
 SEX_DEATH = {"F": 0.947867, "M": 1.052133}
+
+# Precomputed band comorbidity weights and male shares from the Szeged synthetic population
+# (`inputRealExample/agents1.json`, sha256 12fa0844c8e99ed7f41c7852f642bf6470cd73584113130fa24b088522567985,
+# non-tourist residents with typeID != 9). Embedded so clean clones without the untracked
+# `agents1.json` can still regenerate all 36 committed JSONs byte-for-byte.
+SZEGED_AGENTS1_WEIGHTS = {
+    "0-4":   {"0": 1.0, "1": 0.0, "2": 0.0, "3": 0.0, "4": 0.0},
+    "5-14":  {"0": 1.0, "1": 0.0, "2": 0.0, "3": 0.0, "4": 0.0},
+    "15-29": {"0": 0.968101304369893, "1": 0.010125361620057859, "2": 0.010480637466375679,
+              "3": 0.007866822311323149, "4": 0.0034258742323504034},
+    "30-59": {"0": 0.733270574508426, "1": 0.09087654631999045, "2": 0.0924278384004455,
+              "3": 0.05868392092388062, "4": 0.024741119847257395},
+    "60-69": {"0": 0.3507064519316273, "1": 0.23841517636597173, "2": 0.23742713170635313,
+              "3": 0.13778282778381584, "4": 0.03566841221223199},
+    "70-79": {"0": 0.9246657653597716, "1": 0.023809523809523808, "2": 0.024109959441189724,
+              "3": 0.02050473186119874, "4": 0.006910019528316058},
+    "80+":   {"0": 1.0, "1": 0.0, "2": 0.0, "3": 0.0, "4": 0.0},
+}
+SZEGED_AGENTS1_MALE_SHARE = {
+    "0-4":   0.4966334894613583,
+    "5-14":  0.49190460194827007,
+    "15-29": 0.4981474902299142,
+    "30-59": 0.500881717293592,
+    "60-69": 0.5023713071830846,
+    "70-79": 0.49519302989334535,
+    "80+":   0.5018505667360629,
+}
 
 
 def odds_scale(p: float, hr: float) -> float:
@@ -342,7 +380,10 @@ def build_state_list(band_name: str, precond: str, p_asym: float, h_cond: float,
 def main():
     parser = argparse.ArgumentParser(description="Generate grounded PanSim progression matrices")
     parser.add_argument("--agents", default="inputRealExample/agents1.json",
-                        help="Synthetic population file used to compute band precondition prevalences")
+                        help="Synthetic population file used to compute band precondition prevalences "
+                             "(falls back to embedded Szeged agents1.json weights if absent)")
+    parser.add_argument("--use-embedded-weights", action="store_true",
+                        help="Use embedded Szeged agents1.json prevalence weights without reading --agents")
     parser.add_argument("--out", default="inputConfigFiles/progressions_grounded",
                         help="Output directory for transition_config.json and transition_illness*.json")
     parser.add_argument("--i2-infectious", type=float, default=0.45,
@@ -351,7 +392,15 @@ def main():
 
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
-    weights, male_share = measure_population_weights(Path(args.agents), skip_tourists=True)
+    agents_path = Path(args.agents)
+    if args.use_embedded_weights or not agents_path.exists():
+        if not args.use_embedded_weights:
+            print(f"Note: {agents_path} not found; using embedded Szeged agents1.json prevalence weights "
+                  "(sha256 12fa0844c8e99ed7...).")
+        weights = SZEGED_AGENTS1_WEIGHTS
+        male_share = SZEGED_AGENTS1_MALE_SHARE
+    else:
+        weights, male_share = measure_population_weights(agents_path, skip_tourists=True)
 
     transition_matrices_index = []
     print(f"{'Band':<7} {'PopComorb':>9} {'TargetIHR':>10} {'AchievIHR':>10} {'TargetIFR':>10} {'AchievIFR':>10} {'HealthyH':>9} {'HealthyMu':>9}")
