@@ -9,7 +9,12 @@
 
 class BasicAgentMeta {
 public:
-    static constexpr uint8_t NUM_SCALING_SLOTS = 8;
+    // Compact semantic scaling slots per strain:
+    //   slot 0 = symptomatic transition (I1, state 2)
+    //   slot 1 = hospitalization transition (I3/I4, states 4 & 5)
+    //   slot 2 = death-given-ICU transition (I6_h, state 7)
+    // All other states use the baseline age/sex/precondition multiplier (scalingAgeSex).
+    static constexpr uint8_t NUM_SCALING_SLOTS = 3;
 
 private:
     class AgeInterval {

@@ -25,10 +25,10 @@ public:
     unsigned hospitalizedUntilTimestamp = 0;
     unsigned immunizationTimestamp = 0;
     unsigned recoveredTimestamp = std::numeric_limits<unsigned>::max();
+    unsigned variant = 0;
     uint8_t immunizationCount = 0;
     uint8_t vaccineProduct = 0;
     int8_t infectorState = -1;
-    unsigned variant = 0;
     uint8_t infectedCount = 0;
     char worstState = 0;
     friend std::ostream& operator<<(std::ostream& os, const AgentStats& s);

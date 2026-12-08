@@ -17,13 +17,12 @@ class DynamicPPState {
     float breakthroughInfMultiplier = 1.0f;
     float ageTransmissionMultiplier = 1.0f;
     unsigned progressionID = 0;
-
-    char state = 0;// a number
+    float susceptible[MAX_STRAINS] = {0.0f};
+    char state = 0;// a number (must precede daysBeforeNextState for ctor init order)
     int8_t pendingNextState = -1;
     bool pendingIsBad = false;
-    short daysBeforeNextState = -1;
-    float susceptible[MAX_STRAINS] = {0.0f};
     uint8_t variant = 0;
+    short daysBeforeNextState = -1;
 
     static HD ProgressionMatrix& getTransition(unsigned progressionID_p);
 
@@ -48,7 +47,10 @@ public:
         unsigned tracked,
         unsigned timeStep,
         float icuScaling = 1.0f,
-        float deathScalingTotal = 1.0f);
+        float deathAgentScaling = 1.0f,
+        float variantScaling = 1.0f,
+        float deathVariantScaling = 1.0f,
+        bool oddsScaleVariant = false);
     [[nodiscard]] char HD getStateIdx() const { return state; }
     [[nodiscard]] states::WBStates HD getWBState() const;
     void HD setInfectious(float inf) { infectious = inf; }

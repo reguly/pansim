@@ -85,6 +85,7 @@ public:
     std::vector<float> diseaseProgressionSymptScaling;
     std::vector<float> diseaseProgressionICUScaling;
     std::vector<float> diseaseProgressionDeathScaling;
+    bool oddsScaleVariant = false;
     Timehandler simTime;
     thrust::device_vector<bool> healthcareWorker;
     unsigned healthcareWorkerCount;
@@ -120,6 +121,9 @@ public:
             ("diseaseProgressionDeathScaling",
             "disease progression scaling for death (I6_h -> D1) for original strain and variants ",
             cxxopts::value<std::string>()->default_value("1.0,1.03,1.3,0.6,0.6"))
+            ("variantSeverityMode",
+            "how variant severity multipliers scale baseline probabilities: linear (default) or odds",
+            cxxopts::value<std::string>()->default_value("linear"))
             ("startDay",
             "day of the week to start the simulation with (Monday is 0) ",
             cxxopts::value<unsigned>()->default_value("2"))

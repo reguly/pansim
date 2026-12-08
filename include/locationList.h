@@ -140,7 +140,7 @@ public:
                 bool& infectionAtLocation = thrust::get<7>(tuple);
                 unsigned& newlyInfectedAgent = thrust::get<8>(tuple);
                 float susc = ppstate.getSusceptible(variant);
-                if (susc > 0.0f && infectionRatio > 0.0f) {
+                if (susc > 0.0f) {
                     float prob = infectionRatio * susc;
                     if (traitSusceptibility != nullptr && prob > 0.0f && prob < 1.0f) {
                         float w = traitSusceptibility[agentID];

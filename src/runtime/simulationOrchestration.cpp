@@ -314,6 +314,8 @@ void Simulation<PositionType,
         deathScaling[i] = diseaseProgressionDeathScaling[i];
     }
 
+    const bool oddsScaleLocal = oddsScaleVariant;
+
     thrust::for_each(
         thrust::make_zip_iterator(thrust::make_tuple(
             ppstates.begin(),
@@ -327,7 +329,7 @@ void Simulation<PositionType,
             agentStats.end(),
             diagnosed.end(),
             thrust::make_counting_iterator<unsigned>(0) + ppstates.size())),
-        [timestamp, tracked, progressionScaling, symptScaling, icuScaling, deathScaling, timeStepL] HD(
+        [timestamp, tracked, progressionScaling, symptScaling, icuScaling, deathScaling, timeStepL, oddsScaleLocal] HD(
             thrust::tuple<PPState&, AgentMeta&, AgentStats&, bool&, unsigned> tup) {
             auto& ppstate = thrust::get<0>(tup);
             auto& meta = thrust::get<1>(tup);
@@ -349,9 +351,8 @@ void Simulation<PositionType,
                 // I6_h -> D1 / R_h (death-given-ICU scaling; preserves immunity and sex scaling in meta slot 7)
                 progScaling = deathScaling[var];
             }
-            const float deathTotal = meta.getScalingSymptoms(var, 7) * deathScaling[var];
             bool recovered = ppstate.update(
-                meta.getScalingSymptoms(var, static_cast<uint8_t>(st)) * progScaling,
+                meta.getScalingSymptoms(var, static_cast<uint8_t>(st)),
                 agentStat,
                 meta,
                 timestamp,
@@ -359,7 +360,10 @@ void Simulation<PositionType,
                 tracked,
                 timeStepL,
                 icuMult,
-                deathTotal);
+                meta.getScalingSymptoms(var, 7),
+                progScaling,
+                deathScaling[var],
+                oddsScaleLocal);
             if (recovered) {
                 diagnosed = false;
             }
@@ -478,6 +482,16 @@ Simulation<PositionType,
     diseaseProgressionSymptScaling = splitStringFloat(result["diseaseProgressionSymptScaling"].as<std::string>(), ',');
     diseaseProgressionICUScaling = splitStringFloat(result["diseaseProgressionICUScaling"].as<std::string>(), ',');
     diseaseProgressionDeathScaling = splitStringFloat(result["diseaseProgressionDeathScaling"].as<std::string>(), ',');
+    {
+        const std::string sevMode = result["variantSeverityMode"].as<std::string>();
+        if (sevMode == "linear") {
+            oddsScaleVariant = false;
+        } else if (sevMode == "odds") {
+            oddsScaleVariant = true;
+        } else {
+            throw CustomErrors("Invalid --variantSeverityMode '" + sevMode + "' (expected 'linear' or 'odds')");
+        }
+    }
     diagnosticLevel = result["diags"].as<unsigned>();
     setupHospitalizations(result);
 #if THRUST_DEVICE_SYSTEM == THRUST_DEVICE_SYSTEM_OMP

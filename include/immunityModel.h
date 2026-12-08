@@ -181,16 +181,6 @@ inline HD ImmunityOutcome evaluateForVariant(const ImmunityConfig& cfg,
 
     float ve0Inf = lerpF(cfg.protInf[idxDiff], cfg.protInf[idxSim], match);
     float wInf = lerpF(cfg.protInfWaning[idxDiff], cfg.protInfWaning[idxSim], match);
-    if (exactSameStrain && (isCase1 || isCase3)) {
-        if (cfg.sameStrainProtection > ve0Inf) {
-            ve0Inf = cfg.sameStrainProtection;
-        }
-        if (cfg.sameStrainWaning >= 0.0f) {
-            wInf = cfg.sameStrainWaning;
-        } else {
-            wInf = cfg.protInfWaning[idxSim];
-        }
-    }
 
     float ve0Sympt = lerpF(cfg.protSympt[idxDiff], cfg.protSympt[idxSim], match);
     float wSympt = lerpF(cfg.protSymptWaning[idxDiff], cfg.protSymptWaning[idxSim], match);
@@ -215,9 +205,6 @@ inline HD ImmunityOutcome evaluateForVariant(const ImmunityConfig& cfg,
     if (age >= 65 && cfg.veAge65Multiplier != 1.0f) {
         scaleMult *= cfg.veAge65Multiplier;
     }
-    if (halfDose) {
-        scaleMult *= 0.5f;
-    }
 
     ve0Inf *= scaleMult;
     ve0Sympt *= scaleMult;
@@ -230,10 +217,29 @@ inline HD ImmunityOutcome evaluateForVariant(const ImmunityConfig& cfg,
     float flHosp = cfg.floorHosp * scaleMult;
 
     float vsInf = evalWanedVE(ve0Inf, wInf, flInf, weeks, cfg.exponentialWaning);
+    if (exactSameStrain && (isCase1 || isCase3)) {
+        // Keep the stronger of the exact same-strain curve and the matched tier curve
+        // so homologous protection never falls below heterologous/similar protection.
+        float wSame = (cfg.sameStrainWaning >= 0.0f) ? cfg.sameStrainWaning : cfg.protInfWaning[idxSim];
+        float vsInfSame = evalWanedVE(cfg.sameStrainProtection * scaleMult, wSame, flInf, weeks, cfg.exponentialWaning);
+        if (vsInfSame > vsInf) {
+            vsInf = vsInfSame;
+        }
+    }
     float vsSympt = evalWanedVE(ve0Sympt, wSympt, flSympt, weeks, cfg.exponentialWaning);
     float vsHosp = evalWanedVE(ve0Hosp, wHosp, flHosp, weeks, cfg.exponentialWaning);
     float vsTrans = evalWanedVE(ve0Trans, wTrans, 0.0f, weeks, cfg.exponentialWaning);
-    float vsDeathHosp = evalWanedVE(ve0DeathHosp, wHosp, flHosp * 0.5f, weeks, cfg.exponentialWaning);
+    float vsDeathHosp = evalWanedVE(ve0DeathHosp, wHosp, 0.0f, weeks, cfg.exponentialWaning);
+
+    // Partial 1st-dose protection (< 4 weeks) halves the waned VE (matches main's linear-mode
+    // (ve0 - w*weeks)/2 and is identical in exponential mode).
+    if (halfDose) {
+        vsInf *= 0.5f;
+        vsSympt *= 0.5f;
+        vsHosp *= 0.5f;
+        vsTrans *= 0.5f;
+        vsDeathHosp *= 0.5f;
+    }
 
     // Ensure logical hierarchy VE_hosp >= VE_sympt >= VE_inf so conditional progression multipliers stay in (0, 1].
     if (vsSympt < vsInf) vsSympt = vsInf;

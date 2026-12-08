@@ -9,9 +9,14 @@ MultiBadMatrix::NextStates::NextStates(unsigned _badCount,
     thrust::pair<unsigned, float>* _neutral)
     : neutralCount(_neutralCount), badCount(_badCount), neutral(_neutral), bad(_bad) {}
 
-thrust::pair<unsigned, bool> HD MultiBadMatrix::NextStates::selectNext(float scalingSypmtons, float icuScaling) const {
-    if (neutralCount == 0) { scalingSypmtons = 1.0f; }
+thrust::pair<unsigned, bool> HD MultiBadMatrix::NextStates::selectNext(
+    float scalingSypmtons, float icuScaling, float variantScaling, bool oddsScaleVariant) const {
+    if (neutralCount == 0) {
+        scalingSypmtons = 1.0f;
+        variantScaling = 1.0f;
+    }
     if (scalingSypmtons < 0.0f) { scalingSypmtons = 0.0f; }
+    if (variantScaling < 0.0f) { variantScaling = 0.0f; }
     if (icuScaling < 0.0f) { icuScaling = 0.0f; }
 
     double random = RandomGenerator::randomUnit();
@@ -22,7 +27,14 @@ thrust::pair<unsigned, bool> HD MultiBadMatrix::NextStates::selectNext(float sca
         badSumBase += static_cast<double>(bad[i].second);
     }
 
-    double scaledBadTotal = badSumBase * static_cast<double>(scalingSypmtons);
+    double pVar = badSumBase;
+    if (oddsScaleVariant && variantScaling != 1.0f && pVar > 0.0 && pVar < 1.0) {
+        double v = static_cast<double>(variantScaling);
+        pVar = (v * pVar) / (1.0 - pVar + v * pVar);
+    } else {
+        pVar *= static_cast<double>(variantScaling);
+    }
+    double scaledBadTotal = pVar * static_cast<double>(scalingSypmtons);
     if (neutralCount == 0 && badCount > 0) {
         scaledBadTotal = 1.0;
     }
@@ -187,8 +199,14 @@ MultiBadMatrix* MultiBadMatrix::upload() const {
 #endif
 
 thrust::tuple<unsigned, int, bool> HD MultiBadMatrix::calculateNextState(
-    unsigned currentState, float scalingSymptons, int variant, float icuScaling) const {
-    thrust::pair<unsigned, bool> ret = transitions[currentState].selectNext(scalingSymptons, icuScaling);
+    unsigned currentState,
+    float scalingSymptons,
+    int variant,
+    float icuScaling,
+    float variantScaling,
+    bool oddsScaleVariant) const {
+    thrust::pair<unsigned, bool> ret =
+        transitions[currentState].selectNext(scalingSymptons, icuScaling, variantScaling, oddsScaleVariant);
     unsigned nextState = ret.first;
     int days = lengths[nextState].calculateDays(variant);
     return thrust::make_tuple(nextState, days, ret.second);

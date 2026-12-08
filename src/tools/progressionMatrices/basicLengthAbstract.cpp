@@ -3,7 +3,10 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <iostream>
 #include <limits>
+#include <set>
+#include <utility>
 
 namespace {
 
@@ -88,6 +91,17 @@ double BasicLengthAbstract::LengthOfState::calculateModifiedP(float avgLengthVal
     // Truncated geometric on {1..maxD} has strictly decreasing mean from (maxD+1)/2 (p->0+) to 1.0 (p=1).
     const double maxUniformMean = 0.5 * static_cast<double>(maxD + 1);
     if (target >= maxUniformMean - 1e-9) {
+        if (target > maxUniformMean + 1e-6) {
+            static std::set<std::pair<int, int>> warnedPairs;
+            const auto key = std::make_pair(static_cast<int>(std::llround(target * 100.0)), maxD);
+            if (warnedPairs.insert(key).second) {
+                std::cerr << "Warning: truncated geometric duration avgLength=" << target
+                          << " exceeds maximum achievable mean (maxlength+1)/2=" << maxUniformMean
+                          << " for maxlength=" << maxD
+                          << "; clamping to uniform on {1.." << maxD
+                          << "} (increase maxlength or set shape > 1.0).\n";
+            }
+        }
         return 0.0; // signal uniform on {0, ..., maxD-1}
     }
     double lo = 1e-12;

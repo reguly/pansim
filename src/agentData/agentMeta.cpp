@@ -113,32 +113,35 @@ BasicAgentMeta::BasicAgentMeta(char gender, unsigned age, std::string preConditi
 
     for (uint8_t v = 0; v < MAX_STRAINS; ++v) {
         breakthroughInfScaling[v] = 1.0f;
-        for (uint8_t s = 0; s < NUM_SCALING_SLOTS; ++s) {
-            float base = scalingAgeSex;
-            if (s == 4 || s == 5) {
-                base = scalingAgeSexHosp;
-            } else if (s == 7) {
-                base = scalingAgeSexDeath;
-            }
-            scalingSymptoms[v * NUM_SCALING_SLOTS + s] = base;
-        }
+        scalingSymptoms[v * NUM_SCALING_SLOTS + 0] = scalingAgeSex;
+        scalingSymptoms[v * NUM_SCALING_SLOTS + 1] = scalingAgeSexHosp;
+        scalingSymptoms[v * NUM_SCALING_SLOTS + 2] = scalingAgeSexDeath;
     }
 }
 
 void HD BasicAgentMeta::setScalingSymptoms(float scaling, uint8_t state, uint8_t variant) {
-    uint8_t slot = state < NUM_SCALING_SLOTS ? state : (NUM_SCALING_SLOTS - 1);
-    float base = scalingAgeSex;
-    if (slot == 4 || slot == 5) {
-        base = scalingAgeSexHosp;
-    } else if (slot == 7) {
-        base = scalingAgeSexDeath;
+    if (variant >= MAX_STRAINS) return;
+    if (state == 2) {
+        scalingSymptoms[variant * NUM_SCALING_SLOTS + 0] = scalingAgeSex * scaling;
+    } else if (state == 4 || state == 5) {
+        scalingSymptoms[variant * NUM_SCALING_SLOTS + 1] = scalingAgeSexHosp * scaling;
+    } else if (state == 7) {
+        scalingSymptoms[variant * NUM_SCALING_SLOTS + 2] = scalingAgeSexDeath * scaling;
     }
-    scalingSymptoms[variant * NUM_SCALING_SLOTS + slot] = base * scaling;
 }
 
 float HD BasicAgentMeta::getScalingSymptoms(uint8_t variant, uint8_t state) const {
-    uint8_t slot = state < NUM_SCALING_SLOTS ? state : (NUM_SCALING_SLOTS - 1);
-    return scalingSymptoms[variant * NUM_SCALING_SLOTS + slot];
+    if (variant >= MAX_STRAINS) return scalingAgeSex;
+    if (state == 2) {
+        return scalingSymptoms[variant * NUM_SCALING_SLOTS + 0];
+    }
+    if (state == 4 || state == 5) {
+        return scalingSymptoms[variant * NUM_SCALING_SLOTS + 1];
+    }
+    if (state == 7) {
+        return scalingSymptoms[variant * NUM_SCALING_SLOTS + 2];
+    }
+    return scalingAgeSex;
 }
 
 void HD BasicAgentMeta::setBreakthroughInfScaling(float scaling, uint8_t variant) {

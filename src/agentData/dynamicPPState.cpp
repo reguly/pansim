@@ -264,11 +264,26 @@ bool HD DynamicPPState::update(float scalingSymptoms,
     unsigned tracked,
     unsigned timeStep,
     float icuScaling,
-    float deathScalingTotal) {
+    float deathAgentScaling,
+    float variantScaling,
+    float deathVariantScaling,
+    bool oddsScaleVariant) {
     if (daysBeforeNextState == -2) {
         // First midnight after infection: draw stay d in {0..maxD-1} representing d+1 days.
-        // If d == 0, transition on this midnight; if d > 0, decrement by 1 for Day 0 and wait d more midnights.
+        // If infected during the day (elapsed < 1 full day at first midnight), probabilistically add 1 day
+        // with probability deficit = 1 - elapsedFrac so continuous E duration is unbiased for daytime transmission.
+        // Midnight seeding (ExposeToMutation) has elapsed == stepsPerDay -> deficit == 0 (no extra RNG draw).
         int drawn = getTransition(progressionID).calculateJustDays(state, variant);
+        const unsigned stepsPerDay = (timeStep > 0u) ? (24u * 60u / timeStep) : 144u;
+        if (stats.infectedTimestamp != 0xffffffffu && simTime > stats.infectedTimestamp) {
+            const unsigned elapsedSteps = simTime - stats.infectedTimestamp;
+            if (elapsedSteps < stepsPerDay) {
+                const double deficit = 1.0 - static_cast<double>(elapsedSteps) / static_cast<double>(stepsPerDay);
+                if (RandomGenerator::randomUnit() < deficit) {
+                    ++drawn;
+                }
+            }
+        }
         if (drawn > 0) {
             daysBeforeNextState = static_cast<short>(drawn - 1);
             return false;
@@ -296,7 +311,8 @@ bool HD DynamicPPState::update(float scalingSymptoms,
             pendingIsBad = false;
             nextDays = trans.calculateJustDays(nextState, variant);
         } else {
-            auto tmp = trans.calculateNextState(state, scalingSymptoms, variant, icuScaling);
+            auto tmp = trans.calculateNextState(
+                state, scalingSymptoms, variant, icuScaling, variantScaling, oddsScaleVariant);
             nextState = thrust::get<0>(tmp);
             nextDays = thrust::get<1>(tmp);
             isBad = thrust::get<2>(tmp);
@@ -307,7 +323,8 @@ bool HD DynamicPPState::update(float scalingSymptoms,
         // pre-sample its outcome now (immunity & variant scaling are invariant while infected)
         // so fatal and survivor trajectories draw from their respective duration distributions.
         if (trans.stateHasDeathLength(nextState)) {
-            auto exitPick = trans.transitions[nextState].selectNext(deathScalingTotal);
+            auto exitPick = trans.transitions[nextState].selectNext(
+                deathAgentScaling, 1.0f, deathVariantScaling, oddsScaleVariant);
             pendingNextState = static_cast<int8_t>(exitPick.first);
             pendingIsBad = exitPick.second;
             nextDays = pendingIsBad
