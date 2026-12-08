@@ -46,37 +46,33 @@
 - [x] Write `CODE_AUDIT_FINDINGS.md` and `IMPLEMENTATION_PLAN.md`
 
 ### Phase 1: Core Bug Fixes & Structural Disease Model C++ Implementation
-- [ ] Fix `BasicAgentMeta` (`8*MAX_STRAINS` slots, `MIN(7, state)`, `ageSusceptibility`, separate `sexHospScaling`/`sexDeathScaling`, `breakthroughInfScaling[MAX_STRAINS]`)
-- [ ] Fix `ProgressionType` strict weak ordering at boundary ages
-- [ ] Fix `BasicLengthAbstract::LengthOfState` (exact support `[0, round(max)-1]`, guaranteed monotonic bisection calibration, optional discrete gamma `shape`, optional `deathAvgLength` for `I6_h`)
-- [ ] Fix `MultiBadMatrix::NextStates::selectNext` (zero-NaN guard, proportional bad-edge normalization, orthogonal `icuScaling` for `I3/I4`)
-- [ ] Update `DynamicPPState` (remove hardcoded `variant >= 3` hack, fix `E` first-midnight residence continuity, fix CUDA `sizeof(WBStates)` & `infectedTMP`, add `shedMultiplier` + `breakthroughInfMultiplier`, record `symptomOnsetTimestamp`)
-- [ ] Update `Simulation::updateAgents` (decoupled single-step `symptScaling`, `hospScaling`, `icuScaling`, `deathScaling`; stop dividing out `meta.getScalingSymptoms` at `I6_h`)
-- [ ] Upgrade `Immunization` (`immunization.h` & `immunizationRuntime.cpp`): clamped VE with floors, exponential waning mode, `7x7` graded cross-protection matrix + waning same-strain protection, breakthrough infectiousness `1 - VEI`, death-given-hosp RRR, optional vaccine product mix & 65+ VE scaling, hybrid `similar` fix
-- [ ] Port overdispersion & tracing from `superspreader` (`gammaMeanOne`, `--sheddingShape`, `--traitShape`, `ExposeToMutation` seeding, `--infectionTrace`, `--episodeTrace`, `seasonalityMultiplier` day-600 OOB fix)
-- [ ] Verify clean CPU + CUDA GPU compilation (`cmake` + `make`)
+- [x] Fix `BasicAgentMeta` (`8*MAX_STRAINS` slots, `MIN(7, state)`, `ageSusceptibility`, separate `sexHospScaling`/`sexDeathScaling`, `breakthroughInfScaling[MAX_STRAINS]`)
+- [x] Fix `ProgressionType` strict weak ordering at boundary ages
+- [x] Fix `BasicLengthAbstract::LengthOfState` (exact support `[0, round(max)-1]`, guaranteed monotonic bisection calibration, optional discrete gamma `shape`, optional `deathAvgLength` for `I6_h`)
+- [x] Fix `MultiBadMatrix::NextStates::selectNext` (zero-NaN guard, proportional bad-edge normalization, orthogonal `icuScaling` for `I3/I4`)
+- [x] Update `DynamicPPState` (remove hardcoded `variant >= 3` hack, fix `E` first-midnight residence continuity, fix CUDA `sizeof(WBStates)` & `infectedTMP`, add `shedMultiplier` + `breakthroughInfMultiplier`, record `symptomOnsetTimestamp`)
+- [x] Update `Simulation::updateAgents` (decoupled single-step `symptScaling`, `hospScaling`, `icuScaling`, `deathScaling`; stop dividing out `meta.getScalingSymptoms` at `I6_h`)
+- [x] Upgrade `Immunization` (`immunization.h` & `immunizationRuntime.cpp` + `include/immunityModel.h`): clamped VE with floors, exponential waning mode, `7x7` graded cross-protection matrix + waning same-strain protection, breakthrough infectiousness `1 - VEI`, death-given-hosp RRR, optional vaccine product mix & 65+ VE scaling, hybrid `similar` fix
+- [x] Port overdispersion & tracing from `superspreader` (`gammaMeanOne`, `--sheddingShape`, `--traitShape`, `ExposeToMutation` seeding, `--infectionTrace`, `--episodeTrace`, `seasonalityMultiplier` day-600 OOB fix)
+- [x] Verify clean CPU + CUDA GPU compilation (`cmake` + `ninja`, local SM_89 & `cl` SM_70/80)
 
 ### Phase 2: Grounded Parameter & Transition Matrix Generation
-- [ ] Implement `scripts/generate_grounded_transitions.py` generating `inputConfigFiles/progressions_grounded/`
-- [ ] Create `inputConfigFiles/parameters_grounded.json` and `inputConfigFiles/grounded_disease_args.json`
-- [ ] Verify mathematical consistency of generated transition matrices against `severity_recommended_parameters_ages.csv` and `pansim_parameter_recommendations.csv`
+- [x] Implement `scripts/generate_grounded_transitions.py` generating `inputConfigFiles/progressions_grounded/`
+- [x] Create `inputConfigFiles/parameters_grounded.json` and `inputConfigFiles/grounded_disease_args.json`
+- [x] Verify mathematical consistency of generated transition matrices against `severity_recommended_parameters_ages.csv` and `pansim_parameter_recommendations.csv`
 
 ### Phase 3: Automated Verification Test Suite (Tier 1 C++ Unit + Tier 2 Emergent Epidemiological)
-- [ ] Implement `test/disease/diseaseUnitTests.cpp` (registered in `test/CMakeLists.txt` as `disease_unit`)
-- [ ] Implement `test/disease/verify_disease_model.py` (registered in `test/CMakeLists.txt` as `disease_emergent`):
-  - Empirical state durations by strain & age band
-  - Empirical age- & comorbidity- & sex-stratified IHR, IFR, P(sympt), P(ICU|hosp), P(death|ICU) across WT, Alpha, Delta, BA.1
-  - Empirical VE_inf, VE_sympt, VE_hosp, VE_death|hosp, waning curves, cross-protection, and VEI
-  - Emergent $R_0$, serial interval, generation interval, presymptomatic share, child/adult AR ratio, and offspring dispersion $k_{\text{ML}}$ / $k_{\text{MoM}}$ via `--infectionTrace`
-- [ ] Run full CTest suite (CPU + GPU) and record verification scorecard
+- [x] Implement `test/disease/diseaseUnitTests.cpp` (registered in `test/CMakeLists.txt` as `disease_unit` — 58/58 PASS)
+- [x] Implement `test/disease/verify_disease_model.py` (registered in `test/CMakeLists.txt` as `disease_emergent` — 38/38 PASS)
+- [x] Run verification suite on CPU & GPU and record scorecard in `disease_parameter_review/data/verification_scorecard.json`
 
 ### Phase 4: Cluster Runs (`cl`), Uncertainty/Sensitivity Analysis & Hungarian Benchmark
-- [ ] Build `disease-model-grounding` on `cl` cluster (GPU node)
-- [ ] Calibrate `infectionCoefficient` (`-k`) to emergent WT $R_0 = 2.5$ (with and without `sheddingShape = 0.30`)
-- [ ] Run OAT + Latin Hypercube global sensitivity sweep across literature priors on `cl` GPUs
-- [ ] Compute PRCC / standardized sensitivity indices & uncertainty envelopes; document in `SENSITIVITY_AND_UNCERTAINTY.md`
-- [ ] Run exploratory Hungarian 2020–2022 multi-wave benchmark against `korona_hun.xlsx` and `Full_reconstruction_2026-09-26.xlsx`; diagnose disease-model vs population/behaviour residuals in `HUNGARIAN_BENCHMARK.md`
+- [x] Build `disease-model-grounding` on `cl` cluster (`sm_70;sm_80` GPU binary)
+- [x] Calibrate `infectionCoefficient` (`-k`) to emergent WT $R_0 = 2.5$ (`0.00125` homog vs `0.00170` with `sheddingShape = 0.30`)
+- [x] Run OAT (99 runs) + Latin Hypercube (96 runs) global sensitivity sweep across literature priors on `cl` GPUs
+- [x] Compute PRCC / standardized sensitivity indices & uncertainty envelopes; document in `SENSITIVITY_AND_UNCERTAINTY.md`
+- [x] Run exploratory Hungarian 2020–2022 multi-wave benchmark (32 runs) against `korona_hun.xlsx` (plus caveated ODE reconstruction reference); document in `HUNGARIAN_BENCHMARK.md`
 
 ### Phase 5: Final Documentation & Handoff
-- [ ] Update `PROGRESS.md` with complete commit log, reproduction commands, and Stage 2 handoff notes
-- [ ] Ensure all tests pass cleanly and git branch is clean and well-structured
+- [x] Write `PROGRESS.md` with complete commit log, reproduction commands, and Stage 2 handoff notes
+- [x] Ensure all tests pass cleanly and git branch is clean and well-structured

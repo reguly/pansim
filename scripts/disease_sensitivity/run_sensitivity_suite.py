@@ -244,11 +244,12 @@ def build_benchmark_tasks(base_k: float, reps: int) -> list:
                 "vaccineProductRelVE": "1.0,1.0,0.86,0.72,0.55",
             },
         }),
-        ("grounded_fitted_trans", "Grounded biology (fixed durations/severity/immunity/VEI/k=0.3) + effective variant transmissibility", {
+        ("grounded_effective_omicron", "Grounded biology + HUN-VE mix + effective Alpha/Omicron severity/trans within literature ranges", {
             "legacy": False,
-            "k": base_k * 0.88,
+            "k": base_k,
             "cli": {
-                "infectiousnessMultiplier": "1.0,1.75,2.15,2.60,3.60,4.80,4.80",
+                "infectiousnessMultiplier": "1.0,1.75,1.80,2.00,2.50,3.20,3.20",
+                "diseaseProgressionScaling": "1.0,1.60,2.10,0.45,0.42,0.55,0.55",
                 "vaccineProductShares": "0.53,0.16,0.12,0.15,0.04",
                 "vaccineProductRelVE": "1.0,1.0,0.86,0.72,0.55",
             },

@@ -44,11 +44,22 @@ def parse_pansim_stdout(text: str) -> list:
             header = parts
             continue
         if header is not None and len(parts) >= len(header):
+            # Must start with integer S count
             try:
-                vals = [int(parts[i]) for i in range(len(header))]
+                int(parts[0])
             except ValueError:
                 continue
-            rows.append(dict(zip(header, vals)))
+            row = {}
+            for i, col in enumerate(header):
+                val = parts[i]
+                if "," in val:
+                    row[col] = val
+                else:
+                    try:
+                        row[col] = int(val)
+                    except ValueError:
+                        row[col] = val
+            rows.append(row)
     return rows
 
 

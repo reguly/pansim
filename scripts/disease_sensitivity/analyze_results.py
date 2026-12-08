@@ -114,60 +114,154 @@ def load_shards(results_dir: Path, prefix: str) -> list:
     return rows
 
 
+def _read_xlsx_rows_stdlib(path: Path, preferred_sheet: str = None):
+    """Dependency-free XLSX sheet reader using Python stdlib zipfile + xml.etree."""
+    import xml.etree.ElementTree as ET
+    import zipfile
+    from datetime import timedelta
+
+    ns = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
+    with zipfile.ZipFile(path) as zf:
+        shared = []
+        if "xl/sharedStrings.xml" in zf.namelist():
+            root = ET.fromstring(zf.read("xl/sharedStrings.xml"))
+            for si in root.findall("m:si", ns):
+                shared.append("".join(t.text or "" for t in si.iter("{http://schemas.openxmlformats.org/spreadsheetml/2006/main}t")))
+
+        # Map sheet names to target xml paths
+        wb_root = ET.fromstring(zf.read("xl/workbook.xml"))
+        rels_root = ET.fromstring(zf.read("xl/_rels/workbook.xml.rels"))
+        rid_to_target = {}
+        for rel in rels_root:
+            rid_to_target[rel.attrib["Id"]] = rel.attrib["Target"]
+
+        sheet_target = None
+        sheets = wb_root.findall(".//m:sheets/m:sheet", ns)
+        for sh in sheets:
+            name = sh.attrib.get("name", "")
+            rid = sh.attrib.get("{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id")
+            if preferred_sheet and name == preferred_sheet:
+                sheet_target = rid_to_target.get(rid)
+                break
+        if sheet_target is None and sheets:
+            rid = sheets[0].attrib.get("{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id")
+            sheet_target = rid_to_target.get(rid)
+        if not sheet_target:
+            return []
+        if not sheet_target.startswith("xl/"):
+            sheet_target = "xl/" + sheet_target.lstrip("/")
+
+        def col_to_idx(ref: str) -> int:
+            idx = 0
+            for ch in ref:
+                if ch.isalpha():
+                    idx = idx * 26 + (ord(ch.upper()) - ord("A") + 1)
+                else:
+                    break
+            return idx - 1
+
+        sheet_root = ET.fromstring(zf.read(sheet_target))
+        rows = []
+        for row_el in sheet_root.findall(".//m:sheetData/m:row", ns):
+            cells = {}
+            max_c = -1
+            for c_el in row_el.findall("m:c", ns):
+                ref = c_el.attrib.get("r", "")
+                ci = col_to_idx(ref) if ref else (max_c + 1)
+                if ci > max_c:
+                    max_c = ci
+                ctype = c_el.attrib.get("t", "")
+                v_el = c_el.find("m:v", ns)
+                if v_el is None or v_el.text is None:
+                    val = None
+                elif ctype == "s":
+                    val = shared[int(v_el.text)]
+                elif ctype == "str" or ctype == "inlineStr":
+                    val = v_el.text
+                else:
+                    try:
+                        val = float(v_el.text)
+                    except ValueError:
+                        val = v_el.text
+                cells[ci] = val
+            if max_c >= 0:
+                rows.append([cells.get(i) for i in range(max_c + 1)])
+        return rows
+
+
+def _excel_cell_to_date(val):
+    from datetime import timedelta
+    if isinstance(val, datetime):
+        return val.date()
+    if isinstance(val, date):
+        return val
+    if isinstance(val, (int, float)) and 30000 < val < 60000:
+        return date(1899, 12, 30) + timedelta(days=int(round(val)))
+    if isinstance(val, str):
+        s = val.strip()[:10]
+        for fmt in ("%Y-%m-%d", "%Y.%m.%d", "%d/%m/%Y"):
+            try:
+                return datetime.strptime(s, fmt).date()
+            except ValueError:
+                pass
+    return None
+
+
 def load_hungarian_ground_truth(repo_root: Path):
     """Load korona_hun.xlsx and Full_reconstruction_2026-09-26.xlsx indexed by day since SIM_DAY0."""
-    try:
-        import openpyxl
-    except ImportError:
-        return None, None
-
     kh_path = repo_root / "korona_hun.xlsx"
     gt_kh = {}
     if kh_path.exists():
-        wb = openpyxl.load_workbook(kh_path, read_only=True, data_only=True)
-        ws = wb["koronahun"] if "koronahun" in wb.sheetnames else wb.active
-        it = ws.iter_rows(values_only=True)
-        hdr = [str(c).strip() if c is not None else "" for c in next(it)]
-        col_date = next((i for i, h in enumerate(hdr) if "dátum" in h.lower() or "date" in h.lower()), 0)
-        col_hosp = next((i for i, h in enumerate(hdr) if "kórházi" in h.lower()), None)
-        col_vent = next((i for i, h in enumerate(hdr) if "lélegeztet" in h.lower()), None)
-        col_dead = next((i for i, h in enumerate(hdr) if h.lower() == "elhunytak"), None)
-        for row in it:
-            dt = row[col_date]
-            if isinstance(dt, datetime):
-                dt = dt.date()
-            elif not isinstance(dt, date):
-                continue
-            day_idx = (dt - SIM_DAY0).days
-            if day_idx < 0:
-                continue
-            gt_kh[day_idx] = {
-                "hosp": float(row[col_hosp]) if col_hosp is not None and row[col_hosp] is not None else None,
-                "vent": float(row[col_vent]) if col_vent is not None and row[col_vent] is not None else None,
-                "deaths": float(row[col_dead]) if col_dead is not None and row[col_dead] is not None else None,
-            }
-        wb.close()
+        rows = _read_xlsx_rows_stdlib(kh_path, preferred_sheet="koronahun")
+        if rows:
+            hdr = [str(c).strip() if c is not None else "" for c in rows[0]]
+            col_date = next((i for i, h in enumerate(hdr) if "dátum" in h.lower() or "date" in h.lower()), 0)
+            col_hosp = next((i for i, h in enumerate(hdr) if h.lower() == "kórházi ápoltak száma"), None)
+            col_vent = next((i for i, h in enumerate(hdr) if h.lower() == "lélegeztetőgépen lévők száma"), None)
+            col_dead = next((i for i, h in enumerate(hdr) if h.lower() == "elhunytak"), None)
+            for row in rows[1:]:
+                if col_date >= len(row):
+                    continue
+                dt = _excel_cell_to_date(row[col_date])
+                if dt is None:
+                    continue
+                day_idx = (dt - SIM_DAY0).days
+                if day_idx < 0:
+                    continue
+                def get_num(idx):
+                    if idx is None or idx >= len(row) or row[idx] is None:
+                        return None
+                    try:
+                        return float(row[idx])
+                    except (ValueError, TypeError):
+                        return None
+                gt_kh[day_idx] = {
+                    "hosp": get_num(col_hosp),
+                    "vent": get_num(col_vent),
+                    "deaths": get_num(col_dead),
+                }
 
     rec_path = repo_root / "Full_reconstruction_2026-09-26.xlsx"
     gt_rec = {}
     if rec_path.exists():
-        wb = openpyxl.load_workbook(rec_path, read_only=True, data_only=True)
-        ws = wb.active
-        it = ws.iter_rows(values_only=True)
-        hdr = [str(c).strip() if c is not None else "" for c in next(it)]
-        col_date = next((i for i, h in enumerate(hdr) if "date" in h.lower()), 0)
-        col_inf = next((i for i, h in enumerate(hdr) if h.lower() == "infected"), None)
-        for row in it:
-            dt = row[col_date]
-            if isinstance(dt, datetime):
-                dt = dt.date()
-            elif not isinstance(dt, date):
-                continue
-            day_idx = (dt - SIM_DAY0).days
-            if day_idx < 0 or col_inf is None or row[col_inf] is None:
-                continue
-            gt_rec[day_idx] = float(row[col_inf])
-        wb.close()
+        rows = _read_xlsx_rows_stdlib(rec_path)
+        if rows:
+            hdr = [str(c).strip() if c is not None else "" for c in rows[0]]
+            col_date = next((i for i, h in enumerate(hdr) if "date" in h.lower()), 0)
+            col_inf = next((i for i, h in enumerate(hdr) if h.lower() == "infected"), None)
+            for row in rows[1:]:
+                if col_date >= len(row) or col_inf is None or col_inf >= len(row):
+                    continue
+                dt = _excel_cell_to_date(row[col_date])
+                if dt is None or row[col_inf] is None:
+                    continue
+                day_idx = (dt - SIM_DAY0).days
+                if day_idx < 0:
+                    continue
+                try:
+                    gt_rec[day_idx] = float(row[col_inf])
+                except (ValueError, TypeError):
+                    pass
 
     return gt_kh, gt_rec
 
