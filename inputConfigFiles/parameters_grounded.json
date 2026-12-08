@@ -1,0 +1,61 @@
+{
+  "sex": [
+    {
+      "name": "M",
+      "symptoms": 1.0,
+      "hospitalization": 1.130435,
+      "icu": 1.148936,
+      "death": 1.052133
+    },
+    {
+      "name": "F",
+      "symptoms": 1.0,
+      "hospitalization": 0.869565,
+      "icu": 0.851064,
+      "death": 0.947867
+    }
+  ],
+  "age": [
+    {
+      "from": 0,
+      "to": 15,
+      "symptoms": 1.0,
+      "transmission": 1.0,
+      "susceptibility": 0.5
+    },
+    {
+      "from": 15,
+      "to": -1,
+      "symptoms": 1.0,
+      "transmission": 1.0,
+      "susceptibility": 1.0
+    }
+  ],
+  "preCondition": [
+    {
+      "ID": "0",
+      "condition": "healthy",
+      "symptoms": 1.0
+    },
+    {
+      "ID": "1",
+      "condition": "diabetes",
+      "symptoms": 1.0
+    },
+    {
+      "ID": "2",
+      "condition": "cardiovascular",
+      "symptoms": 1.0
+    },
+    {
+      "ID": "3",
+      "condition": "chronickidney",
+      "symptoms": 1.0
+    },
+    {
+      "ID": "4",
+      "condition": "chronicobstructivepulmonary",
+      "symptoms": 1.0
+    }
+  ]
+}

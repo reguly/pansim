@@ -1,0 +1,40 @@
+{
+  "description": "Literature-grounded disease model CLI parameters for 7 Hungarian strains [WT, Alpha, Delta, BA.1, BA.2, BA.5, XBB/JN.1]. See disease_parameter_review/COVID_PARAMETER_REVIEW.md.",
+  "strains": ["WT", "Alpha", "Delta", "BA.1", "BA.2", "BA.5", "XBB_JN1"],
+  "files": {
+    "progression": "inputConfigFiles/progressions_grounded/transition_config.json",
+    "parameters": "inputConfigFiles/parameters_grounded.json"
+  },
+  "cli_args": {
+    "infectiousnessMultiplier": "1.0,1.5,1.9,2.0,2.5,3.0,3.0",
+    "diseaseProgressionSymptScaling": "1.0,1.0,1.0,0.75,0.75,0.75,0.75",
+    "diseaseProgressionScaling": "1.0,1.5,2.5,1.0,0.92,1.15,1.15",
+    "diseaseProgressionICUScaling": "1.0,1.0,1.0,0.3,0.3,0.3,0.3",
+    "diseaseProgressionDeathScaling": "1.0,1.07,1.12,0.6,0.6,0.6,0.6",
+    "sheddingShape": "0.3",
+    "waningMode": "exponential",
+    "protectionInfection": "0.85,0.45,0.80,0.40,0.88,0.65,0.90,0.65,0.92,0.75",
+    "protectionInfectionWaning": "0.008,0.018,0.015,0.060,0.010,0.045,0.006,0.016,0.006,0.020",
+    "protectionSymptomatic": "0.90,0.50,0.85,0.65,0.92,0.68,0.92,0.70,0.94,0.77",
+    "protectionSymptomaticWaning": "0.008,0.018,0.015,0.056,0.010,0.045,0.006,0.016,0.006,0.020",
+    "protectionHospitalization": "0.93,0.87,0.92,0.80,0.96,0.90,0.97,0.95,0.98,0.96",
+    "protectionHospitalizationWaning": "0.004,0.006,0.010,0.015,0.008,0.020,0.004,0.005,0.004,0.005",
+    "protectionInfectionFloor": "0.0",
+    "protectionSymptomaticFloor": "0.0",
+    "protectionHospitalizationFloor": "0.40",
+    "sameStrainProtection": "0.95",
+    "sameStrainWaning": "0.015",
+    "protectionTransmission": "0.45,0.20,0.45,0.20,0.50,0.20,0.55,0.40,0.55,0.40",
+    "protectionTransmissionWaning": "0.015,0.030,0.025,0.055,0.020,0.045,0.015,0.025,0.015,0.025",
+    "protectionDeathGivenHosp": "0.50,0.50,0.50,0.50,0.55,0.55,0.55,0.55,0.60,0.60",
+    "variantSimilarity": "0,0,0,1,1,2,3",
+    "variantSimilarMultiplier": "0,0,0,0,0,0,0",
+    "crossProtectionMatrix": "1.0,0.95,0.85,0.0,0.0,0.0,0.0,0.95,1.0,0.88,0.0,0.0,0.0,0.0,0.85,0.88,1.0,0.05,0.05,0.0,0.0,0.0,0.0,0.05,1.0,0.94,0.80,0.25,0.0,0.0,0.05,0.85,1.0,0.80,0.25,0.0,0.0,0.0,0.80,0.80,1.0,0.35,0.0,0.0,0.0,0.25,0.25,0.35,1.0",
+    "trunc": "0.58"
+  },
+  "hungarian_vaccine_mix_optional": {
+    "description": "Optional HUN-VE 1/3 Hungarian 2021 product mix (mRNA, Sputnik, AZ, Sinopharm, Janssen)",
+    "vaccineProductShares": "0.53,0.16,0.12,0.15,0.04",
+    "vaccineProductRelVE": "1.0,1.0,0.86,0.72,0.55"
+  }
+}
