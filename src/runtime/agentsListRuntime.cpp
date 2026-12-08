@@ -107,6 +107,13 @@ void AgentList<PPState, AgentMeta, Location>::initAgents(
             throw IOAgents::InvalidGender(person.sex);
         }
         agentMetaData_h.push_back(BasicAgentMeta(person.sex.front(), person.age, person.preCond));
+        PPValues_h.back().setAgeTransmissionMultiplier(agentMetaData_h.back().getAgeTransmission());
+        if (PPValues_h.back().getStateIdx() == 0) {
+            float ageSusc = agentMetaData_h.back().getAgeSusceptibility();
+            for (uint8_t v = 0; v < MAX_STRAINS; ++v) {
+                PPValues_h.back().setSusceptible(ageSusc, v);
+            }
+        }
 
         diagnosed_h.push_back(person.diagnosed);
         quarantined_h.push_back(person.diagnosed && quarantinePolicy > 0);

@@ -138,20 +138,20 @@ namespace jsond {
         template<typename T, int ID>
         T* JSONDecodableMemberBase<T, ID>::member_ptr;
 
-        template<typename T, int ID>
+        template<typename T, int ID, bool is_optional = false>
         struct JSONDecodableMemberObject : public JSONDecodableMemberBase<T, ID> {
             static_assert(__is_JSONDecodable<T>::value, "Decodable object must be subclass of JSONDecodable");
             JSONDecodableMemberObject(T* ptr, std::string name) : JSONDecodableMemberBase<T, ID>(ptr, name) {}
         };
 
-        template<typename T, typename V, int ID>
+        template<typename T, typename V, int ID, bool is_optional = false>
         struct JSONDecodableMemberArray : public JSONDecodableMemberBase<T, ID> {
             typedef V contained_type;
 
             JSONDecodableMemberArray(T* ptr, std::string name) : JSONDecodableMemberBase<T, ID>(ptr, name) {}
         };
 
-        template<typename T, int ID>
+        template<typename T, int ID, bool is_optional = false>
         struct JSONDecodableMemberPrimitive : public JSONDecodableMemberBase<T, ID> {
             JSONDecodableMemberPrimitive(T* ptr, std::string name) : JSONDecodableMemberBase<T, ID>(ptr, name) {}
         };
@@ -182,32 +182,32 @@ namespace jsond {
          Used to automatically deduce what the inner type representation for a
          member type should be.
         */
-        template<typename T, int ID, bool is_array_member = false>
+        template<typename T, int ID, bool is_array_member = false, bool is_optional = false>
         struct __deduce_impl_type;
 
-        template<typename T, int ID>
-        struct __deduce_impl_type<T, ID, false> {
+        template<typename T, int ID, bool is_optional>
+        struct __deduce_impl_type<T, ID, false, is_optional> {
             typedef typename std::conditional<::jsond::impl::__is_JSONDecodable<T>::value,
-                ::jsond::impl::JSONDecodableMemberObject<T, ID>,
-                ::jsond::impl::JSONDecodableMemberPrimitive<T, ID>>::type type;
+                ::jsond::impl::JSONDecodableMemberObject<T, ID, is_optional>,
+                ::jsond::impl::JSONDecodableMemberPrimitive<T, ID, is_optional>>::type type;
         };
 
-        template<typename T, int ID>
-        struct __deduce_impl_type<T, ID, true> {
+        template<typename T, int ID, bool is_optional>
+        struct __deduce_impl_type<T, ID, true, is_optional> {
             typedef typename std::conditional<::jsond::impl::__is_JSONDecodable<T>::value,
                 ::jsond::impl::JSONDecodableArrayValueObject<T, ID>,
                 ::jsond::impl::JSONDecodableArrayValuePrimitive<T, ID>>::type type;
         };
 
-        template<typename T, typename... Args, template<typename, typename...> class C, int ID>
-        struct __deduce_impl_type<C<T, Args...>, ID, false> {
+        template<typename T, typename... Args, template<typename, typename...> class C, int ID, bool is_optional>
+        struct __deduce_impl_type<C<T, Args...>, ID, false, is_optional> {
             typedef ::jsond::impl::
-                JSONDecodableMemberArray<C<T, Args...>, typename ::jsond::impl::__deduce_impl_type<T, ID, true>::type, ID>
+                JSONDecodableMemberArray<C<T, Args...>, typename ::jsond::impl::__deduce_impl_type<T, ID, true>::type, ID, is_optional>
                     type;
         };
 
-        template<typename T, typename... Args, template<typename, typename...> class C, int ID>
-        struct __deduce_impl_type<C<T, Args...>, ID, true> {
+        template<typename T, typename... Args, template<typename, typename...> class C, int ID, bool is_optional>
+        struct __deduce_impl_type<C<T, Args...>, ID, true, is_optional> {
             typedef ::jsond::impl::
                 JSONDecodableArrayValueArray<C<T, Args...>, typename ::jsond::impl::__deduce_impl_type<T, ID, true>::type, ID>
                     type;
@@ -215,13 +215,13 @@ namespace jsond {
 
         // XXX: std::string would be treated as an array so we explicitly
         // specialize it as a primitive
-        template<int ID>
-        struct __deduce_impl_type<std::string, ID, false> {
-            typedef ::jsond::impl::JSONDecodableMemberPrimitive<std::string, ID> type;
+        template<int ID, bool is_optional>
+        struct __deduce_impl_type<std::string, ID, false, is_optional> {
+            typedef ::jsond::impl::JSONDecodableMemberPrimitive<std::string, ID, is_optional> type;
         };
 
-        template<int ID>
-        struct __deduce_impl_type<std::string, ID, true> {
+        template<int ID, bool is_optional>
+        struct __deduce_impl_type<std::string, ID, true, is_optional> {
             typedef ::jsond::impl::JSONDecodableArrayValuePrimitive<std::string, ID> type;
         };
 
@@ -339,9 +339,24 @@ namespace jsond {
             * JSONDecodableMemberArray
             * JSONDecodableArrayValueArray
         */
-        template<typename T, typename V, int ID, template<typename, typename, int> class JSONARRAY>
-        struct __array_decoder<JSONARRAY<T, V, ID>> {
-            typedef JSONARRAY<T, V, ID> array_t;
+        template<typename T, typename V, int ID, bool is_optional>
+        struct __array_decoder<JSONDecodableMemberArray<T, V, ID, is_optional>> {
+            typedef JSONDecodableMemberArray<T, V, ID, is_optional> array_t;
+
+            static T get(const rapidjson::Value::Array& array) {
+                T container;
+
+                for (auto it = array.begin(); it != array.end(); ++it) {
+                    container.insert(std::end(container), __array_value_decoder<typename array_t::contained_type>::get(*it));
+                }
+
+                return container;
+            }
+        };
+
+        template<typename T, typename V, int ID>
+        struct __array_decoder<JSONDecodableArrayValueArray<T, V, ID>> {
+            typedef JSONDecodableArrayValueArray<T, V, ID> array_t;
 
             static T get(const rapidjson::Value::Array& array) {
                 T container;
@@ -358,38 +373,46 @@ namespace jsond {
         template<typename T>
         struct __decode_member;
 
-        template<typename T, int ID>
-        struct __decode_member<::jsond::impl::JSONDecodableMemberPrimitive<T, ID>> {
+        template<typename T, int ID, bool is_optional>
+        struct __decode_member<::jsond::impl::JSONDecodableMemberPrimitive<T, ID, is_optional>> {
             static void decode(const rapidjson::Value::Object& obj) {
-                typedef ::jsond::impl::JSONDecodableMemberPrimitive<T, ID> member_t;
+                typedef ::jsond::impl::JSONDecodableMemberPrimitive<T, ID, is_optional> member_t;
                 auto& tmpMemberName = member_t::member_name;
                 auto it = obj.FindMember(tmpMemberName.c_str());
-                assert(it != obj.end());
+                if (it == obj.end()) {
+                    if constexpr (is_optional) { return; }
+                    assert(it != obj.end());
+                }
                 *member_t::member_ptr =
                     ::jsond::impl::__primitive_value_decoder<typename member_t::member_type>::get(it->value);
             }
         };
 
-        template<typename T, int ID>
-        struct __decode_member<::jsond::impl::JSONDecodableMemberObject<T, ID>> {
+        template<typename T, int ID, bool is_optional>
+        struct __decode_member<::jsond::impl::JSONDecodableMemberObject<T, ID, is_optional>> {
             static void decode(const rapidjson::Value::Object& obj) {
-                typedef ::jsond::impl::JSONDecodableMemberObject<T, ID> member_t;
+                typedef ::jsond::impl::JSONDecodableMemberObject<T, ID, is_optional> member_t;
                 std::string& tmp = member_t::member_name;
                 auto it = obj.FindMember(tmp.c_str());
-                assert(it != obj.end());
+                if (it == obj.end()) {
+                    if constexpr (is_optional) { return; }
+                    assert(it != obj.end());
+                }
                 assert(it->value.IsObject());
                 *member_t::member_ptr = ::jsond::impl::__object_value_decoder<T>::get(it->value.GetObject());
             }
         };
 
-        template<typename T, typename V, int ID>
-        struct __decode_member<::jsond::impl::JSONDecodableMemberArray<T, V, ID>> {
+        template<typename T, typename V, int ID, bool is_optional>
+        struct __decode_member<::jsond::impl::JSONDecodableMemberArray<T, V, ID, is_optional>> {
             static void decode(const rapidjson::Value::Object& obj) {
-                typedef ::jsond::impl::JSONDecodableMemberArray<T, V, ID> member_t;
+                typedef ::jsond::impl::JSONDecodableMemberArray<T, V, ID, is_optional> member_t;
                 std::string& tmp = member_t::member_name;
                 auto it = obj.FindMember(tmp.c_str());
-                // auto it = obj.FindMember(member_t::member_name.c_str());
-                assert(it != obj.end());
+                if (it == obj.end()) {
+                    if constexpr (is_optional) { return; }
+                    assert(it != obj.end());
+                }
                 assert(it->value.IsArray());
                 *member_t::member_ptr = __array_decoder<member_t>::get(it->value.GetArray());
             }
@@ -422,6 +445,13 @@ namespace jsond {
     typedef typename ::jsond::impl::__deduce_impl_type<arg0_type, __COUNTER__>::type __##arg1_name##_decodable_member_type; \
     __##arg1_name##_decodable_member_type __##arg1_name##_decodable_member =                                                \
         __##arg1_name##_decodable_member_type(&arg1_name, #arg1_name);                                                      \
+    _ADD_TO_LIST(__##arg1_name##_decodable_member_type)
+
+#define DECODABLE_OPTIONAL_MEMBER(arg0_type, arg1_name, arg2_default)                                                                 \
+    arg0_type arg1_name = arg2_default;                                                                                               \
+    typedef typename ::jsond::impl::__deduce_impl_type<arg0_type, __COUNTER__, false, true>::type __##arg1_name##_decodable_member_type; \
+    __##arg1_name##_decodable_member_type __##arg1_name##_decodable_member =                                                          \
+        __##arg1_name##_decodable_member_type(&arg1_name, #arg1_name);                                                                \
     _ADD_TO_LIST(__##arg1_name##_decodable_member_type)
 
 #define END_MEMBER_DECLARATIONS() _END_LIST()

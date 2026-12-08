@@ -45,19 +45,23 @@ HD ProgressionMatrix& DynamicPPState::getTransition(unsigned progressionID_p) {
 
 void HD DynamicPPState::reduceInfectiousness(float multiplier) {
 #ifdef __CUDA_ARCH__
-infectious = multiplier * detail::DynamicPPState::infectious[state] * detail::DynamicPPState::variantMultiplier[variant];
+    infectious = multiplier * shedMultiplier * breakthroughInfMultiplier * ageTransmissionMultiplier
+        * detail::DynamicPPState::infectious[state] * detail::DynamicPPState::variantMultiplier[variant];
 #else
-infectious = multiplier * detail::DynamicPPState::h_infectious[state] * detail::DynamicPPState::h_variantMultiplier[variant];
+    infectious = multiplier * shedMultiplier * breakthroughInfMultiplier * ageTransmissionMultiplier
+        * detail::DynamicPPState::h_infectious[state] * detail::DynamicPPState::h_variantMultiplier[variant];
 #endif
 }
 
 void HD DynamicPPState::updateMeta() {
 #ifdef __CUDA_ARCH__
-    infectious = detail::DynamicPPState::infectious[state] * detail::DynamicPPState::variantMultiplier[variant];
+    infectious = shedMultiplier * breakthroughInfMultiplier * ageTransmissionMultiplier
+        * detail::DynamicPPState::infectious[state] * detail::DynamicPPState::variantMultiplier[variant];
     for (int i = 0; i < MAX_STRAINS; i++)
         susceptible[i] = detail::DynamicPPState::susceptible[state];
 #else
-    infectious = detail::DynamicPPState::h_infectious[state] * detail::DynamicPPState::h_variantMultiplier[variant];
+    infectious = shedMultiplier * breakthroughInfMultiplier * ageTransmissionMultiplier
+        * detail::DynamicPPState::h_infectious[state] * detail::DynamicPPState::h_variantMultiplier[variant];
     for (int i = 0; i < MAX_STRAINS; i++)
         susceptible[i] = detail::DynamicPPState::h_susceptible[state];
 #endif
@@ -80,6 +84,8 @@ std::string DynamicPPState::initTransitionMatrix(
     detail::DynamicPPState::h_WB = decltype(detail::DynamicPPState::h_WB)(detail::DynamicPPState::h_numberOfStates);
     detail::DynamicPPState::h_susceptible =
         decltype(detail::DynamicPPState::h_susceptible)(detail::DynamicPPState::h_numberOfStates, false);
+    detail::DynamicPPState::nameIndexMap.clear();
+    detail::DynamicPPState::h_transition.clear();
     detail::DynamicPPState::h_transition.reserve(inputData.size());
 
     char idx = 0;
@@ -98,7 +104,7 @@ std::string DynamicPPState::initTransitionMatrix(
         detail::DynamicPPState::h_accuracyAntigen[idx] = e.accuracyAntigen;
     }
 
-    for (int i = 0; i < multiplier.size(); i++)
+    for (std::size_t i = 0; i < multiplier.size(); i++)
         detail::DynamicPPState::h_variantMultiplier[i] = multiplier[i];
 
     for (const auto& e : config.stateInformation.infectedStates) {
@@ -123,7 +129,6 @@ std::string DynamicPPState::initTransitionMatrix(
     }
 
     // Find which state is dead due to COVID
-    // TODO: have a flag so we can distinguish properly
     for (unsigned i = 0; i < detail::DynamicPPState::h_numberOfStates; i++) {
         if (detail::DynamicPPState::h_WB[i] == states::WBStates::D) {
             detail::DynamicPPState::h_deadState = i;
@@ -134,7 +139,7 @@ std::string DynamicPPState::initTransitionMatrix(
 #if THRUST_DEVICE_SYSTEM == THRUST_DEVICE_SYSTEM_CUDA
     ProgressionMatrix* tmpDevice;
     cudaMalloc((void**)&tmpDevice,
-        detail::DynamicPPState::h_transition.size() * sizeof(decltype(detail::DynamicPPState::d_transition)));
+        detail::DynamicPPState::h_transition.size() * sizeof(ProgressionMatrix*));
 
     std::vector<ProgressionMatrix*> tmp;
     for (auto& e : detail::DynamicPPState::h_transition) { tmp.push_back(e.upload()); }
@@ -170,13 +175,13 @@ std::string DynamicPPState::initTransitionMatrix(
         cudaMemcpyHostToDevice);
     cudaMemcpyToSymbol(detail::DynamicPPState::accuracyAntigen, &accuracyAntigenTMP, sizeof(float*));
 
-    states::SIRD* wbTMP;
-    cudaMalloc((void**)&wbTMP, detail::DynamicPPState::h_numberOfStates * sizeof(states::SIRD));
+    states::WBStates* wbTMP;
+    cudaMalloc((void**)&wbTMP, detail::DynamicPPState::h_numberOfStates * sizeof(states::WBStates));
     cudaMemcpy(wbTMP,
         detail::DynamicPPState::h_WB.data(),
-        detail::DynamicPPState::h_numberOfStates * sizeof(states::SIRD),
+        detail::DynamicPPState::h_numberOfStates * sizeof(states::WBStates),
         cudaMemcpyHostToDevice);
-    cudaMemcpyToSymbol(detail::DynamicPPState::WB, &wbTMP, sizeof(states::SIRD*));
+    cudaMemcpyToSymbol(detail::DynamicPPState::WB, &wbTMP, sizeof(states::WBStates*));
 
     bool* tmpSusceptible = new bool[detail::DynamicPPState::h_susceptible.size()];
     std::copy(detail::DynamicPPState::h_susceptible.begin(), detail::DynamicPPState::h_susceptible.end(), tmpSusceptible);
@@ -184,14 +189,19 @@ std::string DynamicPPState::initTransitionMatrix(
     cudaMalloc((void**)&susTMP, detail::DynamicPPState::h_numberOfStates * sizeof(bool));
     cudaMemcpy(susTMP, tmpSusceptible, detail::DynamicPPState::h_numberOfStates * sizeof(bool), cudaMemcpyHostToDevice);
     cudaMemcpyToSymbol(detail::DynamicPPState::susceptible, &susTMP, sizeof(bool*));
+    delete[] tmpSusceptible;
 
     bool* tmpInfected = new bool[detail::DynamicPPState::h_infected.size()];
     std::copy(detail::DynamicPPState::h_infected.begin(), detail::DynamicPPState::h_infected.end(), tmpInfected);
+    bool* infectedTMP;
+    cudaMalloc((void**)&infectedTMP, detail::DynamicPPState::h_infected.size() * sizeof(bool));
+    cudaMemcpy(infectedTMP, tmpInfected, detail::DynamicPPState::h_infected.size() * sizeof(bool), cudaMemcpyHostToDevice);
+    cudaMemcpyToSymbol(detail::DynamicPPState::infected, &infectedTMP, sizeof(bool*));
+    delete[] tmpInfected;
 
-    cudaMalloc((void**)&infTMP, detail::DynamicPPState::h_infected.size() * sizeof(bool));
-    cudaMemcpy(infTMP, tmpInfected, detail::DynamicPPState::h_infected.size() * sizeof(bool), cudaMemcpyHostToDevice);
-    cudaMemcpyToSymbol(detail::DynamicPPState::infected, &infTMP, sizeof(bool*));
-
+    cudaMemcpyToSymbol(detail::DynamicPPState::numberOfStates,
+        &detail::DynamicPPState::h_numberOfStates,
+        sizeof(detail::DynamicPPState::h_numberOfStates));
     cudaMemcpyToSymbol(detail::DynamicPPState::firstInfectedState,
         &detail::DynamicPPState::h_firstInfectedState,
         sizeof(detail::DynamicPPState::h_firstInfectedState));
@@ -218,11 +228,11 @@ std::vector<std::string> DynamicPPState::getStateNames() {
     return names;
 }
 
-DynamicPPState::DynamicPPState() : progressionID(0), state(0), 
+DynamicPPState::DynamicPPState() : progressionID(0), state(0),
             daysBeforeNextState(getTransition(progressionID).calculateJustDays(state, 0)) {
     for (int i = 0; i < MAX_STRAINS; i++) susceptible[i] = 1.0f;
     updateMeta();
-};
+}
 
 DynamicPPState::DynamicPPState(const std::string& name, unsigned progressionID_p)
     : progressionID(progressionID_p),
@@ -240,37 +250,89 @@ void HD DynamicPPState::gotInfected(uint8_t v) {
 #endif
     variant = v;
     daysBeforeNextState = -2;
+    pendingNextState = -1;
+    pendingIsBad = false;
+    breakthroughInfMultiplier = 1.0f;
     updateMeta();
 }
 
-bool HD DynamicPPState::update(float scalingSymptoms, AgentStats& stats, BasicAgentMeta &meta, unsigned simTime, unsigned agentID, unsigned tracked, unsigned timeStep) {
+bool HD DynamicPPState::update(float scalingSymptoms,
+    AgentStats& stats,
+    BasicAgentMeta &meta,
+    unsigned simTime,
+    unsigned agentID,
+    unsigned tracked,
+    unsigned timeStep,
+    float icuScaling,
+    float deathScalingTotal) {
     if (daysBeforeNextState == -2) {
-        daysBeforeNextState = getTransition(progressionID).calculateJustDays(state, variant);
-        if (variant>=3) daysBeforeNextState = daysBeforeNextState*0.7 == 0 ? 1 : daysBeforeNextState*0.7;
+        // First midnight after infection: draw stay d in {0..maxD-1} representing d+1 days.
+        // If d == 0, transition on this midnight; if d > 0, decrement by 1 for Day 0 and wait d more midnights.
+        int drawn = getTransition(progressionID).calculateJustDays(state, variant);
+        if (drawn > 0) {
+            daysBeforeNextState = static_cast<short>(drawn - 1);
+            return false;
+        }
+        daysBeforeNextState = 0;
     } else if (daysBeforeNextState > 0) {
         --daysBeforeNextState;
         return false;
-    }// Do not subtract if just infected
+    }
 
     if (daysBeforeNextState == 0) {
         states::WBStates oldWBState = this->getWBState();
         auto oldState = state;
         bool wasInfected = this->isInfected();
-        auto tmp = getTransition(progressionID).calculateNextState(state, scalingSymptoms, variant);
-        state = thrust::get<0>(tmp);
-        updateMeta();
-        daysBeforeNextState = thrust::get<1>(tmp);
-        if (variant>=3 && state < 8) {
-            float mul;
-            if (state < 6) mul = 0.7;
-            else mul = 0.5;
-            daysBeforeNextState = daysBeforeNextState*mul == 0 ? 1 : daysBeforeNextState*mul;
+
+        unsigned nextState = static_cast<unsigned>(state);
+        int nextDays = -1;
+        bool isBad = false;
+        auto& trans = getTransition(progressionID);
+
+        if (pendingNextState >= 0) {
+            nextState = static_cast<unsigned>(pendingNextState);
+            isBad = pendingIsBad;
+            pendingNextState = -1;
+            pendingIsBad = false;
+            nextDays = trans.calculateJustDays(nextState, variant);
+        } else {
+            auto tmp = trans.calculateNextState(state, scalingSymptoms, variant, icuScaling);
+            nextState = thrust::get<0>(tmp);
+            nextDays = thrust::get<1>(tmp);
+            isBad = thrust::get<2>(tmp);
         }
 
-        if (thrust::get<2>(tmp)) {// was a bad progression
+        state = static_cast<char>(nextState);
+        // If entering a state with separate fatal vs survivor durations (e.g. I6_h),
+        // pre-sample its outcome now (immunity & variant scaling are invariant while infected)
+        // so fatal and survivor trajectories draw from their respective duration distributions.
+        if (trans.stateHasDeathLength(nextState)) {
+            auto exitPick = trans.transitions[nextState].selectNext(deathScalingTotal);
+            pendingNextState = static_cast<int8_t>(exitPick.first);
+            pendingIsBad = exitPick.second;
+            nextDays = pendingIsBad
+                ? trans.calculateDeathDays(nextState, variant)
+                : trans.calculateJustDays(nextState, variant);
+        }
+
+        updateMeta();
+        if (state == 0) {
+            float ageSusc = meta.getAgeSusceptibility();
+            for (int i = 0; i < MAX_STRAINS; ++i) {
+                susceptible[i] *= ageSusc;
+            }
+            breakthroughInfMultiplier = 1.0f;
+            shedMultiplier = 1.0f;
+        }
+        if (stats.symptomOnsetTimestamp == 0xffffffffu && isInfected() && getWBState() != states::WBStates::W) {
+            stats.symptomOnsetTimestamp = simTime;
+        }
+        daysBeforeNextState = static_cast<short>(nextDays);
+
+        if (isBad) {// was a bad progression
             stats.worstState = state;
             stats.worstStateTimestamp = simTime;
-            stats.worstStateEndTimestamp = simTime + daysBeforeNextState * 60 * 24 / timeStep;
+            stats.worstStateEndTimestamp = simTime + (daysBeforeNextState + 1) * 60 * 24 / timeStep;
             if (agentID == tracked) {
                 printf(
                     "Agent %d bad progression %d->%d WBState: %d->%d for %d "
@@ -280,11 +342,9 @@ bool HD DynamicPPState::update(float scalingSymptoms, AgentStats& stats, BasicAg
                     static_cast<int>(state),
                     static_cast<int>(oldWBState),
                     static_cast<int>(this->getWBState()),
-                    daysBeforeNextState);
+                    daysBeforeNextState + 1);
             }
-        } else if (oldState != state) {// if (oldWBState != states::WBStates::W) this will record any
-            // good progression!
-            
+        } else if (oldState != state) {
             if (agentID == tracked) {
                 printf("Agent %d progression %d->%d WBState: %d->%d\n",
                     agentID,
@@ -312,13 +372,14 @@ states::WBStates DynamicPPState::getWBState() const {
 
 HD char DynamicPPState::die(bool covid) {
     daysBeforeNextState = -1;
+    pendingNextState = -1;
+    pendingIsBad = false;
 #ifdef __CUDA_ARCH__
     state = covid ? detail::DynamicPPState::deadState : detail::DynamicPPState::nonCOVIDDeadState;
     updateMeta();
     return state;
 #else
     state = covid ? detail::DynamicPPState::h_deadState : detail::DynamicPPState::h_nonCOVIDDeadState;
-    ;
     updateMeta();
     return state;
 #endif
@@ -330,8 +391,6 @@ bool HD DynamicPPState::isInfected() const {
     return detail::DynamicPPState::h_infected[state];
 #endif
 }
-
-
 float HD DynamicPPState::getAccuracyPCR() const {
 #ifdef __CUDA_ARCH__
     return detail::DynamicPPState::accuracyPCR[state];
@@ -339,7 +398,6 @@ float HD DynamicPPState::getAccuracyPCR() const {
     return detail::DynamicPPState::h_accuracyPCR[state];
 #endif
 }
-
 float HD DynamicPPState::getAccuracyAntigen() const {
 #ifdef __CUDA_ARCH__
     return detail::DynamicPPState::accuracyAntigen[state];

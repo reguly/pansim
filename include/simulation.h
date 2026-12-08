@@ -82,6 +82,8 @@ public:
     Immunization<Simulation>* immunization;
     std::vector<float> infectiousnessMultiplier;
     std::vector<float> diseaseProgressionScaling;
+    std::vector<float> diseaseProgressionSymptScaling;
+    std::vector<float> diseaseProgressionICUScaling;
     std::vector<float> diseaseProgressionDeathScaling;
     Timehandler simTime;
     thrust::device_vector<bool> healthcareWorker;
@@ -107,10 +109,16 @@ public:
             "infectiousness multiplier for original strain and variants ",
             cxxopts::value<std::string>()->default_value("1.03,1.79,2.45,2.7,3.6"))
             ("diseaseProgressionScaling",
-            "disease progression scaling for original strain and variants ",
+            "disease progression scaling for hospitalization (I3/I4 -> I5_h/I6_h) for original strain and variants ",
             cxxopts::value<std::string>()->default_value("0.9,1.05,0.9,0.8,0.8"))
+            ("diseaseProgressionSymptScaling",
+            "disease progression scaling for symptomatic probability (I1 -> I3/I4) for original strain and variants ",
+            cxxopts::value<std::string>()->default_value("1.0,1.0,1.0,1.0,1.0,1.0,1.0"))
+            ("diseaseProgressionICUScaling",
+            "conditional ICU share scaling P(I6_h|hosp) preserving total IHR for original strain and variants ",
+            cxxopts::value<std::string>()->default_value("1.0,1.0,1.0,1.0,1.0,1.0,1.0"))
             ("diseaseProgressionDeathScaling",
-            "disease progression scaling for death for original strain and variants ",
+            "disease progression scaling for death (I6_h -> D1) for original strain and variants ",
             cxxopts::value<std::string>()->default_value("1.0,1.03,1.3,0.6,0.6"))
             ("startDay",
             "day of the week to start the simulation with (Monday is 0) ",
@@ -171,5 +179,7 @@ public:
     }
     void quarantinePolicy(unsigned newQP) { MovementPolicy<Simulation>::quarantinePolicy = newQP; }
     void updateTestingProbs(const std::string &probs) {TestingPolicy<Simulation>::updateTestingProbs(probs);};
+    [[nodiscard]] double getSheddingShape() const { return InfectionPolicy<Simulation>::getSheddingShape(); }
+    [[nodiscard]] const float* getTraitInfectiousnessPtr() const { return InfectionPolicy<Simulation>::getTraitInfectiousnessPtr(); }
     Timehandler& getSimTime() { return simTime; }
 };

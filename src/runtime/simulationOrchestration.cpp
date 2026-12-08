@@ -291,12 +291,26 @@ void Simulation<PositionType,
     unsigned tracked = locs->tracked;
     unsigned timeStepL = timeStep;
     float progressionScaling[MAX_STRAINS];
+    float symptScaling[MAX_STRAINS];
+    float icuScaling[MAX_STRAINS];
     float deathScaling[MAX_STRAINS];
     assert(diseaseProgressionScaling.size() <= MAX_STRAINS);
-    for (int i = 0; i < diseaseProgressionScaling.size(); i++) {
+    for (int i = 0; i < MAX_STRAINS; i++) {
+        progressionScaling[i] = 1.0f;
+        symptScaling[i] = 1.0f;
+        icuScaling[i] = 1.0f;
+        deathScaling[i] = 1.0f;
+    }
+    for (std::size_t i = 0; i < diseaseProgressionScaling.size(); i++) {
         progressionScaling[i] = diseaseProgressionScaling[i];
     }
-    for (int i = 0; i < diseaseProgressionDeathScaling.size(); i++) {
+    for (std::size_t i = 0; i < diseaseProgressionSymptScaling.size(); i++) {
+        symptScaling[i] = diseaseProgressionSymptScaling[i];
+    }
+    for (std::size_t i = 0; i < diseaseProgressionICUScaling.size(); i++) {
+        icuScaling[i] = diseaseProgressionICUScaling[i];
+    }
+    for (std::size_t i = 0; i < diseaseProgressionDeathScaling.size(); i++) {
         deathScaling[i] = diseaseProgressionDeathScaling[i];
     }
 
@@ -313,27 +327,39 @@ void Simulation<PositionType,
             agentStats.end(),
             diagnosed.end(),
             thrust::make_counting_iterator<unsigned>(0) + ppstates.size())),
-        [timestamp, tracked, progressionScaling, deathScaling, timeStepL] HD(
+        [timestamp, tracked, progressionScaling, symptScaling, icuScaling, deathScaling, timeStepL] HD(
             thrust::tuple<PPState&, AgentMeta&, AgentStats&, bool&, unsigned> tup) {
             auto& ppstate = thrust::get<0>(tup);
             auto& meta = thrust::get<1>(tup);
             auto& agentStat = thrust::get<2>(tup);
             auto& diagnosed = thrust::get<3>(tup);
             unsigned agentID = thrust::get<4>(tup);
-            float progScaling;
-            if (ppstate.getStateIdx() == 7) {
-                progScaling = deathScaling[ppstate.getVariant()] / meta.getScalingSymptoms(ppstate.getVariant(), ppstate.getStateIdx());
-            } else {
-                progScaling = progressionScaling[ppstate.getVariant()];
+            const uint8_t var = ppstate.getVariant();
+            const char st = ppstate.getStateIdx();
+            float progScaling = 1.0f;
+            float icuMult = 1.0f;
+            if (st == 2) {
+                // I1 -> I2 / I3 / I4 (symptomatic share scaling)
+                progScaling = symptScaling[var];
+            } else if (st == 4 || st == 5) {
+                // I3/I4 -> I5_h / I6_h / R (single-step hospitalization scaling + orthogonal ICU share scaling)
+                progScaling = progressionScaling[var];
+                icuMult = icuScaling[var] * meta.getSexIcuScaling();
+            } else if (st == 7) {
+                // I6_h -> D1 / R_h (death-given-ICU scaling; preserves immunity and sex scaling in meta slot 7)
+                progScaling = deathScaling[var];
             }
+            const float deathTotal = meta.getScalingSymptoms(var, 7) * deathScaling[var];
             bool recovered = ppstate.update(
-                meta.getScalingSymptoms(ppstate.getVariant(), ppstate.getStateIdx()) * progScaling,
+                meta.getScalingSymptoms(var, static_cast<uint8_t>(st)) * progScaling,
                 agentStat,
                 meta,
                 timestamp,
                 agentID,
                 tracked,
-                timeStepL);
+                timeStepL,
+                icuMult,
+                deathTotal);
             if (recovered) {
                 diagnosed = false;
             }
@@ -449,6 +475,8 @@ Simulation<PositionType,
     enableOtherDisease = result["otherDisease"].as<int>();
     infectiousnessMultiplier = splitStringFloat(result["infectiousnessMultiplier"].as<std::string>(), ',');
     diseaseProgressionScaling = splitStringFloat(result["diseaseProgressionScaling"].as<std::string>(), ',');
+    diseaseProgressionSymptScaling = splitStringFloat(result["diseaseProgressionSymptScaling"].as<std::string>(), ',');
+    diseaseProgressionICUScaling = splitStringFloat(result["diseaseProgressionICUScaling"].as<std::string>(), ',');
     diseaseProgressionDeathScaling = splitStringFloat(result["diseaseProgressionDeathScaling"].as<std::string>(), ',');
     diagnosticLevel = result["diags"].as<unsigned>();
     setupHospitalizations(result);

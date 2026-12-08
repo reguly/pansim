@@ -9,6 +9,9 @@ namespace parser {
             BEGIN_MEMBER_DECLARATIONS();
             DECODABLE_MEMBER(std::string, name);
             DECODABLE_MEMBER(double, symptoms);
+            DECODABLE_OPTIONAL_MEMBER(double, hospitalization, -1.0);
+            DECODABLE_OPTIONAL_MEMBER(double, icu, -1.0);
+            DECODABLE_OPTIONAL_MEMBER(double, death, -1.0);
             END_MEMBER_DECLARATIONS();
         };
 
@@ -18,6 +21,7 @@ namespace parser {
             DECODABLE_MEMBER(int, to);
             DECODABLE_MEMBER(double, symptoms);
             DECODABLE_MEMBER(double, transmission);
+            DECODABLE_OPTIONAL_MEMBER(double, susceptibility, 1.0);
             END_MEMBER_DECLARATIONS();
         };
 

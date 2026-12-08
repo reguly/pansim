@@ -7,6 +7,14 @@ class AgentStats {
 public:
     unsigned infectedTimestamp = std::numeric_limits<unsigned>::max();
     unsigned infectedLocation = 0;
+    unsigned infectorId = std::numeric_limits<unsigned>::max();
+    float shedMultiplier = 1.0f;
+    float breakthroughInfMultiplier = 1.0f;
+    unsigned infectedOccupancy = 0;
+    float infectiousPresent = 0.0f;
+    float infectorShed = 1.0f;
+    unsigned infectorInfectedTimestamp = std::numeric_limits<unsigned>::max();
+    unsigned symptomOnsetTimestamp = std::numeric_limits<unsigned>::max();
     unsigned worstStateTimestamp = 0;
     unsigned worstStateEndTimestamp = 0;
     unsigned diagnosedTimestamp = 0;
@@ -18,6 +26,8 @@ public:
     unsigned immunizationTimestamp = 0;
     unsigned recoveredTimestamp = std::numeric_limits<unsigned>::max();
     uint8_t immunizationCount = 0;
+    uint8_t vaccineProduct = 0;
+    int8_t infectorState = -1;
     unsigned variant = 0;
     uint8_t infectedCount = 0;
     char worstState = 0;

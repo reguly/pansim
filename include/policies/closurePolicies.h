@@ -585,29 +585,56 @@ public:
             if (expose) {
                 thrust::device_vector<unsigned> exposed(realThis->agents->PPValues.size(), 0);
                 unsigned timestamp = realThis->getSimTime().getTimestamp();
+                double sheddingShape = realThis->getSheddingShape();
+                const float* traitPtr = realThis->getTraitInfectiousnessPtr();
                 thrust::for_each(thrust::make_zip_iterator(thrust::make_tuple(realThis->agents->PPValues.begin(),
                                      realThis->agents->location.begin(),
                                      exposed.begin(),
-                                     realThis->agents->agentStats.begin())),
+                                     realThis->agents->agentStats.begin(),
+                                     realThis->agents->agentMetaData.begin(),
+                                     thrust::make_counting_iterator<unsigned>(0))),
                     thrust::make_zip_iterator(thrust::make_tuple(realThis->agents->PPValues.end(),
                         realThis->agents->location.end(),
                         exposed.end(),
-                        realThis->agents->agentStats.end())),
-                    [fraction, timestamp, variantIdx] HD(
-                        thrust::tuple<typename SimulationType::PPState_t&, unsigned&, unsigned&, AgentStats&> tup) {
+                        realThis->agents->agentStats.end(),
+                        realThis->agents->agentMetaData.end(),
+                        thrust::make_counting_iterator<unsigned>(0) + realThis->agents->PPValues.size())),
+                    [fraction, timestamp, variantIdx, sheddingShape, traitPtr] HD(
+                        thrust::tuple<typename SimulationType::PPState_t&,
+                            unsigned&,
+                            unsigned&,
+                            AgentStats&,
+                            typename SimulationType::AgentMeta_t&,
+                            unsigned> tup) {
                         auto& state = thrust::get<0>(tup);
                         auto& agentLocation = thrust::get<1>(tup);
                         auto& exposed = thrust::get<2>(tup);
                         auto& agentStat = thrust::get<3>(tup);
+                        auto& meta = thrust::get<4>(tup);
+                        unsigned agentID = thrust::get<5>(tup);
                         if (state.getSusceptible(variantIdx) > 0.0f
                             && RandomGenerator::randomUnit() < fraction * state.getSusceptible(variantIdx)) {
+                            float btMult = meta.getBreakthroughInfScaling(variantIdx);
                             state.gotInfected(variantIdx);
+                            state.setBreakthroughInfMultiplier(btMult);
+                            float shed = 1.0f;
+                            if (traitPtr != nullptr) {
+                                shed = traitPtr[agentID];
+                            } else if (sheddingShape > 0.0) {
+                                shed = static_cast<float>(RandomGenerator::gammaMeanOne(sheddingShape));
+                            }
+                            state.setShedMultiplier(shed);
+                            agentStat.shedMultiplier = shed;
+                            agentStat.breakthroughInfMultiplier = btMult;
+                            agentStat.symptomOnsetTimestamp = 0xffffffffu;
+                            agentStat.infectorId = 0xffffffffu;
+                            agentStat.infectorState = -1;
                             agentStat.infectedTimestamp = timestamp;
                             agentStat.infectedLocation = agentLocation;
                             agentStat.infectedCount++;
                             agentStat.worstState = state.getStateIdx();
                             agentStat.worstStateTimestamp = timestamp;
-                            agentStat.variant |= 1<<variantIdx;
+                            agentStat.variant |= 1u << variantIdx;
                             exposed = 1;
                         }
                     });

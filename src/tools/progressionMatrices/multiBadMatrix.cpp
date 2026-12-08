@@ -1,33 +1,90 @@
 #include "multiBadMatrix.h"
+#include <cassert>
+#include <cstdlib>
+#include <cstring>
 
 MultiBadMatrix::NextStates::NextStates(unsigned _badCount,
     thrust::pair<unsigned, float>* _bad,
     unsigned _neutralCount,
     thrust::pair<unsigned, float>* _neutral)
-    : badCount(_badCount), bad(_bad), neutralCount(_neutralCount), neutral(_neutral) {}
+    : neutralCount(_neutralCount), badCount(_badCount), neutral(_neutral), bad(_bad) {}
 
-thrust::pair<unsigned, bool> HD MultiBadMatrix::NextStates::selectNext(float scalingSypmtons) const {
-    if (neutralCount == 0) { scalingSypmtons = 1.0; }
+thrust::pair<unsigned, bool> HD MultiBadMatrix::NextStates::selectNext(float scalingSypmtons, float icuScaling) const {
+    if (neutralCount == 0) { scalingSypmtons = 1.0f; }
+    if (scalingSypmtons < 0.0f) { scalingSypmtons = 0.0f; }
+    if (icuScaling < 0.0f) { icuScaling = 0.0f; }
+
     double random = RandomGenerator::randomUnit();
-    double preSum = 0.0;
-    double badSum = 0.0;
+
+    // Compute unnormalized scaled bad probabilities.
+    double badSumBase = 0.0;
     for (unsigned i = 0; i < badCount; ++i) {
-        preSum += bad[i].second * scalingSypmtons;
-        if (random < preSum) { return thrust::make_pair(bad[i].first, true); }
-        badSum += bad[i].second;
+        badSumBase += static_cast<double>(bad[i].second);
     }
 
-    double badScaling = 1.0 + ((badSum - preSum) / (1.0 - badSum));
-    if (badCount == 0) { badScaling = 1.0; }
+    double scaledBadTotal = badSumBase * static_cast<double>(scalingSypmtons);
+    if (neutralCount == 0 && badCount > 0) {
+        scaledBadTotal = 1.0;
+    }
+    if (scaledBadTotal > 1.0) {
+        scaledBadTotal = 1.0;
+    }
 
-    unsigned idx = 0;
-    do {
-        preSum += neutral[idx].second * badScaling;
-        ++idx;
-    } while (preSum < random);
-    idx--;
-    assert(neutral[idx].first < 15);
-    return thrust::make_pair(neutral[idx].first, false);
+    if (badCount > 0 && scaledBadTotal > 0.0) {
+        if (random < scaledBadTotal) {
+            // Choose among bad outcomes.
+            if (badCount == 2 && icuScaling != 1.0f && badSumBase > 0.0) {
+                // Identify the higher-index bad state (I6_h vs I5_h) and scale its conditional share.
+                unsigned icuIdx = (bad[1].first > bad[0].first) ? 1u : 0u;
+                unsigned wardIdx = 1u - icuIdx;
+                double pIcuCond = static_cast<double>(bad[icuIdx].second) / badSumBase;
+                double pIcuScaled = pIcuCond * static_cast<double>(icuScaling);
+                if (pIcuScaled > 1.0) pIcuScaled = 1.0;
+                double u = random / scaledBadTotal;
+                if (u < pIcuScaled) {
+                    return thrust::make_pair(bad[icuIdx].first, true);
+                }
+                return thrust::make_pair(bad[wardIdx].first, true);
+            }
+            double target = (random / scaledBadTotal) * badSumBase;
+            double cum = 0.0;
+            for (unsigned i = 0; i < badCount; ++i) {
+                cum += static_cast<double>(bad[i].second);
+                if (target < cum || i + 1 == badCount) {
+                    return thrust::make_pair(bad[i].first, true);
+                }
+            }
+        }
+    }
+
+    // Choose among neutral outcomes with remaining probability (1.0 - scaledBadTotal).
+    if (neutralCount == 0) {
+        return thrust::make_pair(bad[badCount - 1].first, true);
+    }
+    double neutralSumBase = 0.0;
+    for (unsigned i = 0; i < neutralCount; ++i) {
+        neutralSumBase += static_cast<double>(neutral[i].second);
+    }
+    double remProb = 1.0 - scaledBadTotal;
+    if (remProb <= 0.0 || neutralCount == 1) {
+        return thrust::make_pair(neutral[0].first, false);
+    }
+    double u = (random - scaledBadTotal) / remProb;
+    if (neutralSumBase <= 1e-12) {
+        // Guard against saturated badSum == 1.0 where neutral[i].second == 0.0
+        unsigned pick = static_cast<unsigned>(u * neutralCount);
+        if (pick >= neutralCount) pick = neutralCount - 1;
+        return thrust::make_pair(neutral[pick].first, false);
+    }
+    double target = u * neutralSumBase;
+    double cum = 0.0;
+    for (unsigned i = 0; i < neutralCount; ++i) {
+        cum += static_cast<double>(neutral[i].second);
+        if (target < cum || i + 1 == neutralCount) {
+            return thrust::make_pair(neutral[i].first, false);
+        }
+    }
+    return thrust::make_pair(neutral[neutralCount - 1].first, false);
 }
 
 void MultiBadMatrix::NextStatesInit::addBad(std::pair<unsigned, float> bad_p) { bad.push_back(bad_p); }
@@ -43,28 +100,34 @@ bool doubleIsZero(double value) { return (0.9999 < value) && (value < 1.0001); }
 MultiBadMatrix::MultiBadMatrix(const parser::TransitionFormat& inputData) : BasicLengthAbstract(inputData.states.size()) {
     std::vector<NextStatesInit> initTransitions(inputData.states.size());
 
-    // malloc instead of new, because this way we can use free in both CPU and
-    // GPU code
+    // malloc instead of new, because this way we can use free in both CPU and GPU code
     transitions = (NextStates*)malloc(sizeof(NextStates) * inputData.states.size());
 
     auto getStateIndex = [&inputData](const std::string& name) {
         unsigned idx = 0;
-        while (inputData.states[idx].stateName != name && idx < inputData.states.size()) { ++idx; }
+        while (idx < inputData.states.size() && inputData.states[idx].stateName != name) { ++idx; }
         if (idx == inputData.states.size()) { throw(IOProgression::WrongStateName(name)); }
         return idx;
     };
 
     unsigned i = 0;
     for (const auto& s : inputData.states) {
-        lengths[i] = LengthOfState{ s.avgLength, s.maxlength };
+        lengths[i] = LengthOfState{ s.avgLength, s.maxlength, s.shape };
+        if (!s.deathAvgLength.empty()) {
+            const auto& dMax = s.deathMaxLength.empty() ? s.maxlength : s.deathMaxLength;
+            deathLengths[i] = LengthOfState{ s.deathAvgLength, dMax, s.shape };
+            hasDeathLength[i] = true;
+        } else {
+            hasDeathLength[i] = false;
+        }
         double sumChance = 0.0;
         for (const auto& t : s.progressions) {
             auto idx = getStateIndex(t.name);
             sumChance += t.chance;
             if (t.isBadProgression) {
-                initTransitions[i].addBad(std::make_pair(idx, t.chance));
+                initTransitions[i].addBad(std::make_pair(idx, static_cast<float>(t.chance)));
             } else {
-                initTransitions[i].addNeutral(std::make_pair(idx, t.chance));
+                initTransitions[i].addNeutral(std::make_pair(idx, static_cast<float>(t.chance)));
             }
         }
         initTransitions[i].cleanUp(i);
@@ -74,10 +137,12 @@ MultiBadMatrix::MultiBadMatrix(const parser::TransitionFormat& inputData) : Basi
         thrust::pair<unsigned, float>* neutrals =
             (thrust::pair<unsigned, float>*)malloc(initTransitions[i].neutral.size() * sizeof(thrust::pair<unsigned, float>));
 
-        for (int j = 0; j < initTransitions[i].neutral.size(); ++j) { neutrals[j] = initTransitions[i].neutral[j]; }
-        for (int j = 0; j < initTransitions[i].bad.size(); ++j) { bads[j] = initTransitions[i].bad[j]; }
+        for (std::size_t j = 0; j < initTransitions[i].neutral.size(); ++j) { neutrals[j] = initTransitions[i].neutral[j]; }
+        for (std::size_t j = 0; j < initTransitions[i].bad.size(); ++j) { bads[j] = initTransitions[i].bad[j]; }
 
-        transitions[i] = NextStates(initTransitions[i].bad.size(), bads, initTransitions[i].neutral.size(), neutrals);
+        transitions[i] = NextStates(
+            static_cast<unsigned>(initTransitions[i].bad.size()), bads,
+            static_cast<unsigned>(initTransitions[i].neutral.size()), neutrals);
         ++i;
     }
 }
@@ -91,6 +156,10 @@ MultiBadMatrix* MultiBadMatrix::upload() const {
     tmp->numStates = numStates;
     cudaMalloc((void**)&tmp->lengths, numStates * sizeof(LengthOfState));
     cudaMemcpy(tmp->lengths, lengths, numStates * sizeof(LengthOfState), cudaMemcpyHostToDevice);
+    cudaMalloc((void**)&tmp->deathLengths, numStates * sizeof(LengthOfState));
+    cudaMemcpy(tmp->deathLengths, deathLengths, numStates * sizeof(LengthOfState), cudaMemcpyHostToDevice);
+    cudaMalloc((void**)&tmp->hasDeathLength, numStates * sizeof(bool));
+    cudaMemcpy(tmp->hasDeathLength, hasDeathLength, numStates * sizeof(bool), cudaMemcpyHostToDevice);
     NextStates* tmp2 = (NextStates*)malloc(numStates * sizeof(NextStates));
     memcpy(tmp2, transitions, numStates * sizeof(NextStates));
     for (unsigned i = 0; i < numStates; i++) {
@@ -117,8 +186,9 @@ MultiBadMatrix* MultiBadMatrix::upload() const {
 }
 #endif
 
-thrust::tuple<unsigned, int, bool> HD MultiBadMatrix::calculateNextState(unsigned currentState, float scalingSymptons, int variant) const {
-    thrust::pair<unsigned, bool> ret = transitions[currentState].selectNext(scalingSymptons);
+thrust::tuple<unsigned, int, bool> HD MultiBadMatrix::calculateNextState(
+    unsigned currentState, float scalingSymptons, int variant, float icuScaling) const {
+    thrust::pair<unsigned, bool> ret = transitions[currentState].selectNext(scalingSymptons, icuScaling);
     unsigned nextState = ret.first;
     int days = lengths[nextState].calculateDays(variant);
     return thrust::make_tuple(nextState, days, ret.second);
