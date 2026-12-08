@@ -31,6 +31,41 @@ target_include_directories(npiReaderTests PRIVATE
 add_test(NAME npi_reader COMMAND npiReaderTests)
 set_tests_properties(npi_reader PROPERTIES LABELS "npi")
 
+# Disease-model unit tests (plain C++, no GoogleTest needed).
+add_executable(diseaseUnitTests
+    ${CMAKE_CURRENT_SOURCE_DIR}/disease/diseaseUnitTests.cpp
+    ${PROJECT_SOURCE_DIR}/src/agentData/agentMeta.cpp
+    ${PROJECT_SOURCE_DIR}/src/IO/dataProviders/progressionType.cpp
+    ${PROJECT_SOURCE_DIR}/src/tools/progressionMatrices/basicLengthAbstract.cpp
+    ${PROJECT_SOURCE_DIR}/src/tools/progressionMatrices/multiBadMatrix.cpp
+    ${PROJECT_SOURCE_DIR}/src/tools/randomGenerator.cpp
+    ${PROJECT_SOURCE_DIR}/src/tools/smallTools.cpp
+    ${PROJECT_SOURCE_DIR}/src/tools/timing.cpp)
+target_include_directories(diseaseUnitTests PRIVATE
+    ${PROJECT_SOURCE_DIR}/include
+    ${PROJECT_SOURCE_DIR}/include/agentData
+    ${PROJECT_SOURCE_DIR}/include/IO
+    ${PROJECT_SOURCE_DIR}/include/IO/dataProviders
+    ${PROJECT_SOURCE_DIR}/include/IO/inputFormats
+    ${PROJECT_SOURCE_DIR}/include/tools
+    ${PROJECT_SOURCE_DIR}/include/tools/progressionMatrices
+    ${PROJECT_SOURCE_DIR}/rapidjson/include)
+if(CUDAToolkit_FOUND AND USE_GPU)
+    target_include_directories(diseaseUnitTests SYSTEM PRIVATE ${CUDA_HEADER_DIRS})
+    target_link_libraries(diseaseUnitTests PRIVATE OpenMP::OpenMP_CXX CUDA::cudart CUDA::curand)
+    set_target_properties(diseaseUnitTests PROPERTIES CUDA_SEPARABLE_COMPILATION ON)
+    set_source_files_properties(
+        ${PROJECT_SOURCE_DIR}/src/tools/randomGenerator.cpp
+        ${PROJECT_SOURCE_DIR}/src/tools/progressionMatrices/multiBadMatrix.cpp
+        ${PROJECT_SOURCE_DIR}/src/tools/progressionMatrices/basicLengthAbstract.cpp
+        PROPERTIES LANGUAGE CUDA)
+else()
+    target_include_directories(diseaseUnitTests PRIVATE ${PROJECT_SOURCE_DIR}/thrust)
+    target_link_libraries(diseaseUnitTests PRIVATE OpenMP::OpenMP_CXX)
+endif()
+add_test(NAME disease_unit COMMAND diseaseUnitTests ${PROJECT_SOURCE_DIR})
+set_tests_properties(disease_unit PROPERTIES LABELS "disease")
+
 # Golden-output regression for closure rules (interventions); see test/npi/README.md.
 # GPU builds need GPU_ATOMICS=OFF (the atomic reductions are not reproducible).
 # Stored GPU references are tied to the GPU architecture/CUDA toolkit used to generate them, so npi_repro_gpu
@@ -78,6 +113,12 @@ if(Python3_Interpreter_FOUND)
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/npi/behaviour/run_behaviour.py
                 $<TARGET_FILE:${MAIN_BINARY}> ${NPI_BEHAVIOUR_ARGS})
     set_tests_properties(npi_behaviour PROPERTIES LABELS "npi")
+
+    add_test(
+        NAME disease_emergent
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/disease/verify_disease_model.py
+                $<TARGET_FILE:${MAIN_BINARY}> --repo-root ${PROJECT_SOURCE_DIR})
+    set_tests_properties(disease_emergent PROPERTIES LABELS "disease;slow")
 endif()
 
 if(NOT ENABLE_GTEST_TESTING)
