@@ -440,7 +440,15 @@ void Simulation<PositionType,
     ClosurePolicy>::setupHospitalizations(const cxxopts::ParseResult& result) {
     dueWithCOVID = result["dueWithCOVID"].as<unsigned>();
     std::string countStr = result["totalHospitalizations"].as<std::string>();
+    if (countStr.empty()) {
+        return;
+    }
     std::ifstream t(countStr.c_str());
+    if (!t.is_open()) {
+        std::cerr << "Warning: --totalHospitalizations file '" << countStr
+                  << "' not found; running without daily non-COVID hospitalization targets.\n";
+        return;
+    }
     std::string buffer;
 
     while (std::getline(t, buffer)) {

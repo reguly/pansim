@@ -110,6 +110,7 @@ def run_pansim(binary, pop, name, rules, workdir, weeks=2, seed=SEED, extra=()):
     os.makedirs(dump, exist_ok=True)
     cmd = [binary, "--seed", str(seed), "--threads", "1", "-w", str(weeks), "-a", os.path.join(pop.dir, "agents.json"),
            "-l", os.path.join(pop.dir, "locations.json"), "--closures", rules_file, "--immunizationStart", "100000",
+           "--totalHospitalizations", "/dev/null",
            "--dumpLocationAgentList", dump, "--diags", "1", "--outAgentStat", os.path.join(d, "agentstats.json")] + list(extra)
     res = subprocess.run(cmd, cwd=REPO, capture_output=True, text=True)
     if res.returncode != 0:
@@ -321,15 +322,18 @@ def t_close_public(binary, pop, wd, base):
 
 def t_teleworking(binary, pop, wd, base):
     r = Report("teleworking 0.3: the same 30% of non-essential workers stay home every day")
-    run = run_pansim(binary, pop, "teleworking", [{"type": "teleworking", "trigger": date_range(), "share": 0.3}], wd)
-    same_before_activation(r, run, base)
+    # Disable quarantine so stochastic quarantine cascades do not confound essential workplace attendance.
+    extra = ("--quarantinePolicy", "0")
+    qbase = run_pansim(binary, pop, "teleworking_base", [], wd, extra=extra)
+    run = run_pansim(binary, pop, "teleworking", [{"type": "teleworking", "trigger": date_range(), "share": 0.3}], wd, extra=extra)
+    same_before_activation(r, run, qbase)
     steps = active_steps(minute_from=11 * 60, minute_to=11 * 60 + 10)
     wp = pop.work
     has_ne_work = (wp >= 0) & (pop.loc_essential[np.maximum(wp, 0)] == 0)
     has_e_work = (wp >= 0) & (pop.loc_essential[np.maximum(wp, 0)] == 1)
     teleworker = np.array([unit_hash(i, 0x7E1E0001, 0) < np.float32(0.3) for i in range(pop.n)]) & has_ne_work
     at_own_work = run.pos[steps] == wp[None, :]
-    base_at_work = base.pos[steps] == wp[None, :]
+    base_at_work = qbase.pos[steps] == wp[None, :]
     r.info("hashed teleworkers: %d of %d agents with a non-essential workplace (%.3f)" % (teleworker.sum(), has_ne_work.sum(),
                                                                                            teleworker.sum() / has_ne_work.sum()))
     r.check(abs(teleworker.sum() / has_ne_work.sum() - 0.3) < 0.04, "share of teleworkers within 0.04 of 0.3")
