@@ -1,4 +1,5 @@
 option(ENABLE_GTEST_TESTING "Enable GoogleTest/RapidCheck-based C++ tests" OFF)
+option(ENABLE_DISEASE_EMERGENT_TEST "Enable slow end-to-end emergent disease verification suite (requires inputRealExample/agents1.json & locations0.json)" OFF)
 
 if(NOT (CUDAToolkit_FOUND AND USE_GPU))
     add_test(
@@ -47,8 +48,11 @@ target_include_directories(diseaseUnitTests PRIVATE
     ${PROJECT_SOURCE_DIR}/include/IO
     ${PROJECT_SOURCE_DIR}/include/IO/dataProviders
     ${PROJECT_SOURCE_DIR}/include/IO/inputFormats
+    ${PROJECT_SOURCE_DIR}/include/IO/outputs
+    ${PROJECT_SOURCE_DIR}/include/policies
     ${PROJECT_SOURCE_DIR}/include/tools
     ${PROJECT_SOURCE_DIR}/include/tools/progressionMatrices
+    ${PROJECT_SOURCE_DIR}/cxxopts/include
     ${PROJECT_SOURCE_DIR}/rapidjson/include)
 if(CUDAToolkit_FOUND AND USE_GPU)
     target_include_directories(diseaseUnitTests SYSTEM PRIVATE ${CUDA_HEADER_DIRS})
@@ -114,11 +118,13 @@ if(Python3_Interpreter_FOUND)
                 $<TARGET_FILE:${MAIN_BINARY}> ${NPI_BEHAVIOUR_ARGS})
     set_tests_properties(npi_behaviour PROPERTIES LABELS "npi")
 
-    add_test(
-        NAME disease_emergent
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/disease/verify_disease_model.py
-                $<TARGET_FILE:${MAIN_BINARY}> --repo-root ${PROJECT_SOURCE_DIR})
-    set_tests_properties(disease_emergent PROPERTIES LABELS "disease;slow")
+    if(ENABLE_DISEASE_EMERGENT_TEST)
+        add_test(
+            NAME disease_emergent
+            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/disease/verify_disease_model.py
+                    $<TARGET_FILE:${MAIN_BINARY}> --repo-root ${PROJECT_SOURCE_DIR})
+        set_tests_properties(disease_emergent PROPERTIES LABELS "disease;slow" SKIP_RETURN_CODE 77)
+    endif()
 endif()
 
 if(NOT ENABLE_GTEST_TESTING)

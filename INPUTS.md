@@ -66,8 +66,11 @@ The loader behavior matters:
 |---|---:|---|
 | `--otherDisease` | `1` | Enable non-COVID hospitalization/sudden-death logic. |
 | `--infectiousnessMultiplier` | `1.03,1.79,2.45,2.7,3.6` | Per-strain infectiousness multipliers. First value is baseline strain. |
-| `--diseaseProgressionScaling` | `0.9,1.05,0.9,0.8,0.8` | Per-strain progression scaling. |
-| `--diseaseProgressionDeathScaling` | `1.0,1.03,1.3,0.6,0.6` | Per-strain death scaling. |
+| `--diseaseProgressionScaling` | `0.9,1.05,0.9,0.8,0.8` | Per-strain hospitalization scaling applied once at `I3/I4 -> I5_h/I6_h` (no longer squared at `I1`; to reproduce legacy squared scaling pass the same vector to `--diseaseProgressionSymptScaling`). |
+| `--diseaseProgressionSymptScaling` | `1.0,1.0,1.0,1.0,1.0,1.0,1.0` | Per-strain symptomatic probability scaling applied at `I1 -> I3/I4`. |
+| `--diseaseProgressionICUScaling` | `1.0,1.0,1.0,1.0,1.0,1.0,1.0` | Per-strain conditional ICU share scaling `P(I6_h | hosp)` preserving total hospitalization probability. |
+| `--diseaseProgressionDeathScaling` | `1.0,1.03,1.3,0.6,0.6` | Per-strain death scaling applied at `I6_h -> D1` (preserves immunity and age/sex modifiers). |
+| `--variantSeverityMode` | `linear` | How variant severity multipliers scale baseline probabilities: `linear` (probability scale, legacy default) or `odds` (`(v*p)/(1-p+v*p)`, recommended for grounded configs to avoid 80+ saturation). |
 | `--startDay` | `2` | Day-of-week index for simulation start. Monday is `0`. |
 | `--startDate` | `267` | Day-of-year index for simulation start. January 1 is `0`. |
 | `--totalHospitalizations` | `inputConfigFiles/dailyHospitalizationTargets.txt` | Plain-text daily non-COVID hospitalization targets. |
@@ -108,6 +111,12 @@ Defined by [infectionPolicies.h](/home/ireguly/pansim/include/policies/infection
 | `--d_peak_offset` | `0` | Seasonality peak-day offset. |
 | `--trunc` | `0.5` | Omicron seasonality truncation parameter. |
 | `--c0` | `3.08` | Seasonality coefficient. |
+| `--sheddingShape` | `0.0` | Per-episode mean-1 Gamma infectiousness dispersion shape (`0` disables; e.g. `0.3` for empirical SARS-CoV-2 overdispersion). |
+| `--traitShape` | `0.0` | Persistent agent-level infectiousness dispersion shape (`0` disables). |
+| `--traitDist` | `gamma` | Distribution family for `--traitShape`: `gamma` or `lognormal`. |
+| `--traitSusceptibilityExp` | `0.0` | Coupling exponent from agent infectiousness trait to susceptibility (`0` disables). |
+| `--infectionTrace` | `""` | Write per-infected-agent TSV summary (side-effect-free hash-based infector attribution; includes `variant`, `variantMask`, timestamps, age/sex/preCond). |
+| `--episodeTrace` | `""` | Write per-infection-episode TSV stream (side-effect-free). |
 
 ## Closures And Interventions
 
@@ -145,6 +154,19 @@ Defined by [immunization.h](/home/ireguly/pansim/include/immunization.h#L91).
 | `--protectionHospitalizationWaning` | see code | Weekly waning rates for hospitalization protection. |
 | `--variantSimilarity` | `0,0,0,1,1,1,1` | Integer similarity class for each variant. |
 | `--variantSimilarMultiplier` | `0.0,0.0,0.0,0.0,0.0,0.0,0.0` | Modifier for similar-strain immune escape. |
+| `--waningMode` | `linear` | Immunity waning functional form: `linear` (legacy default, clamped at floor) or `exponential` (`floor + (ve0 - floor) * exp(-rate * weeks)`). |
+| `--protectionInfectionFloor` | `0.0` | Minimum asymptotic floor for infection protection. |
+| `--protectionSymptomaticFloor` | `0.0` | Minimum asymptotic floor for symptomatic protection. |
+| `--protectionHospitalizationFloor` | `0.0` | Minimum asymptotic floor for hospitalization protection. |
+| `--sameStrainProtection` | `0.95` | Initial protection against exact same prior-infection variant (evaluated via `max(sameStrainCurve, tierCurve)`). |
+| `--sameStrainWaning` | `-1.0` | Weekly waning rate for exact same-strain protection (`< 0` reuses the tier's similar waning rate). |
+| `--protectionTransmission` | `0,...,0` (10 values) | Initial breakthrough infectiousness reduction (`VEI`) across the 5 tiers × `{similar, different}`. |
+| `--protectionTransmissionWaning` | `0,...,0` (10 values) | Weekly waning rates for breakthrough `VEI`. |
+| `--protectionDeathGivenHosp` | `0,...,0` (10 values) | Initial immunity reduction on in-hospital death `P(D1 | I6_h)` across the 10 slots (wanes at hospitalization rate with floor `0.0`). |
+| `--crossProtectionMatrix` | `""` | Optional `numVariants × numVariants` row-major antigenic similarity **interpolation weights** in `[0, 1]` between each tier's `different` (`0`) and `similar` (`1`) endpoints. |
+| `--veAge65Multiplier` | `1.0` | Optional VE multiplier applied to agents aged `>= 65`. |
+| `--vaccineProductShares` | `1.0` | Comma-separated population shares for up to 8 vaccine products. |
+| `--vaccineProductRelVE` | `1.0` | Comma-separated relative VE multipliers for each vaccine product (partially restored to `0.5 + 0.5*rel` after booster). |
 
 For the long default vectors, the authoritative defaults are in [include/immunization.h](/home/ireguly/pansim/include/immunization.h#L91).
 
@@ -174,13 +196,13 @@ Header: [parametersFormat.h](/home/ireguly/pansim/include/IO/inputFormats/parame
 ```json
 {
   "sex": [
-    { "name": "M", "symptoms": 1.0 }
+    { "name": "M", "symptoms": 1.0, "hospitalization": 1.13, "icu": 1.15, "death": 1.05 }
   ],
   "age": [
-    { "from": 0, "to": 10, "symptoms": 1.0, "transmission": 1.0 }
+    { "from": 0, "to": 15, "symptoms": 1.0, "transmission": 1.0, "susceptibility": 0.5 }
   ],
   "preCondition": [
-    { "ID": "none", "condition": "None", "symptoms": 1.0 }
+    { "ID": "0", "condition": "None", "symptoms": 1.0 }
   ]
 }
 ```
@@ -188,7 +210,8 @@ Header: [parametersFormat.h](/home/ireguly/pansim/include/IO/inputFormats/parame
 Notes:
 
 - `preCondition[].ID` is used later by progression configuration and by agents.
-- `age` ranges drive metadata-derived symptom and transmission scaling.
+- `age` ranges drive metadata-derived symptom, transmission, and optional `susceptibility` (default `1.0`) scaling.
+- `sex[].hospitalization`, `sex[].icu`, and `sex[].death` are optional stage-specific multipliers (when omitted, `hospitalization` and `death` fall back to `symptoms`, and `icu` defaults to `1.0`).
 
 ## 2. Progression Directory JSON
 
@@ -235,11 +258,15 @@ Header: [progressionMatrixFormat.h](/home/ireguly/pansim/include/IO/inputFormats
 {
   "states": [
     {
-      "stateName": "E",
-      "avgLength": [2.0],
-      "maxlength": [5.0],
+      "stateName": "I6_h",
+      "avgLength": [11.0, 11.0, 10.0, 5.5, 5.5, 5.5, 5.5],
+      "maxlength": [60.0, 60.0, 60.0, 60.0, 60.0, 60.0, 60.0],
+      "shape": [1.3, 1.3, 1.3, 1.3, 1.3, 1.3, 1.3],
+      "deathAvgLength": [10.0, 10.0, 10.0, 7.0, 7.0, 7.0, 7.0],
+      "deathMaxLength": [60.0, 60.0, 60.0, 60.0, 60.0, 60.0, 60.0],
       "progressions": [
-        { "name": "I1", "chance": 1.0, "isBadProgression": false }
+        { "name": "R_h", "chance": 0.7, "isBadProgression": false },
+        { "name": "D1", "chance": 0.3, "isBadProgression": true }
       ]
     }
   ]
@@ -248,7 +275,9 @@ Header: [progressionMatrixFormat.h](/home/ireguly/pansim/include/IO/inputFormats
 
 Notes:
 
-- `avgLength` and `maxlength` are vectors, not scalars.
+- `avgLength` and `maxlength` are per-strain vectors (up to `MAX_STRAINS = 7`; shorter vectors pad by repeating the final entry).
+- Optional `shape` (per-strain vector, default `1.0`): values `<= 1.0` use a mean-calibrated truncated geometric distribution on `{1..maxlength}` (emitting a startup warning if `avgLength > (maxlength+1)/2`); values `> 1.0` use a mean-calibrated discrete truncated gamma distribution on `{1..maxlength}`.
+- Optional `deathAvgLength` and `deathMaxLength` (per-strain vectors): when present on a state such as `I6_h`, outcomes are pre-sampled upon state entry so fatal (`isBadProgression: true`) and survivor trajectories draw from their respective duration distributions.
 - `progressions[].name` must refer to known state names from the progression directory.
 
 ## 4. Location Types JSON

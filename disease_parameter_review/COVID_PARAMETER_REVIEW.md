@@ -154,7 +154,7 @@ Shape matters as much as the mean. Incubation is lognormal-like, with an interio
   - Raise 3-dose hospitalisation waning (different class) to about 0.006/wk.
 
   Severe-disease protection plateaus at about 0.5 in people aged 65+, so the form should be VE(t) = floor + (VE0 − floor)·exp(−k·t). At minimum, clamp the linear form at a floor.
-- **Infection and hybrid immunity.** Prior infection protects 0.80-0.86 against pre-Omicron reinfection, and 0.65 at 3 months falling to 0.25 at 12 months against Omicron. Severe-disease protection is 0.83 at 3 months and 0.75 at 12 months. Hybrid immunity gives 0.69 at 3 months and 0.42 at 12 months against Omicron reinfection, and 0.95-0.97 against hospitalisation. Cross-protection within Omicron is graded:
+- **Infection and hybrid immunity.** Prior infection protects 0.80-0.86 against pre-Omicron reinfection, and 0.65 at 3 months falling to 0.25 at 12 months against Omicron. Severe-disease protection is 0.83 at 3 months and 0.75 at 12 months. Hybrid immunity gives 0.69 at 3 months and 0.42 at 12 months against Omicron reinfection, and 0.95-0.97 against hospitalisation. Cross-protection within Omicron is graded (empirical reinfection protection levels; note that in PanSim's `--crossProtectionMatrix`, entries act as antigenic similarity interpolation weights in `[0, 1]` between each tier's `different` and `similar` endpoints, calibrated in `grounded_disease_args.json` to reproduce these empirical levels):
   - BA.1 → BA.2: 0.94;
   - BA.1/BA.2 → BA.4/5: 0.80;
   - pre-Omicron → BA.4/5: 0.28;

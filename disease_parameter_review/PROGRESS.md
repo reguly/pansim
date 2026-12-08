@@ -75,5 +75,34 @@ python3 scripts/disease_sensitivity/analyze_results.py --results-dir /tmp/cl_res
 - [`SENSITIVITY_AND_UNCERTAINTY.md`](SENSITIVITY_AND_UNCERTAINTY.md) — WT $R_0$ calibration (`shed=0` vs `0.30`), 96-sample LHS predictive uncertainty envelopes & PRCC rankings, 33-arm OAT sensitivity table, and Stage 2 parameter prioritization guide.
 - [`HUNGARIAN_BENCHMARK.md`](HUNGARIAN_BENCHMARK.md) — 2020–2022 Hungarian multi-wave comparison against `korona_hun.xlsx` (plus caveated ODE reconstruction reference) and disease-vs-behaviour residual diagnosis.
 - [`PROGRESS.md`](PROGRESS.md) — This handoff & reproduction log.
-- [`data/verification_scorecard.json`](data/verification_scorecard.json) — Machine-readable 38-check emergent GPU verification scorecard.
-- [`data/sensitivity_results/`](data/sensitivity_results/) — Machine-readable CSV/JSON tables from all 283 cluster GPU runs.
+- [`data/verification_scorecard.json`](data/verification_scorecard.json) — Machine-readable 47-check emergent GPU verification scorecard (including side-effect-free tracing, natural-transmission WT/BA.1 incubation, odds-scale Delta 80+, BA.1 intrinsic IFR, and HUN-VE 2 death VE).
+- [`data/sensitivity_results/`](data/sensitivity_results/) — Machine-readable CSV/JSON tables from all 283 refreshed cluster GPU runs.
+
+---
+
+## 5. Phase 6: PR #4 Review Fixes & Re-Validation
+
+All 28 inline comments and top-level review items from PR #4 (`review #6241879318`) were audited, fixed, and re-validated:
+
+- **Engine & Determinism Fixes**:
+  - Replaced `RandomGenerator::randomUnit()` in `attributeInfectors()` with a stateless SplitMix64 hash (`--infectionTrace` ON vs OFF verified byte-identical).
+  - Fixed `infectionTrace` `variant` column to output the last infected variant index alongside `variantMask` (`stat.variant`).
+  - Fixed daytime `E` incubation `-0.5 d` bias via exact Bernoulli day-fraction compensation (`deficit = 1 - elapsedFrac`, zero extra draw for midnight seeding): natural-transmission WT `E + I1 = 5.00 d` (was `4.47 d`), BA.1 `3.62 d`.
+  - Fixed same-strain waning crossing bug (`ve_inf = max(sameStrainCurve, tierCurve)`).
+  - Restored linear-mode `halfDose` waning (`* 0.5f` post-waning) and `locationList.h` RNG draw order when `susc > 0`.
+  - Added startup `std::cerr` warning when truncated geometric `avgLength > (maxlength + 1) / 2` (e.g. legacy `R_h`).
+  - Added `--variantSeverityMode linear|odds` (`linear` legacy default, `odds` in grounded config) so Delta `×2.5` avoids 80+ saturation (realized 80+ IHR `0.4745` vs `~0.73`).
+  - Removed undocumented `0.5 × floorHosp` death floor in `immunityModel.h`.
+  - Compacted `BasicAgentMeta` to 3 semantic slots (`{I1, hosp, death}`) and packed `DynamicPPState`/`AgentStats`, cutting per-agent memory from `432 B` to **`288 B`** (`20 B` smaller than `main`'s `308 B`).
+- **Grounded Parameter & Legacy Config Corrections**:
+  - Removed unsupported Omicron symptomatic `0.75` (`1.0` central, `0.85` OAT sensitivity).
+  - Resolved Omicron double death reduction on `I6_h`: `icuScaling = 0.65/0.60/0.65/0.65`, `deathScaling = 0.85` (realized BA.1 intrinsic IFR `0.64× WT`, centered in `0.33–0.72× WT`).
+  - Recalibrated prior-infection (`0.90/0.0035`, `0.85/0.023`) and hybrid (`0.80/0.014`, `0.83/0.0145`) waning curves to hit Carazo 2022, Forecasting Team 2023, and Bobrovitz 2023 at 3 mo, 6 mo, 40 wk, and 12 mo.
+  - Recalibrated `protectionHospitalizationFloor = 0.0` and `protectionDeathGivenHosp = 0.0,0.0,0.50,0.15,0.54,0.30,0.50,0.15,0.54,0.30` (Vokó 2025 pre-Omicron vaccinated only; HUN-VE 2 `40%` primary / `82%` booster Omicron death VE).
+  - Calibrated `crossProtectionMatrix` explicitly as `[0, 1]` antigenic similarity interpolation weights and documented HUN-VE 1 Table 2 vaccine product shares/limitations, CKD death-HR proxy note, and 70+/80+ care-home-inclusive IFR targets.
+  - Folded legacy `variant >= 3` `×0.7`/`×0.5` Omicron durations into `inputConfigFiles/progressions/` and `inputConfigFiles/progressions_Jun17_tune/`.
+- **Portability, Tests, Docs & Cluster Re-Validation**:
+  - Embedded verified `agents1.json` (`sha256 12fa0844c8e99ed7...`) weights in `generate_grounded_transitions.py` so clean clones regenerate all 36 JSONs byte-for-byte without untracked files.
+  - Gated `disease_emergent` behind `ENABLE_DISEASE_EMERGENT_TEST` (`OFF` by default) with CTest `SKIP_RETURN_CODE 77`; scaled `verify_disease_model.py` timeouts with `weeks` + `--timeout` flag; computed child/adult population counts dynamically from `--agents`.
+  - Updated `INPUTS.md`, `README.md`, `CODE_AUDIT_FINDINGS.md` (band-start-only correction + explicit model-change labels), and refreshed all 34 CPU golden references (`test/npi/reference/cpu/`).
+  - Re-ran full validation: `diseaseUnitTests` **69/69 PASS** (CPU & GPU), `verify_disease_model.py` **47/47 PASS** (GPU), `npi_golden_cpu` & `npi_golden_cpu_typed` **34/34 PASS**, `npi_examples` **20/20 PASS**, `npiReaderTests` **154/154 PASS**, `deterministic_cpu_reference` **PASS**, and all **283 GPU sensitivity/benchmark runs** on `cl` (`grounded_intrinsic_humix` zero-fit 2-yr deaths = `45,495` vs `46,589` observed, `-2.3%`).

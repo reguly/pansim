@@ -2,56 +2,80 @@
   "failed": 0,
   "checks": [
     {
-      "name": "Incubation mean (WT)",
-      "value": 5.007871042118026,
+      "name": "Trace variant & variantMask exact (WT)",
+      "value": 1.0,
+      "lo": 1.0,
+      "hi": 1.0,
+      "pass": true,
+      "note": "mismatches=0"
+    },
+    {
+      "name": "Trace variant & variantMask exact (Delta)",
+      "value": 1.0,
+      "lo": 1.0,
+      "hi": 1.0,
+      "pass": true,
+      "note": "mismatches=0"
+    },
+    {
+      "name": "Trace variant & variantMask exact (BA.1)",
+      "value": 1.0,
+      "lo": 1.0,
+      "hi": 1.0,
+      "pass": true,
+      "note": "mismatches=0"
+    },
+    {
+      "name": "Incubation mean (WT, seeded)",
+      "value": 4.998125884721973,
       "lo": 4.7,
       "hi": 5.3,
       "pass": true,
-      "note": "n=50311"
+      "note": "n=50157"
     },
     {
-      "name": "Incubation mean (Delta)",
-      "value": 4.503812869505612,
+      "name": "Incubation mean (Delta, seeded)",
+      "value": 4.500569833038919,
       "lo": 4.2,
       "hi": 4.8,
       "pass": true,
-      "note": "n=35013"
+      "note": "n=35098"
     },
     {
-      "name": "Incubation mean (BA.1)",
-      "value": 3.5985355717536858,
+      "name": "Incubation mean (BA.1, seeded)",
+      "value": 3.603233336644482,
       "lo": 3.3,
       "hi": 3.9,
       "pass": true,
-      "note": "n=30319"
+      "note": "n=40268"
     },
     {
       "name": "Ward stay I5_h WT 30-59 (d)",
-      "value": 9.204577968526467,
+      "value": 9.153609831029186,
       "lo": 8.0,
       "hi": 10.0,
       "pass": true,
-      "note": "n=699"
+      "note": "n=651"
     },
     {
       "name": "Ward stay I5_h WT 80+ (d)",
-      "value": 18.079913606911447,
+      "value": 17.76808510638298,
       "lo": 16.0,
       "hi": 20.0,
       "pass": true,
-      "note": "n=463"
+      "note": "n=470"
     },
     {
       "name": "Ward stay I5_h BA.1 30-59 (d)",
-      "value": 5.582089552238806,
+      "value": 5.818027210884353,
       "lo": 5.2,
       "hi": 6.8,
       "pass": true,
-      "note": "n=536"
+      "note": "n=588"
     },
     {
       "name": "WT P(sympt) 0-4",
-      "value": 0.41474926253687316,
+      "value": 0.40589970501474926,
       "lo": 0.37,
       "hi": 0.43000000000000005,
       "pass": true,
@@ -59,7 +83,7 @@
     },
     {
       "name": "WT P(sympt) 30-59",
-      "value": 0.6004192983387293,
+      "value": 0.5990924048617376,
       "lo": 0.57,
       "hi": 0.63,
       "pass": true,
@@ -75,7 +99,7 @@
     },
     {
       "name": "WT P(sympt) 80+",
-      "value": 0.8102886405959032,
+      "value": 0.8000465549348231,
       "lo": 0.77,
       "hi": 0.8300000000000001,
       "pass": true,
@@ -83,7 +107,7 @@
     },
     {
       "name": "WT IHR 30-59",
-      "value": 0.02502521097606284,
+      "value": 0.022822567804256674,
       "lo": 0.021,
       "hi": 0.029,
       "pass": true,
@@ -91,7 +115,7 @@
     },
     {
       "name": "WT IHR 60-69",
-      "value": 0.08745209786774098,
+      "value": 0.08460253512823032,
       "lo": 0.078,
       "hi": 0.098,
       "pass": true,
@@ -99,7 +123,7 @@
     },
     {
       "name": "WT IHR 70-79",
-      "value": 0.16413793103448276,
+      "value": 0.17639846743295018,
       "lo": 0.155,
       "hi": 0.185,
       "pass": true,
@@ -107,7 +131,7 @@
     },
     {
       "name": "WT IHR 80+",
-      "value": 0.30121042830540035,
+      "value": 0.3021415270018622,
       "lo": 0.28,
       "hi": 0.33,
       "pass": true,
@@ -115,7 +139,7 @@
     },
     {
       "name": "WT IFR 60-69",
-      "value": 0.01660607251645868,
+      "value": 0.014739117618158593,
       "lo": 0.012,
       "hi": 0.019,
       "pass": true,
@@ -123,7 +147,7 @@
     },
     {
       "name": "WT IFR 70-79",
-      "value": 0.0475095785440613,
+      "value": 0.05256704980842912,
       "lo": 0.042,
       "hi": 0.059,
       "pass": true,
@@ -131,7 +155,7 @@
     },
     {
       "name": "WT IFR 80+",
-      "value": 0.1543296089385475,
+      "value": 0.15549348230912477,
       "lo": 0.135,
       "hi": 0.175,
       "pass": true,
@@ -139,7 +163,7 @@
     },
     {
       "name": "WT Diabetes/Healthy IHR ratio (30-59)",
-      "value": 1.5934786184210528,
+      "value": 1.4508156930592306,
       "lo": 1.25,
       "hi": 1.85,
       "pass": true,
@@ -147,7 +171,7 @@
     },
     {
       "name": "WT Diabetes/Healthy IHR ratio (60-69)",
-      "value": 1.5070097560975608,
+      "value": 1.6454665596038676,
       "lo": 1.25,
       "hi": 1.85,
       "pass": true,
@@ -155,7 +179,7 @@
     },
     {
       "name": "WT Comorbid 60-69 P(sympt) unsaturated",
-      "value": 0.7178861788617886,
+      "value": 0.7040650406504065,
       "lo": 0.65,
       "hi": 0.75,
       "pass": true,
@@ -163,7 +187,7 @@
     },
     {
       "name": "WT Male/Female IHR ratio (30-79)",
-      "value": 1.3094098878907074,
+      "value": 1.317184900875786,
       "lo": 1.15,
       "hi": 1.45,
       "pass": true,
@@ -171,25 +195,41 @@
     },
     {
       "name": "WT Male/Female IFR ratio (30-79)",
-      "value": 2.0971334733770948,
+      "value": 2.062749410139715,
       "lo": 1.6,
       "hi": 2.3,
       "pass": true,
       "note": ""
     },
     {
-      "name": "Delta / WT IHR ratio (30-59, single-step)",
-      "value": 2.3870466695823924,
-      "lo": 2.15,
-      "hi": 2.85,
+      "name": "Delta / WT IHR ratio (30-59, odds-scale)",
+      "value": 2.361623176980686,
+      "lo": 2.05,
+      "hi": 2.7,
       "pass": true,
       "note": ""
     },
     {
-      "name": "BA.1 / WT P(ICU|hosp) ratio (60-69)",
-      "value": 0.27939703932234583,
-      "lo": 0.22,
-      "hi": 0.38,
+      "name": "Delta 80+ IHR (odds-scale unsaturated)",
+      "value": 0.4744645799011532,
+      "lo": 0.42,
+      "hi": 0.56,
+      "pass": true,
+      "note": ""
+    },
+    {
+      "name": "BA.1 / WT P(ICU|hosp) ratio (60-79)",
+      "value": 0.6935706269039602,
+      "lo": 0.55,
+      "hi": 0.75,
+      "pass": true,
+      "note": ""
+    },
+    {
+      "name": "BA.1 / WT intrinsic IFR ratio (60-79)",
+      "value": 0.6381702181174232,
+      "lo": 0.42,
+      "hi": 0.72,
       "pass": true,
       "note": ""
     },
@@ -203,11 +243,19 @@
     },
     {
       "name": "Realized VE_hosp (BA.1 wk5)",
-      "value": 0.7817009517961314,
-      "lo": 0.68,
+      "value": 0.6972413793103448,
+      "lo": 0.58,
+      "hi": 0.78,
+      "pass": true,
+      "note": "h_vac=1317/h_unv=4350"
+    },
+    {
+      "name": "Realized VE_death (BA.1 wk5)",
+      "value": 0.7440100882723834,
+      "lo": 0.6,
       "hi": 0.84,
       "pass": true,
-      "note": "h_vac=711/h_unv=3257"
+      "note": "d_vac=203/d_unv=793"
     },
     {
       "name": "Realized breakthrough VEI (BA.1 wk5)",
@@ -216,14 +264,6 @@
       "hi": 0.2,
       "pass": true,
       "note": ""
-    },
-    {
-      "name": "Realized VE death|ICU (BA.1 wk5)",
-      "value": 0.41413201512067466,
-      "lo": 0.25,
-      "hi": 0.7,
-      "pass": true,
-      "note": "p_d_vac=0.242 vs p_d_unv=0.413"
     },
     {
       "name": "Realized VE_inf (BA.1 wk25)",
@@ -235,11 +275,19 @@
     },
     {
       "name": "Realized VE_hosp (BA.1 wk25)",
-      "value": 0.6748541602701873,
-      "lo": 0.58,
-      "hi": 0.78,
+      "value": 0.45942228335625857,
+      "lo": 0.34,
+      "hi": 0.58,
       "pass": true,
-      "note": "h_vac=1059/h_unv=3257"
+      "note": "h_vac=2358/h_unv=4362"
+    },
+    {
+      "name": "Realized VE_death (BA.1 wk25)",
+      "value": 0.5337579617834395,
+      "lo": 0.35,
+      "hi": 0.65,
+      "pass": true,
+      "note": "d_vac=366/d_unv=785"
     },
     {
       "name": "Realized breakthrough VEI (BA.1 wk25)",
@@ -250,40 +298,64 @@
       "note": ""
     },
     {
+      "name": "Trace invariance (--infectionTrace ON vs OFF byte-identical stdout)",
+      "value": 1.0,
+      "lo": 1.0,
+      "hi": 1.0,
+      "pass": true,
+      "note": ""
+    },
+    {
+      "name": "WT natural-transmission incubation E+I1 (d)",
+      "value": 4.996480294396961,
+      "lo": 4.7,
+      "hi": 5.3,
+      "pass": true,
+      "note": "n=1170"
+    },
+    {
+      "name": "BA.1 natural-transmission incubation E+I1 (d)",
+      "value": 3.623224340100212,
+      "lo": 3.3,
+      "hi": 3.9,
+      "pass": true,
+      "note": "n=2151"
+    },
+    {
       "name": "WT baseline (shed=0) offspring k_ml > 1.5",
-      "value": 4.294601779615205,
+      "value": 5.150768052202288,
       "lo": 1.5,
       "hi": 50.0,
       "pass": true,
-      "note": "R_early=1.30"
+      "note": "R_early=1.27"
     },
     {
       "name": "WT grounded (shed=0.30) offspring k_ml",
-      "value": 0.34532316924185147,
+      "value": 0.34082730818147405,
       "lo": 0.15,
       "hi": 0.55,
       "pass": true,
-      "note": "R_early=1.23, k_mom=0.35"
+      "note": "R_early=1.30, k_mom=0.33"
     },
     {
       "name": "WT generation interval (d)",
-      "value": 5.36591567951217,
+      "value": 5.8093466975922246,
       "lo": 4.5,
       "hi": 6.5,
       "pass": true,
-      "note": "ser=5.57d"
+      "note": "ser=5.66d"
     },
     {
       "name": "BA.1 generation interval (d)",
-      "value": 4.1442687607597435,
+      "value": 4.9107637286571295,
       "lo": 3.0,
       "hi": 5.0,
       "pass": true,
-      "note": "ser=4.28d"
+      "note": "ser=5.19d"
     },
     {
       "name": "BA.1 shorter generation interval than WT (d)",
-      "value": 1.2216469187524268,
+      "value": 0.898582968935095,
       "lo": 0.5,
       "hi": 3.0,
       "pass": true,
@@ -291,7 +363,7 @@
     },
     {
       "name": "WT presymptomatic (I1) transmission share",
-      "value": 0.5357624831309041,
+      "value": 0.5288270377733598,
       "lo": 0.4,
       "hi": 0.62,
       "pass": true,
@@ -299,11 +371,11 @@
     },
     {
       "name": "WT child(0-14)/adult(15-59) relative AR (<0.85)",
-      "value": 0.647257548961542,
+      "value": 0.5742895631048287,
       "lo": 0.25,
       "hi": 0.85,
       "pass": true,
-      "note": ""
+      "note": "pop=21717/114827"
     }
   ]
 }

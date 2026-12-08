@@ -33,7 +33,7 @@ Details about the format and contents in input json files are discussed [here](i
 |    | --infectiousnessMultiplier      | infectiousness multiplier for different strains of tje virus (default: 1.0)
 |  -k| --infectionCoefficient    | Infection: >0 :infectiousness coefficient (default: 0.000374395)
 |    | --dumpLocationInfections  | Dump per-location statistics every N timestep  (default: 0)
-|    | --diseaseProgressionScaling  | disease progression scaling for various strains of the virus  (default: 1.0)
+|    | --diseaseProgressionScaling  | Per-strain hospitalization scaling at `I3/I4 -> I5_h/I6_h` (linear default or odds-scale via `--variantSeverityMode odds`; see [INPUTS.md](INPUTS.md) for `--diseaseProgressionSymptScaling`, `--diseaseProgressionICUScaling`, `--diseaseProgressionDeathScaling`, overdispersion, immunity waning, and tracing flags)
 |    | --dumpLocationInfectiousList | Dump per-location list of infectious people (default: "")
 |    | --trace                   | Trace movements of agent (default: 4294967295)
 |    | --quarantinePolicy        | Quarantine policy: 0 - None, 1 - Agent only, 2 - Agent and household, 3 - + classroom/work, 4 - + school (default: 3)

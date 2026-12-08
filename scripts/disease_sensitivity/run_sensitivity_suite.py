@@ -119,34 +119,37 @@ def build_oat_tasks(base_k: float, reps: int) -> list:
         # 8. Omicron ward length of stay (4d / 6d / 8d)
         ("olos_low", "omicronWardLOS", "low_4d", {"omicron_ward_mult": 4.0 / 6.0}),
         ("olos_high", "omicronWardLOS", "high_8d", {"omicron_ward_mult": 8.0 / 6.0}),
-        # 9. Severe disease waning floor (0.0, 0.25, 0.40, 0.55)
-        ("floor_000", "hospProtectionFloor", "low_0.00", {"cli": {"protectionHospitalizationFloor": "0.0"}}),
+        # 9. Severe disease waning floor (central 0.0, test 0.25 / 0.40)
         ("floor_025", "hospProtectionFloor", "mid_0.25", {"cli": {"protectionHospitalizationFloor": "0.25"}}),
-        ("floor_055", "hospProtectionFloor", "high_0.55", {"cli": {"protectionHospitalizationFloor": "0.55"}}),
+        ("floor_040", "hospProtectionFloor", "high_0.40", {"cli": {"protectionHospitalizationFloor": "0.40"}}),
         # 10. Waning rate multiplier (0.6x / 1.0x / 1.6x)
         ("wane_slow", "waningRate", "slow_0.6x", {"waning_mult": 0.6}),
         ("wane_fast", "waningRate", "fast_1.6x", {"waning_mult": 1.6}),
-        # 11. VE on death given hospitalization (0.0 / 0.50 / 0.65)
+        # 11. VE on death given hospitalization (off vs high)
         ("deathve_00", "protectionDeathGivenHosp", "off_0.0", {"cli": {"protectionDeathGivenHosp": "0,0,0,0,0,0,0,0,0,0"}}),
-        ("deathve_65", "protectionDeathGivenHosp", "high_0.65", {"cli": {"protectionDeathGivenHosp": "0.65,0.65,0.65,0.65,0.65,0.65,0.65,0.65,0.65,0.65"}}),
+        ("deathve_hi", "protectionDeathGivenHosp", "high", {"cli": {"protectionDeathGivenHosp": "0.0,0.0,0.65,0.30,0.65,0.45,0.65,0.30,0.65,0.45"}}),
         # 12. Seasonality summer floor (trunc: 0.47 / 0.58 / 0.75)
         ("seas_047", "seasonalityFloor", "strong_0.47", {"cli": {"trunc": "0.47"}}),
         ("seas_075", "seasonalityFloor", "weak_0.75", {"cli": {"trunc": "0.75"}}),
-        # 13. Hungarian vaccine mix + 65+ VE scaling
+        # 13. Hungarian vaccine mix (HUN-VE 1 Table 2 shares) + 65+ VE scaling
         ("hu_vacc_mix", "vaccineProductMix", "HUN-VE_mix", {
             "cli": {
-                "vaccineProductShares": "0.53,0.16,0.12,0.15,0.04",
-                "vaccineProductRelVE": "1.0,1.0,0.86,0.72,0.55",
+                "vaccineProductShares": "0.460,0.219,0.081,0.239",
+                "vaccineProductRelVE": "1.0,1.0,0.86,0.72",
             }
         }),
         ("hu_vacc_age65", "vaccineProductMix", "HUN-VE_mix+age65_0.85", {
             "cli": {
-                "vaccineProductShares": "0.53,0.16,0.12,0.15,0.04",
-                "vaccineProductRelVE": "1.0,1.0,0.86,0.72,0.55",
+                "vaccineProductShares": "0.460,0.219,0.081,0.239",
+                "vaccineProductRelVE": "1.0,1.0,0.86,0.72",
                 "veAge65Multiplier": "0.85",
             }
         }),
-        # 14. Omicron cross-protection (single-class legacy vs graded central vs high escape)
+        # 14. Omicron symptomatic scaling sensitivity (central 1.0, sensitivity 0.85)
+        ("osym_085", "omicronSymptScaling", "low_0.85", {
+            "cli": {"diseaseProgressionSymptScaling": "1.0,1.0,1.0,0.85,0.85,0.85,0.85"}
+        }),
+        # 15. Omicron cross-protection (single-class legacy vs graded central vs high escape)
         ("xprot_single", "omicronCrossProtection", "single_class", {
             "cli": {"crossProtectionMatrix": "", "variantSimilarity": "0,0,0,1,1,1,1", "variantSimilarMultiplier": "0,0,0,0,0,0,0"}
         }),
@@ -192,7 +195,7 @@ def build_lhs_tasks(base_k: float, n_samples: int, seed: int = 202612) -> list:
         ("sev_scale",         0.75, 1.35, True),   # multiplier on variant hosp severity
         ("var_trans_scale",   0.85, 1.20, True),   # multiplier on non-WT variant transmissibility
         ("omicron_ward_mult", 0.67, 1.33, False),  # Omicron ward LOS 4..8 d
-        ("hosp_floor",        0.20, 0.55, False),  # severe-disease plateau
+        ("hosp_floor",        0.00, 0.40, False),  # severe-disease plateau
         ("waning_mult",       0.60, 1.60, True),   # multiplier on exponential decay rates
     ]
 
@@ -236,12 +239,12 @@ def build_benchmark_tasks(base_k: float, reps: int) -> list:
             "k": base_k,
             "cli": {},
         }),
-        ("grounded_intrinsic_humix", "Pure literature-grounded priors + HUN-VE 1/3 vaccine product mix", {
+        ("grounded_intrinsic_humix", "Pure literature-grounded priors + HUN-VE 1 vaccine product mix", {
             "legacy": False,
             "k": base_k,
             "cli": {
-                "vaccineProductShares": "0.53,0.16,0.12,0.15,0.04",
-                "vaccineProductRelVE": "1.0,1.0,0.86,0.72,0.55",
+                "vaccineProductShares": "0.460,0.219,0.081,0.239",
+                "vaccineProductRelVE": "1.0,1.0,0.86,0.72",
             },
         }),
         ("grounded_effective_omicron", "Grounded biology + HUN-VE mix + effective Alpha/Omicron severity/trans within literature ranges", {
@@ -250,8 +253,8 @@ def build_benchmark_tasks(base_k: float, reps: int) -> list:
             "cli": {
                 "infectiousnessMultiplier": "1.0,1.75,1.80,2.00,2.50,3.20,3.20",
                 "diseaseProgressionScaling": "1.0,1.60,2.10,0.45,0.42,0.55,0.55",
-                "vaccineProductShares": "0.53,0.16,0.12,0.15,0.04",
-                "vaccineProductRelVE": "1.0,1.0,0.86,0.72,0.55",
+                "vaccineProductShares": "0.460,0.219,0.081,0.239",
+                "vaccineProductRelVE": "1.0,1.0,0.86,0.72",
             },
         }),
     ]
