@@ -1,0 +1,7 @@
+condition,pansim_current,pansim_implied_or_measured,williamson2020_adj_HR_death,henkens2022_in_hospital_OR,proposed_prior,sources
+diabetes,OR 1.60 on hosp odds (+1.20 on death|ICU),~1.9 total death (1.6 x 1.2; to be measured),1.31 (HbA1c<58) / 1.95 (>=58) / 1.90 (no HbA1c),1.47-1.55 (in-hospital OR),central 1.5-1.6 total death; range 1.3-1.95,Williamson2020; Henkens2022
+cardiovascular,OR 1.30 on hosp odds (+1.20),~1.56 total death,1.17 (chronic heart disease),1.22 (ns after age spline),central 1.2-1.3 total death; range 1.1-1.5,Williamson2020; Henkens2022
+kidney disease,OR 1.35 on hosp odds (+1.20); proxy from eGFR 30-60 HR 1.33,~1.62 total death,1.33 (eGFR 30-60); 2.52 (<30),1.61-1.74,"central depends on how EHIS ""kidney problems"" maps to eGFR: 1.4 (mild) to 2.0 (mixed); range 1.3-2.5",Williamson2020; Henkens2022
+COPD / chronic respiratory,OR 1.55 on hosp odds (+1.20),~1.86 total death,1.63 (excl asthma),1.30-1.41,central 1.5; range 1.3-1.65,Williamson2020; Henkens2022
+male sex,"M/F hosp 1.30, ICU 1.35, death 1.11","M/F IFR 2.06 (scorecard), target band 1.60-2.30","1.59 (1.53-1.65), adjusted",female OR 0.65 (0.55-0.75) = M/F ~1.54,"target ~1.55-1.65, so the model 2.06 sits above both",Williamson2020; Henkens2022
+hypertension,not modelled,n/a,age-dependent HR 3.10 (18-39) ... 0.73 (80+),1.29-1.31,do NOT add as a flat HR; age-dependent only,Williamson2020; Henkens2022

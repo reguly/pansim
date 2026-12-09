@@ -1,0 +1,11 @@
+target,value,interval_or_model_range,source,parameters_mainly_involved,status
+"cumulative COVID deaths, 2-yr (2020-09-23 to 2022-09-05)",46589,"LHS 90% interval 28,899-78,263 (disease priors only)",korona_hun.xlsx via report,all severity and immunity priors; -k,Phase 2: fit after population and disease priors are frozen
+hospital peak wave 1 (WT),8045,"model best 8,859 (r 0.951)",korona_hun.xlsx,-k,Phase 2
+hospital peak wave 2 (Alpha),12553,"model 3,834-7,521 depending on config",korona_hun.xlsx,"behaviour, Alpha transmissibility, Alpha/Delta immunity trade-off","Phase 2 (behavioural relaxation, 65+ product waning)"
+hospital peak wave 3 (Delta),7596,"model 6,545-6,949",korona_hun.xlsx,"behaviour, vaccine product mix by age",Phase 2
+hospital peak wave 4 (BA.1/2),5291,"model 15,551-16,833 zero-fit; 8,762 effective-Omicron; 5th pct of intrinsic LHS 10,525",korona_hun.xlsx,Omicron transmissibility vs hospitalisation per infection; admission practice,"Phase 2; literature now suggests BA.1 intrinsic hosp scalar ~0.75 (Nyberg2022 unvaccinated HR 0.30 x Delta 2.5), which moves in the right direction but was not tested"
+hospital peak wave 5 (BA.5),1593,"model 1,450-1,575",korona_hun.xlsx,"seasonality floor, waning",Phase 2
+infection attack total 2-yr,n/a (no independent target in project),LHS 7.21M-14.27M,report,"-k, transmissibility multipliers",Phase 2: add seroprevalence or wastewater target
+-k (infectionCoefficient),0.00083 (static bridge to Sept-2020 behaviour),naive R0~2.5 at 0.00155 (shed 0.30),report,behaviour/mobility,Phase 2: move toward 0.00155 as dynamic behaviour is added; R0 estimates carry about +/-20% noise at 4 replicates
+seasonality summer floor,0.5,literature 42% reduction (24.7-53.4%),COVID_PARAMETER_REVIEW,seasonality,Phase 2
+vaccine product mix by age,"HUN-VE 1 shares: mRNA 46.0%, Sputnik V 21.9%, ChAdOx1 8.1%, Sinopharm 23.9%",age-uniform allocation in model,report,vaccine-induced protection by age,Phase 2: age-stratified product assignment
