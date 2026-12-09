@@ -91,17 +91,17 @@
       "progressions": [
         {
           "name": "I2",
-          "chance": 0.4,
+          "chance": 0.3,
           "isBadProgression": false
         },
         {
           "name": "I3",
-          "chance": 0.3,
+          "chance": 0.35,
           "isBadProgression": true
         },
         {
           "name": "I4",
-          "chance": 0.3,
+          "chance": 0.35,
           "isBadProgression": true
         }
       ]
@@ -175,17 +175,17 @@
       "progressions": [
         {
           "name": "I5_h",
-          "chance": 0.0278037052,
+          "chance": 0.0251669987,
           "isBadProgression": true
         },
         {
           "name": "I6_h",
-          "chance": 0.0090454801,
+          "chance": 0.0081876708,
           "isBadProgression": true
         },
         {
           "name": "R",
-          "chance": 0.9631508147,
+          "chance": 0.9666453305,
           "isBadProgression": false
         }
       ]
@@ -222,17 +222,17 @@
       "progressions": [
         {
           "name": "I5_h",
-          "chance": 0.0278037052,
+          "chance": 0.0251669987,
           "isBadProgression": true
         },
         {
           "name": "I6_h",
-          "chance": 0.0090454801,
+          "chance": 0.0081876708,
           "isBadProgression": true
         },
         {
           "name": "R",
-          "chance": 0.9631508147,
+          "chance": 0.9666453305,
           "isBadProgression": false
         }
       ]
@@ -240,13 +240,13 @@
     {
       "stateName": "I5_h",
       "avgLength": [
-        9.0,
-        9.0,
-        8.0,
-        6.0,
-        6.0,
-        5.5,
-        5.5
+        8.1,
+        8.1,
+        7.2,
+        4.32,
+        4.32,
+        3.96,
+        3.96
       ],
       "maxlength": [
         60.0,
@@ -324,12 +324,12 @@
       "progressions": [
         {
           "name": "R_h",
-          "chance": 0.6319430369,
+          "chance": 0.6333306688,
           "isBadProgression": false
         },
         {
           "name": "D1",
-          "chance": 0.3680569631,
+          "chance": 0.3666693312,
           "isBadProgression": true
         }
       ]

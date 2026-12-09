@@ -98,6 +98,14 @@ void Immunization<Simulation>::initializeArgs(const cxxopts::ParseResult& result
     protectionHospitalizationWaning = splitStringFloat(result["protectionHospitalizationWaning"].as<std::string>(), ',');
     protectionTransmission = splitStringFloat(result["protectionTransmission"].as<std::string>(), ',');
     protectionTransmissionWaning = splitStringFloat(result["protectionTransmissionWaning"].as<std::string>(), ',');
+    {
+        const std::string vtStr = result["variantTransScaling"].as<std::string>();
+        if (!vtStr.empty() && vtStr != "none") {
+            variantTransScaling = splitStringFloat(vtStr, ',');
+        } else {
+            variantTransScaling.clear();
+        }
+    }
     protectionDeathGivenHosp = splitStringFloat(result["protectionDeathGivenHosp"].as<std::string>(), ',');
     variantSimilarMultiplier = splitStringFloat(result["variantSimilarMultiplier"].as<std::string>(), ',');
     variantSimilarity = splitStringInt(result["variantSimilarity"].as<std::string>(), ',');
@@ -114,7 +122,7 @@ void Immunization<Simulation>::initializeArgs(const cxxopts::ParseResult& result
     veAge65Multiplier = result["veAge65Multiplier"].as<float>();
 
     std::string crossMatStr = result["crossProtectionMatrix"].as<std::string>();
-    if (!crossMatStr.empty()) {
+    if (!crossMatStr.empty() && crossMatStr != "none") {
         crossProtectionMatrix = splitStringFloat(crossMatStr, ',');
     } else {
         crossProtectionMatrix.clear();
@@ -178,15 +186,29 @@ void Immunization<Simulation>::initializeArgs(const cxxopts::ParseResult& result
         immunityCfg.variantSimilarity[i] = variantSimilarity[i];
         immunityCfg.variantSimilarMultiplier[i] = variantSimilarMultiplier[i];
     }
+    if (!variantTransScaling.empty()) {
+        requirePerVariant(variantTransScaling.size(), "--variantTransScaling");
+        for (unsigned i = 0; i < numVariants; ++i) {
+            if (variantTransScaling[i] < 0.0f) {
+                throw CustomErrors("--variantTransScaling values must be non-negative");
+            }
+            immunityCfg.variantTransScaling[i] = variantTransScaling[i];
+        }
+    }
     if (!crossProtectionMatrix.empty()) {
-        if (crossProtectionMatrix.size() != numVariants * numVariants) {
+        unsigned srcDim = 0;
+        if (crossProtectionMatrix.size() == numVariants * numVariants) {
+            srcDim = numVariants;
+        } else if (crossProtectionMatrix.size() == MAX_STRAINS * MAX_STRAINS && numVariants < MAX_STRAINS) {
+            srcDim = MAX_STRAINS;
+        } else {
             throw CustomErrors("--crossProtectionMatrix requires numVariants*numVariants ("
                                + std::to_string(numVariants * numVariants) + ") values");
         }
         immunityCfg.useCrossProtectionMatrix = true;
         for (unsigned r = 0; r < numVariants; ++r) {
             for (unsigned c = 0; c < numVariants; ++c) {
-                immunityCfg.crossProtection[r * MAX_STRAINS + c] = crossProtectionMatrix[r * numVariants + c];
+                immunityCfg.crossProtection[r * MAX_STRAINS + c] = crossProtectionMatrix[r * srcDim + c];
             }
         }
     }
@@ -419,6 +441,9 @@ template<class Simulation>
 void Immunization<Simulation>::initAgeGroups() {
     initializedAgeGroups = 1;
     for (int boosterRound = 0; boosterRound < boosterRounds; boosterRound++) {
+        if (boosterAgePercent[boosterRound].size() < 10) {
+            boosterAgePercent[boosterRound] = {0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f};
+        }
         for (int agegroup = 0; agegroup < 10; agegroup++) {
             unsigned low = agegroup * 10;
             unsigned high = agegroup * 10 + 10;

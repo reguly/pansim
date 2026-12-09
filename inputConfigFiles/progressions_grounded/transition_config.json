@@ -71,6 +71,14 @@
       "preCond": "4"
     },
     {
+      "fileName": "transition_illness5_1.json",
+      "age": [
+        0,
+        4
+      ],
+      "preCond": "5"
+    },
+    {
       "fileName": "transition_illness0_2.json",
       "age": [
         5,
@@ -109,6 +117,14 @@
         14
       ],
       "preCond": "4"
+    },
+    {
+      "fileName": "transition_illness5_2.json",
+      "age": [
+        5,
+        14
+      ],
+      "preCond": "5"
     },
     {
       "fileName": "transition_illness0_3.json",
@@ -151,6 +167,14 @@
       "preCond": "4"
     },
     {
+      "fileName": "transition_illness5_3.json",
+      "age": [
+        15,
+        29
+      ],
+      "preCond": "5"
+    },
+    {
       "fileName": "transition_illness0_4.json",
       "age": [
         30,
@@ -189,6 +213,14 @@
         59
       ],
       "preCond": "4"
+    },
+    {
+      "fileName": "transition_illness5_4.json",
+      "age": [
+        30,
+        59
+      ],
+      "preCond": "5"
     },
     {
       "fileName": "transition_illness0_5.json",
@@ -231,6 +263,14 @@
       "preCond": "4"
     },
     {
+      "fileName": "transition_illness5_5.json",
+      "age": [
+        60,
+        69
+      ],
+      "preCond": "5"
+    },
+    {
       "fileName": "transition_illness0_6.json",
       "age": [
         70,
@@ -271,6 +311,14 @@
       "preCond": "4"
     },
     {
+      "fileName": "transition_illness5_6.json",
+      "age": [
+        70,
+        79
+      ],
+      "preCond": "5"
+    },
+    {
       "fileName": "transition_illness0_7.json",
       "age": [
         80,
@@ -309,6 +357,14 @@
         200
       ],
       "preCond": "4"
+    },
+    {
+      "fileName": "transition_illness5_7.json",
+      "age": [
+        80,
+        200
+      ],
+      "preCond": "5"
     }
   ],
   "states": [

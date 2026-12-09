@@ -3,16 +3,16 @@
     {
       "name": "M",
       "symptoms": 1.0,
-      "hospitalization": 1.130435,
-      "icu": 1.148936,
-      "death": 1.052133
+      "hospitalization": 1.107143,
+      "icu": 1.095023,
+      "death": 1.047619
     },
     {
       "name": "F",
       "symptoms": 1.0,
-      "hospitalization": 0.869565,
-      "icu": 0.851064,
-      "death": 0.947867
+      "hospitalization": 0.892857,
+      "icu": 0.904977,
+      "death": 0.952381
     }
   ],
   "age": [
@@ -55,6 +55,11 @@
     {
       "ID": "4",
       "condition": "chronicobstructivepulmonary",
+      "symptoms": 1.0
+    },
+    {
+      "ID": "5",
+      "condition": "multimorbid",
       "symptoms": 1.0
     }
   ]

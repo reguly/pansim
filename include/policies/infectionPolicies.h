@@ -125,13 +125,13 @@ public:
             cxxopts::value<int>()->default_value("0"))
             ("trunc",
             "seasonality truncation value for Omicron ",
-            cxxopts::value<double>()->default_value("0.5"))
+            cxxopts::value<double>()->default_value("0.58"))
             ("c0",
             "seasonality c0 value ",
             cxxopts::value<double>()->default_value("3.08"))
             ("sheddingShape",
             "Gamma shape of a per-infection shedding multiplier with mean 1 (CV^2 = 1/shape). <=0 disables it",
-            cxxopts::value<double>()->default_value("0.0"))
+            cxxopts::value<double>()->default_value("0.3"))
             ("traitShape",
             "Shape of a persistent per-agent infectiousness trait with mean 1 (CV^2 = 1/shape). <=0 disables it",
             cxxopts::value<double>()->default_value("0.0"))

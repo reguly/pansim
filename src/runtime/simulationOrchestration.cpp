@@ -291,6 +291,7 @@ void Simulation<PositionType,
     unsigned tracked = locs->tracked;
     unsigned timeStepL = timeStep;
     float progressionScaling[MAX_STRAINS];
+    float hospAgeScaling[MAX_STRAINS * 7];
     float symptScaling[MAX_STRAINS];
     float icuScaling[MAX_STRAINS];
     float deathScaling[MAX_STRAINS];
@@ -300,9 +301,15 @@ void Simulation<PositionType,
         symptScaling[i] = 1.0f;
         icuScaling[i] = 1.0f;
         deathScaling[i] = 1.0f;
+        for (int b = 0; b < 7; b++) {
+            hospAgeScaling[i * 7 + b] = 1.0f;
+        }
     }
     for (std::size_t i = 0; i < diseaseProgressionScaling.size(); i++) {
         progressionScaling[i] = diseaseProgressionScaling[i];
+    }
+    for (std::size_t i = 0; i < variantHospAgeScaling.size() && i < MAX_STRAINS * 7; i++) {
+        hospAgeScaling[i] = variantHospAgeScaling[i];
     }
     for (std::size_t i = 0; i < diseaseProgressionSymptScaling.size(); i++) {
         symptScaling[i] = diseaseProgressionSymptScaling[i];
@@ -315,6 +322,8 @@ void Simulation<PositionType,
     }
 
     const bool oddsScaleLocal = oddsScaleVariant;
+    const float postOnsetDecayLocal = postOnsetInfectiousDecay;
+    const unsigned stepsPerDayLocal = simTime.getStepsPerDay();
 
     thrust::for_each(
         thrust::make_zip_iterator(thrust::make_tuple(
@@ -329,7 +338,7 @@ void Simulation<PositionType,
             agentStats.end(),
             diagnosed.end(),
             thrust::make_counting_iterator<unsigned>(0) + ppstates.size())),
-        [timestamp, tracked, progressionScaling, symptScaling, icuScaling, deathScaling, timeStepL, oddsScaleLocal] HD(
+        [timestamp, tracked, progressionScaling, hospAgeScaling, symptScaling, icuScaling, deathScaling, timeStepL, oddsScaleLocal, postOnsetDecayLocal, stepsPerDayLocal] HD(
             thrust::tuple<PPState&, AgentMeta&, AgentStats&, bool&, unsigned> tup) {
             auto& ppstate = thrust::get<0>(tup);
             auto& meta = thrust::get<1>(tup);
@@ -344,8 +353,10 @@ void Simulation<PositionType,
                 // I1 -> I2 / I3 / I4 (symptomatic share scaling)
                 progScaling = symptScaling[var];
             } else if (st == 4 || st == 5) {
-                // I3/I4 -> I5_h / I6_h / R (single-step hospitalization scaling + orthogonal ICU share scaling)
-                progScaling = progressionScaling[var];
+                // I3/I4 -> I5_h / I6_h / R (single-step hospitalization scaling + optional age-band modifier + orthogonal ICU share scaling)
+                const uint8_t age = meta.getAge();
+                const uint8_t ageBand = (age < 5) ? 0 : (age < 15) ? 1 : (age < 30) ? 2 : (age < 60) ? 3 : (age < 70) ? 4 : (age < 80) ? 5 : 6;
+                progScaling = progressionScaling[var] * hospAgeScaling[var * 7 + ageBand];
                 icuMult = icuScaling[var] * meta.getSexIcuScaling();
             } else if (st == 7) {
                 // I6_h -> D1 / R_h (death-given-ICU scaling; preserves immunity and sex scaling in meta slot 7)
@@ -366,6 +377,13 @@ void Simulation<PositionType,
                 oddsScaleLocal);
             if (recovered) {
                 diagnosed = false;
+            } else if (postOnsetDecayLocal > 0.0f) {
+                const char curSt = ppstate.getStateIdx();
+                if ((curSt == 4 || curSt == 5) && agentStat.symptomOnsetTimestamp != 0xffffffffu && timestamp >= agentStat.symptomOnsetTimestamp) {
+                    const float daysSinceOnset = static_cast<float>(timestamp - agentStat.symptomOnsetTimestamp)
+                        / static_cast<float>(stepsPerDayLocal);
+                    ppstate.reduceInfectiousness(expf(-postOnsetDecayLocal * daysSinceOnset));
+                }
             }
         });
 }
@@ -487,6 +505,24 @@ Simulation<PositionType,
     enableOtherDisease = result["otherDisease"].as<int>();
     infectiousnessMultiplier = splitStringFloat(result["infectiousnessMultiplier"].as<std::string>(), ',');
     diseaseProgressionScaling = splitStringFloat(result["diseaseProgressionScaling"].as<std::string>(), ',');
+    {
+        const std::string ageScaleStr = result["variantHospAgeScaling"].as<std::string>();
+        if (!ageScaleStr.empty() && ageScaleStr != "none") {
+            variantHospAgeScaling = splitStringFloat(ageScaleStr, ',');
+            const std::size_t expected = infectiousnessMultiplier.size() * 7;
+            if (variantHospAgeScaling.size() == MAX_STRAINS * 7 && infectiousnessMultiplier.size() < MAX_STRAINS) {
+                variantHospAgeScaling.resize(expected);
+            } else if (variantHospAgeScaling.size() != expected) {
+                throw CustomErrors("--variantHospAgeScaling must have numVariants * 7 entries (got "
+                    + std::to_string(variantHospAgeScaling.size()) + ")");
+            }
+            for (float v : variantHospAgeScaling) {
+                if (v < 0.0f) {
+                    throw CustomErrors("--variantHospAgeScaling entries must be non-negative");
+                }
+            }
+        }
+    }
     diseaseProgressionSymptScaling = splitStringFloat(result["diseaseProgressionSymptScaling"].as<std::string>(), ',');
     diseaseProgressionICUScaling = splitStringFloat(result["diseaseProgressionICUScaling"].as<std::string>(), ',');
     diseaseProgressionDeathScaling = splitStringFloat(result["diseaseProgressionDeathScaling"].as<std::string>(), ',');
@@ -499,6 +535,10 @@ Simulation<PositionType,
         } else {
             throw CustomErrors("Invalid --variantSeverityMode '" + sevMode + "' (expected 'linear' or 'odds')");
         }
+    }
+    postOnsetInfectiousDecay = result["postOnsetInfectiousDecay"].as<float>();
+    if (postOnsetInfectiousDecay < 0.0f) {
+        throw CustomErrors("--postOnsetInfectiousDecay must be non-negative");
     }
     diagnosticLevel = result["diags"].as<unsigned>();
     setupHospitalizations(result);

@@ -43,12 +43,12 @@ The loader behavior matters:
 | `-t`, `--deltat` | `10` | Timestep length in minutes. |
 | `-n`, `--numagents` | `-1` | If `-1`, read agents from file. Otherwise generate this many random agents. |
 | `-N`, `--numlocs` | `-1` | If `-1`, read locations from file. Otherwise generate this many random locations. |
-| `-P`, `--progression` | `inputConfigFiles/progressions/transition_config.json` | Progression directory/config file. |
+| `-P`, `--progression` | `inputConfigFiles/progressions_grounded/transition_config.json` | Progression directory/config file. |
 | `-a`, `--agents` | `inputRealExample/agents.json` | Agents JSON file. |
 | `-A`, `--agentTypes` | `inputConfigFiles/agentTypes.json` | Agent-type/schedule JSON file. |
 | `-l`, `--locations` | `inputRealExample/locations.json` | Locations JSON file. |
 | `-L`, `--locationTypes` | `inputConfigFiles/locationTypes.json` | Location-types JSON file. |
-| `-p`, `--parameters` | `inputConfigFiles/parameters.json` | General parameter JSON file. |
+| `-p`, `--parameters` | `inputConfigFiles/parameters_grounded.json` | General parameter JSON file. |
 | `-c`, `--configRandom` | `inputConfigFiles/configRandom.json` | Random generation and state-randomization config. |
 | `--closures` | `inputConfigFiles/closureRules.json` | Closure/intervention rule JSON file. |
 | `--regions` | none | Regions of locations for intervention rules with a `scope`: CSV lines `locationID,code[;code...]` ([docs/INTERVENTIONS.md](docs/INTERVENTIONS.md), section 5). |
@@ -65,12 +65,14 @@ The loader behavior matters:
 | Option | Default | Meaning |
 |---|---:|---|
 | `--otherDisease` | `1` | Enable non-COVID hospitalization/sudden-death logic. |
-| `--infectiousnessMultiplier` | `1.03,1.79,2.45,2.7,3.6` | Per-strain infectiousness multipliers. First value is baseline strain. |
-| `--diseaseProgressionScaling` | `0.9,1.05,0.9,0.8,0.8` | Per-strain hospitalization scaling applied once at `I3/I4 -> I5_h/I6_h` (no longer squared at `I1`; to reproduce legacy squared scaling pass the same vector to `--diseaseProgressionSymptScaling`). |
+| `--infectiousnessMultiplier` | `1.0,1.5,1.9,2.0,2.5,3.0,3.0` | Per-strain infectiousness multipliers (`WT, Alpha, Delta, BA.1, BA.2, BA.5, XBB/JN.1`). First value is baseline strain. |
+| `--diseaseProgressionScaling` | `1.0,1.35,2.50,0.62,0.58,0.72,0.72` | Per-strain hospitalization scaling applied once at `I3/I4 -> I5_h/I6_h` (no longer squared at `I1`; to reproduce legacy squared scaling pass the same vector to `--diseaseProgressionSymptScaling`). |
+| `--variantHospAgeScaling` | grounded `7×7` (see code) | Row-major `numVariants × 7` multipliers on hospitalization scaling across age bands `[0-4, 5-14, 15-29, 30-59, 60-69, 70-79, 80+]` (default enables Nyberg 2022 Omicron age-dependent admission scaling `[3.8,2.2,1.2,1.0,0.9,0.95,1.0]`; pass `none` or `""` for uniform `1.0`). |
 | `--diseaseProgressionSymptScaling` | `1.0,1.0,1.0,1.0,1.0,1.0,1.0` | Per-strain symptomatic probability scaling applied at `I1 -> I3/I4`. |
-| `--diseaseProgressionICUScaling` | `1.0,1.0,1.0,1.0,1.0,1.0,1.0` | Per-strain conditional ICU share scaling `P(I6_h | hosp)` preserving total hospitalization probability. |
-| `--diseaseProgressionDeathScaling` | `1.0,1.03,1.3,0.6,0.6` | Per-strain death scaling applied at `I6_h -> D1` (preserves immunity and age/sex modifiers). |
-| `--variantSeverityMode` | `linear` | How variant severity multipliers scale baseline probabilities: `linear` (probability scale, legacy default) or `odds` (`(v*p)/(1-p+v*p)`, recommended for grounded configs to avoid 80+ saturation). |
+| `--diseaseProgressionICUScaling` | `1.0,1.0,1.0,0.55,0.52,0.55,0.55` | Per-strain conditional ICU share scaling `P(I6_h | hosp)` preserving total hospitalization probability. |
+| `--diseaseProgressionDeathScaling` | `1.0,1.07,1.12,0.80,0.80,0.80,0.80` | Per-strain death scaling applied at `I6_h -> D1` (preserves immunity and age/sex modifiers). |
+| `--variantSeverityMode` | `odds` | How variant severity multipliers scale baseline probabilities: `odds` (`(v*p)/(1-p+v*p)`, default, prevents 80+ saturation) or `linear` (probability scale, legacy). |
+| `--postOnsetInfectiousDecay` | `0.0` | Optional daily exponential decay rate (`per day`) applied to outpatient symptomatic (`I3/I4`) infectiousness as `exp(-rate * daysSinceOnset)` (Puhach 2022); `0.0` keeps the flat step default. |
 | `--startDay` | `2` | Day-of-week index for simulation start. Monday is `0`. |
 | `--startDate` | `267` | Day-of-year index for simulation start. January 1 is `0`. |
 | `--totalHospitalizations` | `inputConfigFiles/dailyHospitalizationTargets.txt` | Plain-text daily non-COVID hospitalization targets. |
@@ -109,9 +111,9 @@ Defined by [infectionPolicies.h](/home/ireguly/pansim/include/policies/infection
 | `--dumpLocationInfectiousList` | `""` | If non-empty, dump per-location infectious lists. |
 | `--d_offset` | `-5` | Seasonality day offset. |
 | `--d_peak_offset` | `0` | Seasonality peak-day offset. |
-| `--trunc` | `0.5` | Omicron seasonality truncation parameter. |
+| `--trunc` | `0.58` | Omicron seasonality truncation parameter. |
 | `--c0` | `3.08` | Seasonality coefficient. |
-| `--sheddingShape` | `0.0` | Per-episode mean-1 Gamma infectiousness dispersion shape (`0` disables; e.g. `0.3` for empirical SARS-CoV-2 overdispersion). |
+| `--sheddingShape` | `0.3` | Per-episode mean-1 Gamma infectiousness dispersion shape (`0` disables; `0.3` default reproduces empirical SARS-CoV-2 overdispersion). |
 | `--traitShape` | `0.0` | Persistent agent-level infectiousness dispersion shape (`0` disables). |
 | `--traitDist` | `gamma` | Distribution family for `--traitShape`: `gamma` or `lognormal`. |
 | `--traitSusceptibilityExp` | `0.0` | Coupling exponent from agent infectiousness trait to susceptibility (`0` disables). |
@@ -152,18 +154,19 @@ Defined by [immunization.h](/home/ireguly/pansim/include/immunization.h#L91).
 | `--protectionSymptomaticWaning` | see code | Weekly waning rates for symptomatic protection. |
 | `--protectionHospitalization` | see code | Hospitalization protection values. |
 | `--protectionHospitalizationWaning` | see code | Weekly waning rates for hospitalization protection. |
-| `--variantSimilarity` | `0,0,0,1,1,1,1` | Integer similarity class for each variant. |
+| `--variantSimilarity` | `0,0,0,1,1,2,3` | Integer similarity class for each variant. |
 | `--variantSimilarMultiplier` | `0.0,0.0,0.0,0.0,0.0,0.0,0.0` | Modifier for similar-strain immune escape. |
-| `--waningMode` | `linear` | Immunity waning functional form: `linear` (legacy default, clamped at floor) or `exponential` (`floor + (ve0 - floor) * exp(-rate * weeks)`). |
+| `--waningMode` | `exponential` | Immunity waning functional form: `exponential` (`floor + (ve0 - floor) * exp(-rate * weeks)`, default) or `linear` (legacy, clamped at floor). |
 | `--protectionInfectionFloor` | `0.0` | Minimum asymptotic floor for infection protection. |
 | `--protectionSymptomaticFloor` | `0.0` | Minimum asymptotic floor for symptomatic protection. |
 | `--protectionHospitalizationFloor` | `0.0` | Minimum asymptotic floor for hospitalization protection. |
 | `--sameStrainProtection` | `0.95` | Initial protection against exact same prior-infection variant (evaluated via `max(sameStrainCurve, tierCurve)`). |
-| `--sameStrainWaning` | `-1.0` | Weekly waning rate for exact same-strain protection (`< 0` reuses the tier's similar waning rate). |
-| `--protectionTransmission` | `0,...,0` (10 values) | Initial breakthrough infectiousness reduction (`VEI`) across the 5 tiers × `{similar, different}`. |
-| `--protectionTransmissionWaning` | `0,...,0` (10 values) | Weekly waning rates for breakthrough `VEI`. |
-| `--protectionDeathGivenHosp` | `0,...,0` (10 values) | Initial immunity reduction on in-hospital death `P(D1 | I6_h)` across the 10 slots (wanes at hospitalization rate with floor `0.0`). |
-| `--crossProtectionMatrix` | `""` | Optional `numVariants × numVariants` row-major antigenic similarity **interpolation weights** in `[0, 1]` between each tier's `different` (`0`) and `similar` (`1`) endpoints. |
+| `--sameStrainWaning` | `0.015` | Weekly waning rate for exact same-strain protection (`< 0` reuses the tier's similar waning rate). |
+| `--protectionTransmission` | grounded (see code) | Initial breakthrough infectiousness reduction (`VEI`) across the 5 tiers × `{similar, different}` (`0.65,0.25,0.88,0.25,0.88,0.38,0.88,0.44,0.88,0.50`). |
+| `--protectionTransmissionWaning` | grounded (see code) | Weekly waning rates for breakthrough `VEI` (`0.010,0.030,0.010,0.035,0.010,0.035,0.010,0.025,0.010,0.025`). |
+| `--variantTransScaling` | `1.0,1.0,0.35,1.0,1.0,1.0,1.0` | Per-variant multiplier on initial breakthrough `VEI` (default enables distinct Madewell 2022 Alpha/Delta/Omicron VEI; pass `none` or `""` for uniform `1.0`). |
+| `--protectionDeathGivenHosp` | grounded (see code) | Initial immunity reduction on in-hospital death `P(D1 | I6_h)` across the 10 slots (`0.0,0.0,0.50,0.15,0.54,0.30,0.50,0.15,0.54,0.30`; wanes at hospitalization rate with floor `0.0`). |
+| `--crossProtectionMatrix` | grounded `7×7` (see code) | `numVariants × numVariants` row-major antigenic similarity **interpolation weights** in `[0, 1]` between each tier's `different` (`0`) and `similar` (`1`) endpoints (pass `none` or `""` to fall back to `variantSimilarity`). |
 | `--veAge65Multiplier` | `1.0` | Optional VE multiplier applied to agents aged `>= 65`. |
 | `--vaccineProductShares` | `1.0` | Comma-separated population shares for up to 8 vaccine products. |
 | `--vaccineProductRelVE` | `1.0` | Comma-separated relative VE multipliers for each vaccine product (partially restored to `0.5 + 0.5*rel` after booster). |

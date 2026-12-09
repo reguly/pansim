@@ -13,7 +13,7 @@ cxxopts::Options defineProgramParameters() {
         "N,numlocs", "Number of dummy locations", cxxopts::value<int>()->default_value("-1"))("P,progression",
         "Path to the config file for the progression matrices.",
         cxxopts::value<std::string>()->default_value(
-            "inputConfigFiles" + separator() + "progressions" + separator() + "transition_config.json"))("a,agents",
+            "inputConfigFiles" + separator() + "progressions_grounded" + separator() + "transition_config.json"))("a,agents",
         "Agents file, for all human being in the experiment.",
         cxxopts::value<std::string>()->default_value("inputRealExample" + separator() + "agents.json"))("A,agentTypes",
         "List and schedule of all type fo agents.",
@@ -24,7 +24,7 @@ cxxopts::Options defineProgramParameters() {
         cxxopts::value<std::string>()->default_value("inputConfigFiles" + separator() + "locationTypes.json"))("p,parameters",
         "List of all general parameters for the simulation except the "
         "progression data.",
-        cxxopts::value<std::string>()->default_value("inputConfigFiles" + separator() + "parameters.json"))("c,configRandom",
+        cxxopts::value<std::string>()->default_value("inputConfigFiles" + separator() + "parameters_grounded.json"))("c,configRandom",
         "Config file for random initialization.",
         cxxopts::value<std::string>()->default_value("inputConfigFiles" + separator() + "configRandom.json"))("closures",
         "List of closure rules.",

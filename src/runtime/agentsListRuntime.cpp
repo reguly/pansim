@@ -85,6 +85,9 @@ void AgentList<PPState, AgentMeta, Location>::initAgents(
         }
         auto tmp = std::make_pair(static_cast<unsigned>(person.age), static_cast<std::string>(person.preCond));
         auto it = progressionMatrices.find(tmp);
+        if (it == progressionMatrices.end()) {
+            throw IOAgents::NotDefinedCondition(person.preCond);
+        }
         PPValues_h.push_back(PPState(person.state, it->second.second));
         AgentStats stat;
         if (PPValues_h.back().isInfected() > 0) {

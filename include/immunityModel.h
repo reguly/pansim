@@ -29,6 +29,7 @@ struct ImmunityConfig {
 
     int variantSimilarity[MAX_STRAINS] = {0, 0, 0, 1, 1, 1, 1};
     float variantSimilarMultiplier[MAX_STRAINS] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+    float variantTransScaling[MAX_STRAINS] = {1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f};
     float crossProtection[MAX_STRAINS * MAX_STRAINS] = {0.0f};
 
     int numProducts = 1;
@@ -189,6 +190,9 @@ inline HD ImmunityOutcome evaluateForVariant(const ImmunityConfig& cfg,
     float wHosp = lerpF(cfg.protHospWaning[idxDiff], cfg.protHospWaning[idxSim], match);
 
     float ve0Trans = lerpF(cfg.protTrans[idxDiff], cfg.protTrans[idxSim], match);
+    if (targetVariant >= 0 && targetVariant < MAX_STRAINS) {
+        ve0Trans *= cfg.variantTransScaling[targetVariant];
+    }
     float wTrans = lerpF(cfg.protTransWaning[idxDiff], cfg.protTransWaning[idxSim], match);
 
     float ve0DeathHosp = lerpF(cfg.protDeathHosp[idxDiff], cfg.protDeathHosp[idxSim], match);

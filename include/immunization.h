@@ -38,6 +38,7 @@ class Immunization {
     std::vector<float> protectionHospitalizationWaning;
     std::vector<float> protectionTransmission;
     std::vector<float> protectionTransmissionWaning;
+    std::vector<float> variantTransScaling;
     std::vector<float> protectionDeathGivenHosp;
     std::vector<float> crossProtectionMatrix;
     std::vector<float> vaccineProductShares;
@@ -122,23 +123,23 @@ public:
             cxxopts::value<std::string>()->default_value("0.9,0.85,0.9,0.82,0.8,0.75,0.8,0.67,0.4,0.2")) //75%: "0.9,0.85,0.9,0.89,0.95,0.85,0.8,0.88,0.6,0.4"
             
             ("protectionInfection","Efficiency vs. infection of prior inf x(similar/different) strain, 2 dose, 3 dose, inf+2 dose, inf+3 dose", 
-                    cxxopts::value<std::string>()->default_value("0.85,0.5,0.77,0.4,0.85,0.63,0.9,0.65,0.92,0.7"))
+                    cxxopts::value<std::string>()->default_value("0.90,0.85,0.80,0.40,0.88,0.65,0.92,0.80,0.94,0.83"))
             ("protectionInfectionWaning","Waning per week of efficiency vs. infection of prior inf x(similar/different) strain, 2 dose, 3 dose, inf+2 dose, inf+3 dose", 
-                    cxxopts::value<std::string>()->default_value("0.003,0.006,0.01,0.02,0.005,0.02,0.002,0.004,0.002,0.004"))
+                    cxxopts::value<std::string>()->default_value("0.0035,0.023,0.015,0.060,0.010,0.045,0.0035,0.014,0.0035,0.0145"))
             ("protectionSymptomatic","Efficiency vs. symptomatic infection of prior inf x(similar/different) strain, 2 dose, 3 dose, inf+2 dose, inf+3 dose", 
-                    cxxopts::value<std::string>()->default_value("0.9,0.55,0.8,0.6,0.95,0.69,0.92,0.7,0.94,0.77"))
+                    cxxopts::value<std::string>()->default_value("0.92,0.85,0.85,0.65,0.92,0.68,0.94,0.82,0.95,0.85"))
             ("protectionSymptomaticWaning","Waning per week of efficiency vs. symptomatic infection of prior inf x(similar/different) strain, 2 dose, 3 dose, inf+2 dose, inf+3 dose", 
-                    cxxopts::value<std::string>()->default_value("0.003,0.006,0.01,0.02,0.005,0.02,0.002,0.004,0.002,0.004"))
+                    cxxopts::value<std::string>()->default_value("0.0035,0.023,0.015,0.056,0.010,0.045,0.0035,0.014,0.0035,0.0145"))
             ("protectionHospitalization","Efficiency vs. hospitalization of prior inf x(similar/different) strain, 2 dose, 3 dose, inf+2 dose, inf+3 dose", 
-                    cxxopts::value<std::string>()->default_value("0.92,0.85,0.95,0.9,0.97,0.92,0.974,0.93,0.98,0.97"))
+                    cxxopts::value<std::string>()->default_value("0.93,0.88,0.92,0.75,0.96,0.90,0.975,0.97,0.98,0.975"))
             ("protectionHospitalizationWaning","Waning per week of efficiency vs. hospitalization of prior inf x(similar/different) strain, 2 dose, 3 dose, inf+2 dose, inf+3 dose", 
-                    cxxopts::value<std::string>()->default_value("0.0021,0.006,0.006,0.006,0.003,0.003,0.0014,0.003,0.0014,0.003"))
+                    cxxopts::value<std::string>()->default_value("0.002,0.003,0.010,0.020,0.008,0.012,0.001,0.001,0.001,0.001"))
             ("variantSimilarity","Variant similarity vs. immunization",
-            cxxopts::value<std::string>()->default_value("0,0,0,1,1,1,1"))
+            cxxopts::value<std::string>()->default_value("0,0,0,1,1,2,3"))
             ("variantSimilarMultiplier","immunity level weight between similar(0.0)/immune-evading(1.0) for similar strain",
             cxxopts::value<std::string>()->default_value("0.0,0.0,0.0,0.0,0.0,0.0,0.0"))
-            ("waningMode","Immunity waning functional form: linear (clamped at floor) or exponential (rate = k/week)",
-            cxxopts::value<std::string>()->default_value("linear"))
+            ("waningMode","Immunity waning functional form: exponential (default, rate = k/week) or linear (clamped at floor)",
+            cxxopts::value<std::string>()->default_value("exponential"))
             ("protectionInfectionFloor","Asymptotic floor for protection against infection",
             cxxopts::value<float>()->default_value("0.0"))
             ("protectionSymptomaticFloor","Asymptotic floor for protection against symptomatic disease",
@@ -148,15 +149,24 @@ public:
             ("sameStrainProtection","Initial infection protection against exact same prior strain",
             cxxopts::value<float>()->default_value("0.95"))
             ("sameStrainWaning","Weekly waning rate for exact same-strain protection (<0 uses tier similar rate)",
-            cxxopts::value<float>()->default_value("-1.0"))
-            ("crossProtectionMatrix","Optional NxN row-major cross-protection matrix in [0,1] (prior strain row, target strain col); empty uses variantSimilarity",
-            cxxopts::value<std::string>()->default_value(""))
+            cxxopts::value<float>()->default_value("0.015"))
+            ("crossProtectionMatrix","NxN row-major cross-protection matrix in [0,1] (prior strain row, target strain col); 'none' or empty uses variantSimilarity",
+            cxxopts::value<std::string>()->default_value(
+                "1.0,0.95,0.85,0.0,0.0,0.0,0.0,"
+                "0.95,1.0,0.88,0.0,0.0,0.0,0.0,"
+                "0.85,0.88,1.0,0.0,0.0,0.0,0.0,"
+                "0.0,0.0,0.0,1.0,1.0,0.65,0.10,"
+                "0.0,0.0,0.0,0.70,1.0,0.65,0.10,"
+                "0.0,0.0,0.0,0.65,0.65,1.0,0.20,"
+                "0.0,0.0,0.0,0.10,0.10,0.20,1.0"))
             ("protectionTransmission","Breakthrough/reinfection infectiousness reduction (VEI) for prior inf, 2 dose, 3 dose, inf+2, inf+3 (similar/different pairs)",
-            cxxopts::value<std::string>()->default_value("0,0,0,0,0,0,0,0,0,0"))
+            cxxopts::value<std::string>()->default_value("0.65,0.25,0.88,0.25,0.88,0.38,0.88,0.44,0.88,0.50"))
             ("protectionTransmissionWaning","Weekly waning rate of VEI (same 10-slot layout as protectionInfectionWaning)",
-            cxxopts::value<std::string>()->default_value("0,0,0,0,0,0,0,0,0,0"))
+            cxxopts::value<std::string>()->default_value("0.010,0.030,0.010,0.035,0.010,0.035,0.010,0.025,0.010,0.025"))
+            ("variantTransScaling","Per-variant multiplier on initial VEI ('none' or empty = 1.0; enables distinct Alpha/Delta/Omicron VEI)",
+            cxxopts::value<std::string>()->default_value("1.0,1.0,0.35,1.0,1.0,1.0,1.0"))
             ("protectionDeathGivenHosp","Relative risk reduction on in-hospital death (I6_h -> D1) for prior inf, 2 dose, 3 dose, inf+2, inf+3 (similar/different pairs)",
-            cxxopts::value<std::string>()->default_value("0,0,0,0,0,0,0,0,0,0"))
+            cxxopts::value<std::string>()->default_value("0.0,0.0,0.50,0.15,0.54,0.30,0.50,0.15,0.54,0.30"))
             ("vaccineProductShares","Comma-separated population shares of vaccine products (e.g. mRNA,vector,inactivated)",
             cxxopts::value<std::string>()->default_value("1.0"))
             ("vaccineProductRelVE","Comma-separated relative VE multipliers for each vaccine product",

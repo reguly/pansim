@@ -34,15 +34,18 @@ AGE_BANDS = [
     ("80+", 80, 200),
 ]
 
-# Recommended asymptomatic share P(I2 | infected) by age band (COVID_PARAMETER_REVIEW.md Sec. 2)
+# Recommended asymptomatic share P(I2 | infected) by age band
+# Round 2 P14: aligned to Wang et al. (2023) age curve (peak 36.2% [26.0-46.5] at 13.5y
+# falling monotonically to 8.1% [3.4-12.7] at 90.5y; pop-weighted ~30.5% overall).
+# Healthy h0 is re-solved via bisection so population IHR and IFR remain invariant.
 P_ASYMPT = {
-    "0-4": 0.60,
-    "5-14": 0.60,
-    "15-29": 0.50,
-    "30-59": 0.40,
-    "60-69": 0.30,
-    "70-79": 0.25,
-    "80+": 0.20,
+    "0-4": 0.44,
+    "5-14": 0.44,
+    "15-29": 0.38,
+    "30-59": 0.30,
+    "60-69": 0.22,
+    "70-79": 0.16,
+    "80+": 0.12,
 }
 
 # Population-average ancestral-strain severity targets (severity_recommended_parameters_ages.csv)
@@ -51,10 +54,10 @@ P_ASYMPT = {
 # Care-home note: the 70-79 (5.0%) and 80+ (15.5%) IFR targets are care-home-inclusive (higher than
 # community-only estimates such as O'Driscoll et al. 2021 ~8.3% at 80+), which is consistent with
 # PanSim explicitly representing nursing-home residents (locType == 22).
-# Stage 2 warning: healthy baselines are solved against the Szeged agents1.json population weights,
-# where ages 71+ currently have 0% recorded comorbidity. If the synthetic population is updated in
-# Stage 2 to add realistic elderly comorbidity prevalence, this script MUST be re-run so 70+/80+
-# severity does not overshoot.
+# Population weights: healthy baselines are solved against the EHIS 2019-calibrated Szeged
+# `agents1.json` population weights (generated via `scripts/update_agents_comorbidities.py`).
+# Re-run this script whenever `agents1.json` comorbidity prevalences change so population IHR/IFR
+# stays anchored to the seroprevalence targets.
 SEVERITY_TARGETS = {
     "0-4":   {"IHR": 0.000821, "P_icu_hosp": 0.079046, "P_death_icu": 0.054634, "IFR": 0.000004},
     "5-14":  {"IHR": 0.001477, "P_icu_hosp": 0.095158, "P_death_icu": 0.072219, "IFR": 0.000010},
@@ -65,35 +68,41 @@ SEVERITY_TARGETS = {
     "80+":   {"IHR": 0.303505, "P_icu_hosp": 0.620995, "P_death_icu": 0.930420, "IFR": 0.155033},
 }
 
-# Adjusted comorbidity HRs applied once on odds scale (COVID_PARAMETER_REVIEW.md Sec. 3)
-# Endpoint note for CKD (preCond 3): OpenSAFELY (Williamson et al. 2020, 10.1038/s41586-020-2521-4)
-# estimated population-level COVID-19 *death* HR 1.33 (1.28-1.40) for eGFR 30-60 (not hospitalization
-# directly); 1.35 is used here as a hospitalization proxy alongside Kompaniyets 2021 in-hospital
-# mortality aRR 1.21 (captured via COMORB_HR_DEATH = 1.20).
+# Adjusted comorbidity HRs applied on odds scale at hospitalization and P(death | ICU)
+# Calibrated jointly in Round 2 (Experiment E1) to match both Williamson et al. (2020)
+# population-level total COVID-19 death HRs (P1: DM ~1.5, CVD ~1.3 [CHD 1.17 + stroke 2.16 composite],
+# CKD 1.4-2.0, COPD ~1.5) and Henkens et al. (2022) in-hospital conditional mortality ORs.
+# Class "5" (multimorbid, >=2 conditions) receives a capped combined HR (hosp 2.00, death 2.40 -> ~2.0-2.1x total death)
+# so single-condition classes 1..4 remain pure and within-age-band risk stratification is preserved.
+# Hypertension is intentionally omitted (P2: strong age inversion in Williamson 2020, HR 3.10 -> 0.73).
+NUM_PRECOND_CLASSES = 6
 COMORB_HR_HOSP = {
     "0": 1.00,  # healthy
-    "1": 1.60,  # diabetes
-    "2": 1.30,  # cardiovascular disease
-    "3": 1.35,  # CKD without dialysis (proxy from OpenSAFELY eGFR 30-60 death HR; see note above)
-    "4": 1.55,  # COPD / chronic respiratory
+    "1": 1.45,  # diabetes (single condition)
+    "2": 1.25,  # cardiovascular disease (CHD/angina + MI + stroke composite)
+    "3": 1.50,  # CKD (mixed EHIS kidney problems)
+    "4": 1.45,  # COPD / chronic respiratory excl. asthma
+    "5": 2.00,  # multimorbid (>=2 chronic conditions, capped combined HR)
 }
 COMORB_HR_DEATH = {
     "0": 1.00,
-    "1": 1.20,
-    "2": 1.20,
-    "3": 1.20,
-    "4": 1.20,
+    "1": 1.75,
+    "2": 1.35,
+    "3": 2.00,
+    "4": 1.60,
+    "5": 2.40,
 }
 
-# Ward length-of-stay age multipliers (COVID_PARAMETER_REVIEW.md Sec. 1)
+# Ward length-of-stay age multipliers (Round 2 P12: Tobin et al. 2023 Delta age gradient
+# 70+ ~ 3.4x ages 0-39 and ~ 2.1x ages 40-69)
 WARD_LOS_AGE_MULT = {
-    "0-4": 0.6,
-    "5-14": 0.6,
-    "15-29": 0.6,
-    "30-59": 1.0,
-    "60-69": 1.5,
-    "70-79": 1.8,
-    "80+": 2.0,
+    "0-4": 0.45,
+    "5-14": 0.45,
+    "15-29": 0.45,
+    "30-59": 0.90,
+    "60-69": 1.40,
+    "70-79": 2.00,
+    "80+": 2.35,
 }
 
 # Admission-to-death age multiplier (shorter in 80+, Faes 2020)
@@ -107,27 +116,31 @@ DEATH_LOS_AGE_MULT = {
     "80+": 0.75,
 }
 
-# Normalized sex multipliers matching parameters_grounded.json (M/F = 1.30 hosp, 1.35 ICU, 1.11 death -> 1.50 death|hosp)
-SEX_HOSP = {"F": 0.869565, "M": 1.130435}
-SEX_ICU = {"F": 0.851064, "M": 1.148936}
-SEX_DEATH = {"F": 0.947867, "M": 1.052133}
+# Normalized sex multipliers matching parameters_grounded.json
+# Round 2 P3: M/F = 1.24 hosp, 1.21 ICU, 1.10 death -> 1.650 per-infection IFR
+# (slightly above Williamson 2020 population-level 1.59 [1.53-1.65]).
+SEX_HOSP = {"F": 0.892857, "M": 1.107143}
+SEX_ICU = {"F": 0.904977, "M": 1.095023}
+SEX_DEATH = {"F": 0.952381, "M": 1.047619}
 
-# Precomputed band comorbidity weights and male shares from the Szeged synthetic population
-# (`inputRealExample/agents1.json`, sha256 12fa0844c8e99ed7f41c7852f642bf6470cd73584113130fa24b088522567985,
-# non-tourist residents with typeID != 9). Embedded so clean clones without the untracked
-# `agents1.json` can still regenerate all 36 committed JSONs byte-for-byte.
+# Precomputed band comorbidity weights and male shares from the EHIS 2019-updated Szeged synthetic
+# population (`inputRealExample/agents1.json`, sha256 eea1fcb1418cd1cac09e9108fecf3d8705b5279a5fa571ac06979f53155e1767,
+# generated by `scripts/update_agents_comorbidities.py --multimorbid-mode class5`, non-tourist residents typeID != 9).
+# Embedded so clean clones without the untracked `agents1.json` can still regenerate all 43 committed
+# JSONs byte-for-byte.
 SZEGED_AGENTS1_WEIGHTS = {
-    "0-4":   {"0": 1.0, "1": 0.0, "2": 0.0, "3": 0.0, "4": 0.0},
-    "5-14":  {"0": 1.0, "1": 0.0, "2": 0.0, "3": 0.0, "4": 0.0},
-    "15-29": {"0": 0.968101304369893, "1": 0.010125361620057859, "2": 0.010480637466375679,
-              "3": 0.007866822311323149, "4": 0.0034258742323504034},
-    "30-59": {"0": 0.733270574508426, "1": 0.09087654631999045, "2": 0.0924278384004455,
-              "3": 0.05868392092388062, "4": 0.024741119847257395},
-    "60-69": {"0": 0.3507064519316273, "1": 0.23841517636597173, "2": 0.23742713170635313,
-              "3": 0.13778282778381584, "4": 0.03566841221223199},
-    "70-79": {"0": 0.9246657653597716, "1": 0.023809523809523808, "2": 0.024109959441189724,
-              "3": 0.02050473186119874, "4": 0.006910019528316058},
-    "80+":   {"0": 1.0, "1": 0.0, "2": 0.0, "3": 0.0, "4": 0.0},
+    "0-4":   {"0": 1.0, "1": 0.0, "2": 0.0, "3": 0.0, "4": 0.0, "5": 0.0},
+    "5-14":  {"0": 1.0, "1": 0.0, "2": 0.0, "3": 0.0, "4": 0.0, "5": 0.0},
+    "15-29": {"0": 0.9728213977566867, "1": 0.010912043851190174, "2": 0.0009896970004567832,
+              "3": 0.0027660762320458815, "4": 0.00888189615794549, "5": 0.003628889001674872},
+    "30-59": {"0": 0.9025205181580727, "1": 0.034420121716763235, "2": 0.011893239283488684,
+              "3": 0.008684583869214145, "4": 0.020034207979210035, "5": 0.022447328993251216},
+    "60-69": {"0": 0.7220630372492837, "1": 0.10596778974409644, "2": 0.05202055132892007,
+              "3": 0.009188815334453118, "4": 0.021242960181800216, "5": 0.0895168461614465},
+    "70-79": {"0": 0.6599819738621, "1": 0.08675078864353312, "2": 0.09215863001351961,
+              "3": 0.012843623253717891, "4": 0.01900255370286916, "5": 0.12926243052426018},
+    "80+":   {"0": 0.6328938237335184, "1": 0.07760814249363868, "2": 0.10467268100855887,
+              "3": 0.017117742308582004, "4": 0.018505667360629194, "5": 0.14920194309507286},
 }
 SZEGED_AGENTS1_MALE_SHARE = {
     "0-4":   0.4966334894613583,
@@ -173,10 +186,10 @@ def measure_population_weights(agents_path: Path, skip_tourists: bool = True):
     for name, _, _ in AGE_BANDS:
         tot = sum(counts[name].values())
         if tot == 0:
-            weights[name] = {"0": 1.0, "1": 0.0, "2": 0.0, "3": 0.0, "4": 0.0}
+            weights[name] = {str(c): (1.0 if c == 0 else 0.0) for c in range(NUM_PRECOND_CLASSES)}
             male_share[name] = 0.5
         else:
-            weights[name] = {str(c): counts[name][str(c)] / tot for c in range(5)}
+            weights[name] = {str(c): counts[name][str(c)] / tot for c in range(NUM_PRECOND_CLASSES)}
             male_share[name] = sex_counts[name]["M"] / tot
     return weights, male_share
 
@@ -232,24 +245,26 @@ def solve_healthy_mu_for_ifr(target_ifr: float, p_sympt: float, h0: float, targe
     return 0.5 * (lo + hi)
 
 
-def build_state_list(band_name: str, precond: str, p_asym: float, h_cond: float, xi: float, mu: float):
+def build_state_list(band_name: str, precond: str, p_asym: float, h_cond: float, xi: float, mu: float,
+                     wt_e_avg: float = 3.0, wt_i1_avg: float = 2.0):
     ward_mult = WARD_LOS_AGE_MULT[band_name]
     death_mult = DEATH_LOS_AGE_MULT[band_name]
     ward_max = 90.0 if band_name in ("70-79", "80+") else 60.0
 
     # 7 strains: [WT, Alpha, Delta, BA.1, BA.2, BA.5, XBB/JN.1]
-    # E + I1 preserves exact literature incubation [5.0, 5.0, 4.5, 3.6, 3.9, 3.5, 3.5] d,
+    # E + I1 preserves exact literature incubation [5.0 (sens 6.5), 5.0, 4.5, 3.6, 3.9, 3.5, 3.5] d,
     # with I1 calibrated jointly against emergent presymptomatic transmission share (0.45-0.55)
     # and generation/serial intervals under PanSim's symptomatic stay-home mobility.
-    e_avg = [3.0, 3.0, 2.5, 2.0, 2.3, 2.0, 2.0]
-    e_max = [10.0, 10.0, 10.0, 8.0, 8.0, 8.0, 8.0]
-    i1_avg = [2.0, 2.0, 2.0, 1.6, 1.6, 1.5, 1.5]
+    e_avg = [wt_e_avg, 3.0, 2.5, 2.0, 2.3, 2.0, 2.0]
+    e_max = [12.0 if wt_e_avg > 3.5 else 10.0, 10.0, 10.0, 8.0, 8.0, 8.0, 8.0]
+    i1_avg = [wt_i1_avg, 2.0, 2.0, 1.6, 1.6, 1.5, 1.5]
     i1_max = [10.0, 10.0, 10.0, 8.0, 8.0, 8.0, 8.0]
     i2_avg = [3.5] * 7
     i2_max = [10.0] * 7
     i34_avg = [4.5, 4.5, 4.5, 5.0, 5.0, 5.0, 5.0]
     i34_max = [10.0] * 7
-    ward_base = [9.0, 9.0, 8.0, 6.0, 6.0, 5.5, 5.5]
+    # Round 2 P10: BA.1/BA.2 ward stay 4.8 d = 0.60x Delta 8.0 d (Tobin 2023 target 0.55-0.65)
+    ward_base = [9.0, 9.0, 8.0, 4.8, 4.8, 4.4, 4.4]
     i5_avg = [round(v * ward_mult, 3) for v in ward_base]
     i5_max = [ward_max] * 7
     i6_surv_avg = [11.0, 11.0, 10.0, 5.5, 5.5, 5.5, 5.5]
@@ -388,6 +403,10 @@ def main():
                         help="Output directory for transition_config.json and transition_illness*.json")
     parser.add_argument("--i2-infectious", type=float, default=0.45,
                         help="Asymptomatic (I2) relative infectiousness weight (default 0.45)")
+    parser.add_argument("--wt-e-avg", type=float, default=3.0,
+                        help="Ancestral (WT) latent E mean duration in days (default 3.0; E3 6.5d sensitivity uses 4.0)")
+    parser.add_argument("--wt-i1-avg", type=float, default=2.0,
+                        help="Ancestral (WT) presymptomatic I1 mean duration in days (default 2.0; E3 6.5d sensitivity uses 2.5)")
     args = parser.parse_args()
 
     out_dir = Path(args.out)
@@ -396,7 +415,7 @@ def main():
     if args.use_embedded_weights or not agents_path.exists():
         if not args.use_embedded_weights:
             print(f"Note: {agents_path} not found; using embedded Szeged agents1.json prevalence weights "
-                  "(sha256 12fa0844c8e99ed7...).")
+                  "(sha256 eea1fcb1418cd1ca...).")
         weights = SZEGED_AGENTS1_WEIGHTS
         male_share = SZEGED_AGENTS1_MALE_SHARE
     else:
@@ -423,12 +442,13 @@ def main():
         ach_ihr = 0.0
         ach_ifr = 0.0
         m = male_share[band_name]
-        for c in range(5):
+        for c in range(NUM_PRECOND_CLASSES):
             ck = str(c)
             hc = odds_scale(h0, COMORB_HR_HOSP[ck])
             muc = odds_scale(mu0, COMORB_HR_DEATH[ck])
             fname = f"transition_illness{c}_{band_idx}.json"
-            doc = build_state_list(band_name, ck, p_asym, hc, target_xi, muc)
+            doc = build_state_list(band_name, ck, p_asym, hc, target_xi, muc,
+                                   wt_e_avg=args.wt_e_avg, wt_i1_avg=args.wt_i1_avg)
             with open(out_dir / fname, "w") as f:
                 json.dump(doc, f, indent=2)
             transition_matrices_index.append({
