@@ -256,17 +256,17 @@ def test_durations_and_severity(binary: str, repo_root: Path, agents_path: Path,
     wt_ward_30_59 = sum(wt_ward_by_age["30-59"]) / len(wt_ward_by_age["30-59"])
     wt_ward_80 = sum(wt_ward_by_age["80+"]) / len(wt_ward_by_age["80+"])
     ba1_ward_30_59 = sum(ba1_ward_by_age["30-59"]) / len(ba1_ward_by_age["30-59"])
-    chk.check_range("Ward stay I5_h WT 30-59 (d)", wt_ward_30_59, 8.0, 10.0, f"n={len(wt_ward_by_age['30-59'])}")
-    chk.check_range("Ward stay I5_h WT 80+ (d)", wt_ward_80, 16.0, 20.0, f"n={len(wt_ward_by_age['80+'])}")
-    chk.check_range("Ward stay I5_h BA.1 30-59 (d)", ba1_ward_30_59, 5.2, 6.8, f"n={len(ba1_ward_by_age['30-59'])}")
+    chk.check_range("Ward stay I5_h WT 30-59 (d)", wt_ward_30_59, 7.2, 9.2, f"n={len(wt_ward_by_age['30-59'])}")
+    chk.check_range("Ward stay I5_h WT 80+ (d)", wt_ward_80, 19.0, 23.5, f"n={len(wt_ward_by_age['80+'])}")
+    chk.check_range("Ward stay I5_h BA.1 30-59 (d)", ba1_ward_30_59, 3.6, 5.1, f"n={len(ba1_ward_by_age['30-59'])}")
 
-    # 3. WT Age-stratified P(sympt), IHR, IFR
+    # 3. WT Age-stratified P(sympt), IHR, IFR (Round 2 P14: Wang 2023 asymptomatic curve)
     wt_rows = variant_traces["WT"]
     by_band = defaultdict(list)
     for r in wt_rows:
         by_band[age_band(r["age"])].append(r)
 
-    sympt_targets = {"0-4": 0.40, "30-59": 0.60, "60-69": 0.70, "80+": 0.80}
+    sympt_targets = {"0-4": 0.56, "30-59": 0.70, "60-69": 0.78, "80+": 0.88}
     for b, tgt in sympt_targets.items():
         rs = by_band[b]
         ps = sum(1 for r in rs if r["worstState"] >= 4) / len(rs)
@@ -290,12 +290,12 @@ def test_durations_and_severity(binary: str, repo_root: Path, agents_path: Path,
         diab = [r for r in by_band[b] if r["preCond"] == 1]
         ihr_h = sum(1 for r in hlth if r["worstState"] >= 6) / len(hlth)
         ihr_d = sum(1 for r in diab if r["worstState"] >= 6) / len(diab)
-        chk.check_range(f"WT Diabetes/Healthy IHR ratio ({b})", ihr_d / ihr_h, 1.25, 1.85)
+        chk.check_range(f"WT Diabetes/Healthy IHR ratio ({b})", ihr_d / ihr_h, 1.18, 1.72)
         if b == "60-69":
             ps_d = sum(1 for r in diab if r["worstState"] >= 4) / len(diab)
-            chk.check_range("WT Comorbid 60-69 P(sympt) unsaturated", ps_d, 0.65, 0.75)
+            chk.check_range("WT Comorbid 60-69 P(sympt) unsaturated", ps_d, 0.73, 0.83)
 
-    # 5. Sex ratios (Male/Female) in 30-79
+    # 5. Sex ratios (Male/Female) in 30-79 (Round 2 P3: Williamson 1.59 [1.53-1.65], Henkens ~1.54)
     adults = [r for r in wt_rows if 30 <= r["age"] <= 79]
     males = [r for r in adults if r["sex"] == "M"]
     females = [r for r in adults if r["sex"] == "F"]
@@ -303,8 +303,8 @@ def test_durations_and_severity(binary: str, repo_root: Path, agents_path: Path,
     ihr_f = sum(1 for r in females if r["worstState"] >= 6) / len(females)
     ifr_m = sum(1 for r in males if r["worstState"] == 10) / len(males)
     ifr_f = sum(1 for r in females if r["worstState"] == 10) / len(females)
-    chk.check_range("WT Male/Female IHR ratio (30-79)", ihr_m / ihr_f, 1.15, 1.45)
-    chk.check_range("WT Male/Female IFR ratio (30-79)", ifr_m / ifr_f, 1.60, 2.30)
+    chk.check_range("WT Male/Female IHR ratio (30-79)", ihr_m / ihr_f, 1.10, 1.40)
+    chk.check_range("WT Male/Female IFR ratio (30-79)", ifr_m / ifr_f, 1.42, 1.92)
 
     # 6. Variant severity ratios (odds-scale Delta unsaturated at 80+; BA.1 intrinsic IFR ~0.55-0.62x WT)
     def band_metrics(rows, bands):
@@ -325,8 +325,8 @@ def test_durations_and_severity(binary: str, repo_root: Path, agents_path: Path,
     _, ba1_icu_60, ba1_ifr_6079 = band_metrics(variant_traces["BA.1"], {"60-69", "70-79"})
     chk.check_range("Delta / WT IHR ratio (30-59, odds-scale)", delta_ihr_30 / wt_ihr_30, 2.05, 2.70)
     chk.check_range("Delta 80+ IHR (odds-scale unsaturated)", delta_ihr_80, 0.42, 0.56)
-    chk.check_range("BA.1 / WT P(ICU|hosp) ratio (60-79)", ba1_icu_60 / wt_icu_60, 0.55, 0.75)
-    chk.check_range("BA.1 / WT intrinsic IFR ratio (60-79)", ba1_ifr_6079 / wt_ifr_6079, 0.42, 0.72)
+    chk.check_range("BA.1 / WT P(ICU|hosp) ratio (60-79)", ba1_icu_60 / wt_icu_60, 0.46, 0.66)
+    chk.check_range("BA.1 / WT intrinsic IFR ratio (60-79)", ba1_ifr_6079 / wt_ifr_6079, 0.22, 0.42)
 
 
 def test_immunity_and_waning(binary: str, repo_root: Path, agents_path: Path, locations_path: Path,
@@ -334,8 +334,8 @@ def test_immunity_and_waning(binary: str, repo_root: Path, agents_path: Path, lo
     print("\n=== Section 3: Vaccine Efficacy, Waning, Death VE (HUN-VE 2) & VEI ===")
     base_cli = dict_to_cli(gargs["cli_args"], {"sheddingShape": "0.0"})
     for label, chall_day, exp_ve_inf, exp_ve_hosp, exp_ve_death, exp_vei in (
-        ("BA.1 wk5",  35,  (0.24, 0.36), (0.58, 0.78), (0.60, 0.84), (0.11, 0.20)),
-        ("BA.1 wk25", 175, (0.04, 0.14), (0.34, 0.58), (0.35, 0.65), (0.02, 0.09)),
+        ("BA.1 wk5",  35,  (0.24, 0.36), (0.58, 0.78), (0.60, 0.84), (0.16, 0.26)),
+        ("BA.1 wk25", 175, (0.04, 0.14), (0.34, 0.58), (0.35, 0.65), (0.06, 0.15)),
     ):
         cpath = tmpdir / f"imm_seed_{chall_day}.json"
         make_seed_closure(cpath, variant_idx=3, day=chall_day, fraction=0.50)

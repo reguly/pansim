@@ -48,7 +48,7 @@ void testAgentMetaSlotsAndScaling(const std::string& repoRoot) {
 
     checkNear(childF.getAgeSusceptibility(), 0.5, 1e-5, "Child (age 7) susceptibility is 0.50");
     checkNear(adultM.getAgeSusceptibility(), 1.0, 1e-5, "Adult (age 45) susceptibility is 1.00");
-    checkNear(adultM.getSexIcuScaling() / childF.getSexIcuScaling(), 1.35, 1e-3, "Male/Female ICU scaling ratio is 1.35");
+    checkNear(adultM.getSexIcuScaling() / childF.getSexIcuScaling(), 1.21, 1e-3, "Male/Female ICU scaling ratio is 1.21");
 
     // Verify compact memory footprint (BasicAgentMeta + AgentStats + DynamicPPState <= 308 B, smaller than main!)
     const std::size_t perAgentBytes = sizeof(BasicAgentMeta) + sizeof(AgentStats) + sizeof(DynamicPPState);
@@ -68,8 +68,8 @@ void testAgentMetaSlotsAndScaling(const std::string& repoRoot) {
         for (uint8_t s : semanticStates) {
             float val = 0.1f + 0.01f * static_cast<float>(v * 10 + s);
             float base = 1.0f;
-            if (s == 4) base = 0.869565f;
-            else if (s == 7) base = 0.947867f;
+            if (s == 4) base = 0.892857f;
+            else if (s == 7) base = 0.952381f;
             float got = childF.getScalingSymptoms(v, s);
             if (std::fabs(got - base * val) > 1e-4f) {
                 allDistinct = false;
@@ -112,7 +112,7 @@ void testProgressionTypeBoundaries(const std::string& repoRoot) {
                 break;
             }
         }
-        for (int c = 0; c <= 4; ++c) {
+        for (int c = 0; c <= 5; ++c) {
             std::string pre = std::to_string(c);
             auto it = table.find(std::make_pair(age, pre));
             std::string expectedFile = "transition_illness" + pre + "_" + std::to_string(bandIdx) + ".json";
@@ -170,8 +170,8 @@ void testGammaAndDurationDistributions(const std::string& repoRoot) {
         {1, 3, 2.0, 8,  false, "E BA.1 (avg=2.0, shape=2.5)"},
         {2, 0, 2.0, 10, false, "I1 WT (avg=2.0, shape=2.5)"},
         {2, 3, 1.6, 8,  false, "I1 BA.1 (avg=1.6, shape=2.5)"},
-        {6, 0, 13.5, 60, false, "I5_h 60-69 WT (avg=13.5, max=60)"},
-        {6, 3, 9.0, 60,  false, "I5_h 60-69 BA.1 (avg=9.0, max=60)"},
+        {6, 0, 12.6, 60, false, "I5_h 60-69 WT (avg=12.6, max=60)"},
+        {6, 3, 6.72, 60, false, "I5_h 60-69 BA.1 (avg=6.72, max=60)"},
         {7, 0, 11.0, 60, false, "I6_h survivor WT (avg=11.0, max=60)"},
         {7, 3, 5.5, 60,  false, "I6_h survivor BA.1 (avg=5.5, max=60)"},
         {9, 0, 21.0, 60, true,  "R (avg=21.0, max=60, shape=2.0)"},
@@ -402,6 +402,27 @@ void testImmunityModel() {
     auto pMrnaOld = immunity::evaluateForVariant(cfg, 0, 0u, 0, 1, 0, 4, 70, 0);
     check((1.0 - pInactYoung.susceptibility) < (1.0 - pMrnaYoung.susceptibility), "Inactivated vaccine product has lower VE than mRNA");
     check((1.0 - pMrnaOld.susceptibility) < (1.0 - pMrnaYoung.susceptibility), "Age 65+ VE multiplier lowers initial VE");
+
+    // 7. Round 2 P8/P9: variant- & dose-specific VEI via variantTransScaling (wk5 above Madewell time-average, wk12 on target)
+    ImmunityConfig veiCfg = cfg;
+    veiCfg.numProducts = 1;
+    veiCfg.veAge65Multiplier = 1.0f;
+    veiCfg.protTrans[2] = 0.88f; veiCfg.protTrans[3] = 0.25f;
+    veiCfg.protTrans[4] = 0.88f; veiCfg.protTrans[5] = 0.38f;
+    veiCfg.protTransWaning[2] = 0.010f; veiCfg.protTransWaning[3] = 0.035f;
+    veiCfg.protTransWaning[4] = 0.010f; veiCfg.protTransWaning[5] = 0.035f;
+    veiCfg.crossProtection[0 * MAX_STRAINS + 0] = 1.0f;
+    veiCfg.crossProtection[0 * MAX_STRAINS + 1] = 0.95f;
+    veiCfg.crossProtection[0 * MAX_STRAINS + 2] = 0.85f;
+    veiCfg.variantTransScaling[2] = 0.35f; // Delta
+    auto veiAlpha12 = immunity::evaluateForVariant(veiCfg, 1, 0u, 0, 1, 0, 12, 40, 0);
+    auto veiDelta12 = immunity::evaluateForVariant(veiCfg, 2, 0u, 0, 1, 0, 12, 40, 0);
+    auto veiBa1_12  = immunity::evaluateForVariant(veiCfg, 3, 0u, 0, 1, 0, 12, 40, 0);
+    auto veiBa1_3   = immunity::evaluateForVariant(veiCfg, 3, 0u, 0, 2, 0, 2, 40, 0);
+    checkNear(1.0 - veiAlpha12.breakthroughInfMult, 0.741, 0.02, "Round 2 P8: Alpha 2-dose VEI at wk12 ~ 0.74 (Madewell 0.75)");
+    checkNear(1.0 - veiDelta12.breakthroughInfMult, 0.230, 0.02, "Round 2 P8: Delta 2-dose VEI at wk12 ~ 0.23 (Madewell 0.22)");
+    checkNear(1.0 - veiBa1_12.breakthroughInfMult,  0.164, 0.02, "Round 2 P9: BA.1 2-dose VEI at wk12 ~ 0.16 (Madewell 0.18)");
+    checkNear(1.0 - veiBa1_3.breakthroughInfMult,   0.354, 0.02, "Round 2 P9: BA.1 3-dose booster VEI at wk2 ~ 0.35 (Puhach/P9 0.2-0.5)");
 }
 
 } // namespace
