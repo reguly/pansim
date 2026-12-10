@@ -441,8 +441,12 @@ template<class Simulation>
 void Immunization<Simulation>::initAgeGroups() {
     initializedAgeGroups = 1;
     for (int boosterRound = 0; boosterRound < boosterRounds; boosterRound++) {
-        if (boosterAgePercent[boosterRound].size() < 10) {
+        if (boosterAgePercent[boosterRound].empty()) {
+            // Scalar --boostersPerWeek has no per-age-group vector: default to all 10+ eligible.
             boosterAgePercent[boosterRound] = {0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f};
+        } else if (boosterAgePercent[boosterRound].size() != 10) {
+            throw CustomErrors("Invalid booster age-group percentage vector for round " + std::to_string(boosterRound)
+                + ": expected 10 entries, got " + std::to_string(boosterAgePercent[boosterRound].size()));
         }
         for (int agegroup = 0; agegroup < 10; agegroup++) {
             unsigned low = agegroup * 10;

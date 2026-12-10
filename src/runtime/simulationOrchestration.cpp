@@ -579,6 +579,34 @@ Simulation<PositionType,
             data.getAgentTypeLocTypes(),
             data.acquireProgressionMatrices(),
             data.acquireLocationTypes());
+        if (result["numagents"].as<int>() == -1
+            && result["progression"].as<std::string>().find("progressions_grounded") != std::string::npos) {
+            std::size_t n60 = 0, c60 = 0, n71 = 0, c71 = 0;
+            const bool skipTourists = result["disableTourists"].as<unsigned>() != 0;
+            for (const auto& person : data.acquireAgents().people) {
+                if (skipTourists && person.typeID == 9) { continue; }
+                const bool hasCond = (person.preCond != "0");
+                if (person.age >= 60) {
+                    ++n60;
+                    if (hasCond) { ++c60; }
+                }
+                if (person.age >= 71) {
+                    ++n71;
+                    if (hasCond) { ++c71; }
+                }
+            }
+            if (n60 >= 500) {
+                const double p60 = static_cast<double>(c60) / static_cast<double>(n60);
+                const double p71 = n71 > 0 ? static_cast<double>(c71) / static_cast<double>(n71) : p60;
+                if (std::abs(p60 - 0.317) > 0.10 || (n71 >= 200 && p71 < 0.05)) {
+                    std::cerr << "Warning: loaded population 60+ comorbidity prevalence ("
+                              << (p60 * 100.0) << "%, 71+: " << (p71 * 100.0)
+                              << "%) differs substantially from the EHIS 2019 Szeged baseline (31.7%) "
+                                 "that progressions_grounded/ was solved for. Re-run "
+                                 "scripts/generate_grounded_transitions.py --agents <file> to re-anchor age-band IHR/IFR.\n";
+                }
+            }
+        }
         RandomGenerator::resize(agents->PPValues.size());
         statesHeader = header + "H\tT\tP1\tP2\tQ\tQT\tNQ\tMUT\tHOM\tVAC\tNI\tINF\tREINF\tBSTR\tIMM\tHCI\tHCE\tINFV\tINFH\tVNI";
         std::cout << statesHeader << '\n';

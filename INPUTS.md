@@ -66,11 +66,11 @@ The loader behavior matters:
 |---|---:|---|
 | `--otherDisease` | `1` | Enable non-COVID hospitalization/sudden-death logic. |
 | `--infectiousnessMultiplier` | `1.0,1.5,1.9,2.0,2.5,3.0,3.0` | Per-strain infectiousness multipliers (`WT, Alpha, Delta, BA.1, BA.2, BA.5, XBB/JN.1`). First value is baseline strain. |
-| `--diseaseProgressionScaling` | `1.0,1.35,2.50,0.62,0.58,0.72,0.72` | Per-strain hospitalization scaling applied once at `I3/I4 -> I5_h/I6_h` (no longer squared at `I1`; to reproduce legacy squared scaling pass the same vector to `--diseaseProgressionSymptScaling`). |
+| `--diseaseProgressionScaling` | `1.0,1.48,2.50,0.65,0.60,0.72,0.72` | Per-strain hospitalization scaling applied once at `I3/I4 -> I5_h/I6_h` (no longer squared at `I1`; to reproduce legacy squared scaling pass the same vector to `--diseaseProgressionSymptScaling`). |
 | `--variantHospAgeScaling` | grounded `7×7` (see code) | Row-major `numVariants × 7` multipliers on hospitalization scaling across age bands `[0-4, 5-14, 15-29, 30-59, 60-69, 70-79, 80+]` (default enables Nyberg 2022 Omicron age-dependent admission scaling `[3.8,2.2,1.2,1.0,0.9,0.95,1.0]`; pass `none` or `""` for uniform `1.0`). |
 | `--diseaseProgressionSymptScaling` | `1.0,1.0,1.0,1.0,1.0,1.0,1.0` | Per-strain symptomatic probability scaling applied at `I1 -> I3/I4`. |
-| `--diseaseProgressionICUScaling` | `1.0,1.0,1.0,0.55,0.52,0.55,0.55` | Per-strain conditional ICU share scaling `P(I6_h | hosp)` preserving total hospitalization probability. |
-| `--diseaseProgressionDeathScaling` | `1.0,1.07,1.12,0.80,0.80,0.80,0.80` | Per-strain death scaling applied at `I6_h -> D1` (preserves immunity and age/sex modifiers). |
+| `--diseaseProgressionICUScaling` | `1.0,1.0,1.0,0.80,0.76,0.80,0.80` | Per-strain conditional ICU/critical share scaling `P(I6_h | hosp)` preserving total hospitalization probability. |
+| `--diseaseProgressionDeathScaling` | `1.0,1.07,1.12,1.0,1.0,1.0,1.0` | Per-strain death scaling applied at `I6_h -> D1` (preserves immunity and age/sex modifiers). |
 | `--variantSeverityMode` | `odds` | How variant severity multipliers scale baseline probabilities: `odds` (`(v*p)/(1-p+v*p)`, default, prevents 80+ saturation) or `linear` (probability scale, legacy). |
 | `--postOnsetInfectiousDecay` | `0.0` | Optional daily exponential decay rate (`per day`) applied to outpatient symptomatic (`I3/I4`) infectiousness as `exp(-rate * daysSinceOnset)` (Puhach 2022); `0.0` keeps the flat step default. |
 | `--startDay` | `2` | Day-of-week index for simulation start. Monday is `0`. |

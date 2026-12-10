@@ -2,8 +2,7 @@
 """
 Generate literature-grounded PanSim transition matrices (`inputConfigFiles/progressions_grounded/`).
 
-Grounded against `disease_parameter_review/COVID_PARAMETER_REVIEW.md` and
-`disease_parameter_review/data/severity_recommended_parameters_ages.csv`:
+Literature-grounded progression matrix generator for PanSim v2.0 (see `docs/V2_DISEASE_MODEL.md`):
 - 7 explicit strain slots: [WT, Alpha, Delta, BA.1, BA.2, BA.5, XBB/JN.1]
 - Strain-specific incubation (E+I1), symptomatic/onset-to-admission (I3/I4),
   ward stay (I5_h), ICU survivor & fatal stay (I6_h), post-ICU (R_h), and refractory (R)
@@ -39,9 +38,9 @@ AGE_BANDS = [
 # falling monotonically to 8.1% [3.4-12.7] at 90.5y; pop-weighted ~30.5% overall).
 # Healthy h0 is re-solved via bisection so population IHR and IFR remain invariant.
 P_ASYMPT = {
-    "0-4": 0.44,
-    "5-14": 0.44,
-    "15-29": 0.38,
+    "0-4": 0.38,
+    "5-14": 0.38,
+    "15-29": 0.36,
     "30-59": 0.30,
     "60-69": 0.22,
     "70-79": 0.16,
@@ -69,12 +68,12 @@ SEVERITY_TARGETS = {
 }
 
 # Adjusted comorbidity HRs applied on odds scale at hospitalization and P(death | ICU)
-# Calibrated jointly in Round 2 (Experiment E1) to match both Williamson et al. (2020)
-# population-level total COVID-19 death HRs (P1: DM ~1.5, CVD ~1.3 [CHD 1.17 + stroke 2.16 composite],
-# CKD 1.4-2.0, COPD ~1.5) and Henkens et al. (2022) in-hospital conditional mortality ORs.
-# Class "5" (multimorbid, >=2 conditions) receives a capped combined HR (hosp 2.00, death 2.40 -> ~2.0-2.1x total death)
+# Calibrated jointly to match Williamson et al. (2020) (CHD 1.17, DM ~1.5, CKD 1.4-2.0, COPD ~1.5),
+# Li et al. (2022, Neurol Sci, 47 studies, N=7.27M; stroke-specific adjusted pooled 1.30 [1.16-1.44]),
+# and Henkens et al. (2022) in-hospital conditional mortality ORs.
+# Class "5" (multimorbid, >=2 conditions) receives a capped combined HR (hosp 2.00, death 2.40 -> ~2.1x total death)
 # so single-condition classes 1..4 remain pure and within-age-band risk stratification is preserved.
-# Hypertension is intentionally omitted (P2: strong age inversion in Williamson 2020, HR 3.10 -> 0.73).
+# Hypertension is intentionally omitted (strong age inversion in Williamson 2020, HR 3.10 -> 0.73).
 NUM_PRECOND_CLASSES = 6
 COMORB_HR_HOSP = {
     "0": 1.00,  # healthy

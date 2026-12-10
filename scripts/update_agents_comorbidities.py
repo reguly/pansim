@@ -4,7 +4,7 @@ Update PanSim synthetic population (`agents1.json`) comorbidities to match Hunga
 EHIS 2019 age- and sex-stratified prevalence targets (`hu_comorbidity_targets_pansim_age_bands.csv`),
 with correlated multi-condition sampling calibrated to Ulambayar et al. (2023).
 
-Design decisions (Round 2, `disease_parameter_review/round2/NEXT_STEPS.md` Sec. 3):
+Design decisions (PanSim v2.0, see `docs/V2_DISEASE_MODEL.md`):
   1. Flag definition (PanSim classes 0..4, matching `parameters.json` and `parameters_grounded.json`):
        0: healthy
        1: diabetes                          (EHIS 2019 `diabetes`)
@@ -229,7 +229,7 @@ def main():
     parser.add_argument("--locations", default="inputRealExample/locations0.json",
                         help="Locations JSON used to identify nursing-home places (locType == 22)")
     parser.add_argument("--ehis-csv",
-                        default="disease_parameter_review/round2/data/hu_comorbidity_targets_pansim_age_bands.csv",
+                        default="inputConfigFiles/ehis2019_comorbidity_targets.csv",
                         help="EHIS 2019 prevalence targets CSV")
     parser.add_argument("--rho-cvd", type=float, default=0.50,
                         help="Within-CVD latent Gaussian correlation across angina/MI/stroke (default: 0.50)")

@@ -113,7 +113,7 @@ public:
             cxxopts::value<std::string>()->default_value("1.0,1.5,1.9,2.0,2.5,3.0,3.0"))
             ("diseaseProgressionScaling",
             "disease progression scaling for hospitalization (I3/I4 -> I5_h/I6_h) for original strain and variants ",
-            cxxopts::value<std::string>()->default_value("1.0,1.35,2.50,0.62,0.58,0.72,0.72"))
+            cxxopts::value<std::string>()->default_value("1.0,1.48,2.50,0.65,0.60,0.72,0.72"))
             ("variantHospAgeScaling",
             "row-major [numVariants x 7] age-band multipliers on hospitalization scaling for bands [0-4,5-14,15-29,30-59,60-69,70-79,80+] ('none' or empty = 1.0)",
             cxxopts::value<std::string>()->default_value(
@@ -129,10 +129,10 @@ public:
             cxxopts::value<std::string>()->default_value("1.0,1.0,1.0,1.0,1.0,1.0,1.0"))
             ("diseaseProgressionICUScaling",
             "conditional ICU share scaling P(I6_h|hosp) preserving total IHR for original strain and variants ",
-            cxxopts::value<std::string>()->default_value("1.0,1.0,1.0,0.55,0.52,0.55,0.55"))
+            cxxopts::value<std::string>()->default_value("1.0,1.0,1.0,0.80,0.76,0.80,0.80"))
             ("diseaseProgressionDeathScaling",
             "disease progression scaling for death (I6_h -> D1) for original strain and variants ",
-            cxxopts::value<std::string>()->default_value("1.0,1.07,1.12,0.80,0.80,0.80,0.80"))
+            cxxopts::value<std::string>()->default_value("1.0,1.07,1.12,1.0,1.0,1.0,1.0"))
             ("variantSeverityMode",
             "how variant severity multipliers scale baseline probabilities: odds (default) or linear",
             cxxopts::value<std::string>()->default_value("odds"))

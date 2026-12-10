@@ -2,5 +2,6 @@
 #include <string>
 
 namespace config {
+    const std::string PANSIM_VERSION = "@PROJECT_VERSION@";
     const std::string GIT_VERSION = "@GIT_VERSION@";
 }

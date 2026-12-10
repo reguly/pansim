@@ -214,7 +214,7 @@ def test_durations_and_severity(binary: str, repo_root: Path, agents_path: Path,
     print("\n=== Section 1 & 2: Natural History Durations & Stratified Severity ===")
     base_cli = dict_to_cli(gargs["cli_args"], {"sheddingShape": "0.0"})
     variant_traces = {}
-    for v_name, v_idx, frac, weeks in (("WT", 0, 0.50, 12), ("Delta", 2, 0.35, 10), ("BA.1", 3, 0.40, 10)):
+    for v_name, v_idx, frac, weeks in (("WT", 0, 0.50, 12), ("Alpha", 1, 0.40, 10), ("Delta", 2, 0.35, 10), ("BA.1", 3, 0.40, 10)):
         cpath = tmpdir / f"seed_{v_name}.json"
         tpath = tmpdir / f"trace_{v_name}.tsv"
         make_seed_closure(cpath, v_idx, day=1, fraction=frac)
@@ -266,7 +266,7 @@ def test_durations_and_severity(binary: str, repo_root: Path, agents_path: Path,
     for r in wt_rows:
         by_band[age_band(r["age"])].append(r)
 
-    sympt_targets = {"0-4": 0.56, "30-59": 0.70, "60-69": 0.78, "80+": 0.88}
+    sympt_targets = {"0-4": 0.62, "30-59": 0.70, "60-69": 0.78, "80+": 0.88}
     for b, tgt in sympt_targets.items():
         rs = by_band[b]
         ps = sum(1 for r in rs if r["worstState"] >= 4) / len(rs)
@@ -306,27 +306,42 @@ def test_durations_and_severity(binary: str, repo_root: Path, agents_path: Path,
     chk.check_range("WT Male/Female IHR ratio (30-79)", ihr_m / ihr_f, 1.10, 1.40)
     chk.check_range("WT Male/Female IFR ratio (30-79)", ifr_m / ifr_f, 1.42, 1.92)
 
-    # 6. Variant severity ratios (odds-scale Delta unsaturated at 80+; BA.1 intrinsic IFR ~0.55-0.62x WT)
-    def band_metrics(rows, bands):
-        rs = [r for r in rows if age_band(r["age"]) in bands]
-        hosp = [r for r in rs if r["worstState"] >= 6]
-        icu = [r for r in rs if r["worstState"] >= 7]
-        dead = [r for r in rs if r["worstState"] == 10]
-        return (
-            len(hosp) / len(rs),
-            (len(icu) / len(hosp) if hosp else 0.0),
-            len(dead) / len(rs),
-        )
+    # 6. Variant severity ratios with 95% log-ratio CIs (odds-scale Delta unsaturated at 80+;
+    #    Alpha/WT ~1.46 [Bager/Nyberg/Fisman]; BA.1/WT intrinsic IFR ~0.52 [0.42-0.72]; BA.1/Delta IFR ~0.30 [Nyberg 0.31])
+    def band_counts(rows, bands):
+        rs = [r for r in rows if bands is None or age_band(r["age"]) in bands]
+        h = sum(1 for r in rs if r["worstState"] >= 6)
+        icu = sum(1 for r in rs if r["worstState"] >= 7)
+        d = sum(1 for r in rs if r["worstState"] == 10)
+        return len(rs), h, icu, d
 
-    wt_ihr_30, _, _ = band_metrics(variant_traces["WT"], {"30-59"})
-    delta_ihr_30, _, _ = band_metrics(variant_traces["Delta"], {"30-59"})
-    delta_ihr_80, _, _ = band_metrics(variant_traces["Delta"], {"80+"})
-    _, wt_icu_60, wt_ifr_6079 = band_metrics(variant_traces["WT"], {"60-69", "70-79"})
-    _, ba1_icu_60, ba1_ifr_6079 = band_metrics(variant_traces["BA.1"], {"60-69", "70-79"})
-    chk.check_range("Delta / WT IHR ratio (30-59, odds-scale)", delta_ihr_30 / wt_ihr_30, 2.05, 2.70)
-    chk.check_range("Delta 80+ IHR (odds-scale unsaturated)", delta_ihr_80, 0.42, 0.56)
-    chk.check_range("BA.1 / WT P(ICU|hosp) ratio (60-79)", ba1_icu_60 / wt_icu_60, 0.46, 0.66)
-    chk.check_range("BA.1 / WT intrinsic IFR ratio (60-79)", ba1_ifr_6079 / wt_ifr_6079, 0.22, 0.42)
+    def ratio_ci(k1, n1, k2, n2):
+        p1, p2 = k1 / n1, k2 / n2
+        r = p1 / p2
+        se = math.sqrt(max(0.0, (1.0 - p1) / max(k1, 1) + (1.0 - p2) / max(k2, 1)))
+        return r, r * math.exp(-1.96 * se), r * math.exp(1.96 * se)
+
+    n_wt30, h_wt30, _, _ = band_counts(variant_traces["WT"], {"30-59"})
+    n_al30, h_al30, _, _ = band_counts(variant_traces["Alpha"], {"30-59"})
+    n_de30, h_de30, _, _ = band_counts(variant_traces["Delta"], {"30-59"})
+    n_de80, h_de80, _, _ = band_counts(variant_traces["Delta"], {"80+"})
+    n_wt67, h_wt67, i_wt67, d_wt67 = band_counts(variant_traces["WT"], {"60-69", "70-79"})
+    n_ba67, h_ba67, i_ba67, d_ba67 = band_counts(variant_traces["BA.1"], {"60-69", "70-79"})
+    n_de_all, _, _, d_de_all = band_counts(variant_traces["Delta"], None)
+    n_ba_all, _, _, d_ba_all = band_counts(variant_traces["BA.1"], None)
+
+    al_wt_r, al_wt_lo, al_wt_hi = ratio_ci(h_al30, n_al30, h_wt30, n_wt30)
+    de_wt_r, de_wt_lo, de_wt_hi = ratio_ci(h_de30, n_de30, h_wt30, n_wt30)
+    ba_icu_r, ba_icu_lo, ba_icu_hi = ratio_ci(i_ba67, h_ba67, i_wt67, h_wt67)
+    ba_wt_ifr_r, ba_wt_ifr_lo, ba_wt_ifr_hi = ratio_ci(d_ba67, n_ba67, d_wt67, n_wt67)
+    ba_de_ifr_r, ba_de_ifr_lo, ba_de_ifr_hi = ratio_ci(d_ba_all, n_ba_all, d_de_all, n_de_all)
+
+    chk.check_range("Alpha / WT IHR ratio (30-59, odds-scale)", al_wt_r, 1.25, 1.65, f"95%CI=[{al_wt_lo:.2f},{al_wt_hi:.2f}]")
+    chk.check_range("Delta / WT IHR ratio (30-59, odds-scale)", de_wt_r, 2.05, 2.70, f"95%CI=[{de_wt_lo:.2f},{de_wt_hi:.2f}]")
+    chk.check_range("Delta 80+ IHR (odds-scale unsaturated)", h_de80 / n_de80, 0.42, 0.56, f"n={n_de80}")
+    chk.check_range("BA.1 / WT P(ICU|hosp) ratio (60-79)", ba_icu_r, 0.65, 0.90, f"95%CI=[{ba_icu_lo:.2f},{ba_icu_hi:.2f}]")
+    chk.check_range("BA.1 / WT intrinsic IFR ratio (60-79)", ba_wt_ifr_r, 0.42, 0.72, f"95%CI=[{ba_wt_ifr_lo:.2f},{ba_wt_ifr_hi:.2f}]")
+    chk.check_range("BA.1 / Delta intrinsic IFR ratio (all ages)", ba_de_ifr_r, 0.24, 0.37, f"95%CI=[{ba_de_ifr_lo:.2f},{ba_de_ifr_hi:.2f}]")
 
 
 def test_immunity_and_waning(binary: str, repo_root: Path, agents_path: Path, locations_path: Path,
