@@ -1030,8 +1030,8 @@ void Simulation<PositionType, TypeOfLocation, PPState, AgentMeta, MovementPolicy
         return;
     }
     PROFILE_FUNCTION();
-    const Timehandler endOfSimulation(timeStep, lengthOfSimulationWeeks, Days::MONDAY);
-    while (simTime < endOfSimulation) {
+    const unsigned endStep = lengthOfSimulationWeeks * 7 * simTime.getStepsPerDay();
+    while (simTime.getTimestamp() < endStep) {
         if (simTime.isMidnight()) {
             BEGIN_PROFILING("midnight")
             if (simTime.getTimestamp() > 0) {

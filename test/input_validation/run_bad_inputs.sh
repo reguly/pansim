@@ -110,5 +110,41 @@ else
     FAIL=$((FAIL + 1))
 fi
 
+# Item 8: timezone invariance (TZ=UTC vs TZ=Europe/Budapest) & exact day counts (-w 1 -> 7, -w 30 -> 210)
+(cd "${REPO_ROOT}" && TZ=UTC "${BIN}" --seed 1234 --threads 1 -w 30 -n 500 -N 100 \
+    --totalHospitalizations /dev/null --closures inputConfigFiles/noRules.json \
+    2>/dev/null | grep -v -E ' seconds$' > "${TMP_DIR}/item8_utc.out")
+(cd "${REPO_ROOT}" && TZ=Europe/Budapest "${BIN}" --seed 1234 --threads 1 -w 30 -n 500 -N 100 \
+    --totalHospitalizations /dev/null --closures inputConfigFiles/noRules.json \
+    2>/dev/null | grep -v -E ' seconds$' > "${TMP_DIR}/item8_bud.out")
+if cmp -s "${TMP_DIR}/item8_utc.out" "${TMP_DIR}/item8_bud.out"; then
+    echo "ok   item_8_tz_invariant_30w"
+    PASS=$((PASS + 1))
+else
+    echo "FAIL item_8_tz_invariant_30w: TZ=UTC and TZ=Europe/Budapest stdout differ"
+    FAIL=$((FAIL + 1))
+fi
+
+rows_w30=$(awk -F'\t' '$1 ~ /^[0-9]+$/ {c++} END {print c+0}' "${TMP_DIR}/item8_utc.out")
+if [[ "${rows_w30}" -eq 210 ]]; then
+    echo "ok   item_8_rows_w30_is_210"
+    PASS=$((PASS + 1))
+else
+    echo "FAIL item_8_rows_w30_is_210: expected 210 data rows, got ${rows_w30}"
+    FAIL=$((FAIL + 1))
+fi
+
+(cd "${REPO_ROOT}" && TZ=UTC "${BIN}" --seed 1234 --threads 1 -w 1 -n 500 -N 100 \
+    --totalHospitalizations /dev/null --closures inputConfigFiles/noRules.json \
+    2>/dev/null | grep -v -E ' seconds$' > "${TMP_DIR}/item8_w1.out")
+rows_w1=$(awk -F'\t' '$1 ~ /^[0-9]+$/ {c++} END {print c+0}' "${TMP_DIR}/item8_w1.out")
+if [[ "${rows_w1}" -eq 7 ]]; then
+    echo "ok   item_8_rows_w1_is_7"
+    PASS=$((PASS + 1))
+else
+    echo "FAIL item_8_rows_w1_is_7: expected 7 data rows, got ${rows_w1}"
+    FAIL=$((FAIL + 1))
+fi
+
 echo "run_bad_inputs: ${PASS} passed, ${FAIL} failed"
 [[ ${FAIL} -eq 0 ]]
