@@ -93,22 +93,20 @@ public:
         thrust::device_vector<unsigned>& newlyInfectedAgents,
         bool flagInfectionsAtLocation,
         Timehandler& simTime,
-        uint8_t variant) {
-        //        PROFILE_FUNCTION();
+        uint8_t variant,
+        double sheddingShape = 0.0,
+        const float* traitInfectiousness = nullptr,
+        const float* traitSusceptibility = nullptr) {
         auto& ppstates = SimulationType::AgentListType::getInstance()->PPValues;
         auto& agentStats = SimulationType::AgentListType::getInstance()->agentStats;
+        auto& agentMeta = SimulationType::AgentListType::getInstance()->agentMetaData;
         unsigned timestamp = simTime.getTimestamp();
         unsigned tracked2 = getInstance()->tracked;
-        unsigned hour = simTime.getMinutes() / 60;
-        // DEBUG unsigned count1 =
-        // thrust::count_if(ppstates.begin(),ppstates.end(), [](auto &ppstate)
-        // {return ppstate.getSIRD() == states::SIRD::I;}); DESC: for (int i =
-        // 0; i < number_of_agents; i++) {ppstate = ppstates[i]; infectionRatio
-        // = infectionRatioAtLocations[agentLocations[i]];...}
         thrust::for_each(thrust::make_zip_iterator(thrust::make_tuple(ppstates.begin(),
                              thrust::make_permutation_iterator(infectionRatioAtLocations.begin(), agentLocations.begin()),
                              thrust::make_permutation_iterator(getInstance()->locType.begin(), agentLocations.begin()),
                              agentStats.begin(),
+                             agentMeta.begin(),
                              agentLocations.begin(),
                              thrust::make_counting_iterator<unsigned>(0),
                              thrust::make_permutation_iterator(infectionAtLocation.begin(), agentLocations.begin()),
@@ -117,14 +115,17 @@ public:
                 thrust::make_permutation_iterator(infectionRatioAtLocations.begin(), agentLocations.end()),
                 thrust::make_permutation_iterator(getInstance()->locType.begin(), agentLocations.end()),
                 agentStats.end(),
+                agentMeta.end(),
                 agentLocations.end(),
                 thrust::make_counting_iterator<unsigned>(0) + ppstates.size(),
                 thrust::make_permutation_iterator(infectionAtLocation.begin(), agentLocations.end()),
                 newlyInfectedAgents.begin() + ppstates.size())),
-            [timestamp, tracked2, flagInfectionsAtLocation, variant] HD(thrust::tuple<typename SimulationType::PPState_t&,
+            [timestamp, tracked2, flagInfectionsAtLocation, variant, sheddingShape, traitInfectiousness, traitSusceptibility] HD(
+                thrust::tuple<typename SimulationType::PPState_t&,
                 float&,
                 TypeOfLocation&,
                 AgentStats&,
+                typename SimulationType::AgentMeta_t&,
                 unsigned&,
                 unsigned,
                 bool&,
@@ -133,37 +134,53 @@ public:
                 float& infectionRatio = thrust::get<1>(tuple);
                 TypeOfLocation& locType = thrust::get<2>(tuple);
                 auto& agentStat = thrust::get<3>(tuple);
-                unsigned& agentLocation = thrust::get<4>(tuple);
-                unsigned agentID = thrust::get<5>(tuple);
-                bool& infectionAtLocation = thrust::get<6>(tuple);
-                unsigned& newlyInfectedAgent = thrust::get<7>(tuple);
-                if (ppstate.getSusceptible(variant) > 0.0f
-                    && RandomGenerator::randomUnit() < infectionRatio * ppstate.getSusceptible(variant)) {
-                    ppstate.gotInfected(variant);
-                    agentStat.infectedTimestamp = timestamp;
-                    agentStat.infectedCount++;
-                    agentStat.infectedLocation = agentLocation;
-                    agentStat.worstState = ppstate.getStateIdx();
-                    agentStat.worstStateTimestamp = timestamp;
-                    agentStat.variant |= 1<<variant;
-                    if (flagInfectionsAtLocation) {
-                        infectionAtLocation = true;
-                        newlyInfectedAgent = 1;
+                auto& meta = thrust::get<4>(tuple);
+                unsigned& agentLocation = thrust::get<5>(tuple);
+                unsigned agentID = thrust::get<6>(tuple);
+                bool& infectionAtLocation = thrust::get<7>(tuple);
+                unsigned& newlyInfectedAgent = thrust::get<8>(tuple);
+                float susc = ppstate.getSusceptible(variant);
+                if (susc > 0.0f) {
+                    float prob = infectionRatio * susc;
+                    if (traitSusceptibility != nullptr && prob > 0.0f && prob < 1.0f) {
+                        float w = traitSusceptibility[agentID];
+                        prob = -expm1f(w * log1pf(-prob));
                     }
-                    if (agentID == tracked2) {
-                        printf("Agent %d got infected with variant %d at location %d of type %d at timestamp %d\n",
-                            agentID,
-                            variant,
-                            agentLocation,
-                            locType,
-                            timestamp);
+                    if (RandomGenerator::randomUnit() < prob) {
+                        float btMult = meta.getBreakthroughInfScaling(variant);
+                        ppstate.gotInfected(variant);
+                        ppstate.setBreakthroughInfMultiplier(btMult);
+                        float shed = 1.0f;
+                        if (traitInfectiousness != nullptr) {
+                            shed = traitInfectiousness[agentID];
+                        } else if (sheddingShape > 0.0) {
+                            shed = static_cast<float>(RandomGenerator::gammaMeanOne(sheddingShape));
+                        }
+                        ppstate.setShedMultiplier(shed);
+                        agentStat.shedMultiplier = shed;
+                        agentStat.breakthroughInfMultiplier = btMult;
+                        agentStat.symptomOnsetTimestamp = 0xffffffffu;
+                        agentStat.infectedTimestamp = timestamp;
+                        agentStat.infectedCount++;
+                        agentStat.infectedLocation = agentLocation;
+                        agentStat.worstState = ppstate.getStateIdx();
+                        agentStat.worstStateTimestamp = timestamp;
+                        agentStat.variant |= 1u << variant;
+                        if (flagInfectionsAtLocation) {
+                            infectionAtLocation = true;
+                            newlyInfectedAgent = 1;
+                        }
+                        if (agentID == tracked2) {
+                            printf("Agent %d got infected with variant %d at location %d of type %d at timestamp %d\n",
+                                agentID,
+                                variant,
+                                agentLocation,
+                                locType,
+                                timestamp);
+                        }
                     }
                 }
             });
-        // DEBUG unsigned count2 =
-        // thrust::count_if(ppstates.begin(),ppstates.end(), [](auto &ppstate)
-        // {return ppstate.getSIRD() == states::SIRD::I;}); DEBUG std::cout <<
-        // count1 << " " << count2 << std::endl;
     }
 
     const std::vector<unsigned>& refreshAndGetStatistic();

@@ -82,7 +82,12 @@ public:
     Immunization<Simulation>* immunization;
     std::vector<float> infectiousnessMultiplier;
     std::vector<float> diseaseProgressionScaling;
+    std::vector<float> variantHospAgeScaling;
+    std::vector<float> diseaseProgressionSymptScaling;
+    std::vector<float> diseaseProgressionICUScaling;
     std::vector<float> diseaseProgressionDeathScaling;
+    bool oddsScaleVariant = false;
+    float postOnsetInfectiousDecay = 0.0f;
     Timehandler simTime;
     thrust::device_vector<bool> healthcareWorker;
     unsigned healthcareWorkerCount;
@@ -105,13 +110,35 @@ public:
             cxxopts::value<int>()->default_value("1"))
             ("infectiousnessMultiplier",
             "infectiousness multiplier for original strain and variants ",
-            cxxopts::value<std::string>()->default_value("1.03,1.79,2.45,2.7,3.6"))
+            cxxopts::value<std::string>()->default_value("1.0,1.5,1.9,2.0,2.5,3.0,3.0"))
             ("diseaseProgressionScaling",
-            "disease progression scaling for original strain and variants ",
-            cxxopts::value<std::string>()->default_value("0.9,1.05,0.9,0.8,0.8"))
+            "disease progression scaling for hospitalization (I3/I4 -> I5_h/I6_h) for original strain and variants ",
+            cxxopts::value<std::string>()->default_value("1.0,1.48,2.50,0.65,0.60,0.72,0.72"))
+            ("variantHospAgeScaling",
+            "row-major [numVariants x 7] age-band multipliers on hospitalization scaling for bands [0-4,5-14,15-29,30-59,60-69,70-79,80+] ('none' or empty = 1.0)",
+            cxxopts::value<std::string>()->default_value(
+                "1.0,1.0,1.0,1.0,1.0,1.0,1.0,"
+                "1.0,1.0,1.0,1.0,1.0,1.0,1.0,"
+                "1.0,1.0,1.0,1.0,1.0,1.0,1.0,"
+                "3.8,2.2,1.2,1.0,0.9,0.95,1.0,"
+                "3.8,2.2,1.2,1.0,0.9,0.95,1.0,"
+                "3.8,2.2,1.2,1.0,0.9,0.95,1.0,"
+                "3.8,2.2,1.2,1.0,0.9,0.95,1.0"))
+            ("diseaseProgressionSymptScaling",
+            "disease progression scaling for symptomatic probability (I1 -> I3/I4) for original strain and variants ",
+            cxxopts::value<std::string>()->default_value("1.0,1.0,1.0,1.0,1.0,1.0,1.0"))
+            ("diseaseProgressionICUScaling",
+            "conditional ICU share scaling P(I6_h|hosp) preserving total IHR for original strain and variants ",
+            cxxopts::value<std::string>()->default_value("1.0,1.0,1.0,0.80,0.76,0.80,0.80"))
             ("diseaseProgressionDeathScaling",
-            "disease progression scaling for death for original strain and variants ",
-            cxxopts::value<std::string>()->default_value("1.0,1.03,1.3,0.6,0.6"))
+            "disease progression scaling for death (I6_h -> D1) for original strain and variants ",
+            cxxopts::value<std::string>()->default_value("1.0,1.07,1.12,1.0,1.0,1.0,1.0"))
+            ("variantSeverityMode",
+            "how variant severity multipliers scale baseline probabilities: odds (default) or linear",
+            cxxopts::value<std::string>()->default_value("odds"))
+            ("postOnsetInfectiousDecay",
+            "optional exponential daily decay rate (per day) applied to I3/I4 infectiousness after symptom onset (0.0 = flat step, default)",
+            cxxopts::value<float>()->default_value("0.0"))
             ("startDay",
             "day of the week to start the simulation with (Monday is 0) ",
             cxxopts::value<unsigned>()->default_value("2"))
@@ -171,5 +198,7 @@ public:
     }
     void quarantinePolicy(unsigned newQP) { MovementPolicy<Simulation>::quarantinePolicy = newQP; }
     void updateTestingProbs(const std::string &probs) {TestingPolicy<Simulation>::updateTestingProbs(probs);};
+    [[nodiscard]] double getSheddingShape() const { return InfectionPolicy<Simulation>::getSheddingShape(); }
+    [[nodiscard]] const float* getTraitInfectiousnessPtr() const { return InfectionPolicy<Simulation>::getTraitInfectiousnessPtr(); }
     Timehandler& getSimTime() { return simTime; }
 };

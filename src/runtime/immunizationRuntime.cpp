@@ -5,18 +5,11 @@
 
 namespace {
 
-std::vector<float> parseWeeklyRatesFile(const std::string& path) {
-    std::ifstream t(path.c_str());
-    std::stringstream buffer;
-    buffer << t.rdbuf();
-    return splitStringFloat(buffer.str(), ',');
-}
-
 void parseDailyOrWeeklyRate(const std::string& input, unsigned& dailyRate, std::vector<float>& weeklyRates) {
     char* endptr = nullptr;
     dailyRate = strtoul(input.c_str(), &endptr, 10) / 7;
     if (endptr != input.c_str() + input.length()) {
-        weeklyRates = parseWeeklyRatesFile(input);
+        weeklyRates = readWeeklyRatesFile(input);
     }
 }
 
@@ -32,26 +25,7 @@ void parseBoosterScheduleConfig(
     if (endptr == input.c_str() + input.length()) {
         return;
     }
-
-    std::ifstream t(input.c_str());
-    std::string buffer;
-    unsigned localBoosterRounds = 0;
-    while (std::getline(t, buffer)) {
-        if (buffer.length() == 0 || buffer.at(0) == '#') {
-            continue;
-        }
-        boosterPerWeek[localBoosterRounds] = splitStringFloat(buffer, ',');
-        if (std::getline(t, buffer)) {
-            boosterAgePercent[localBoosterRounds] = splitStringFloat(buffer, ',');
-        }
-        localBoosterRounds++;
-        if (localBoosterRounds == boosterRounds) {
-            break;
-        }
-    }
-    if (boosterRounds != localBoosterRounds) {
-        throw CustomErrors("booster rounds size mismatch");
-    }
+    readBoosterScheduleFile(input, boosterRounds, boosterPerWeek, boosterAgePercent);
 }
 
 void validateVaccinationOrder(const std::vector<int>& vaccinationOrder) {
@@ -96,9 +70,40 @@ void Immunization<Simulation>::initializeArgs(const cxxopts::ParseResult& result
     protectionSymptomaticWaning = splitStringFloat(result["protectionSymptomaticWaning"].as<std::string>(), ',');
     protectionHospitalization = splitStringFloat(result["protectionHospitalization"].as<std::string>(), ',');
     protectionHospitalizationWaning = splitStringFloat(result["protectionHospitalizationWaning"].as<std::string>(), ',');
+    protectionTransmission = splitStringFloat(result["protectionTransmission"].as<std::string>(), ',');
+    protectionTransmissionWaning = splitStringFloat(result["protectionTransmissionWaning"].as<std::string>(), ',');
+    {
+        const std::string vtStr = result["variantTransScaling"].as<std::string>();
+        if (!vtStr.empty() && vtStr != "none") {
+            variantTransScaling = splitStringFloat(vtStr, ',');
+        } else {
+            variantTransScaling.clear();
+        }
+    }
+    protectionDeathGivenHosp = splitStringFloat(result["protectionDeathGivenHosp"].as<std::string>(), ',');
     variantSimilarMultiplier = splitStringFloat(result["variantSimilarMultiplier"].as<std::string>(), ',');
     variantSimilarity = splitStringInt(result["variantSimilarity"].as<std::string>(), ',');
     vaccinationGroupLevel = splitStringFloat(result["vaccinationGroupLevel"].as<std::string>(), ',');
+    waningMode = result["waningMode"].as<std::string>();
+    if (waningMode != "linear" && waningMode != "exponential") {
+        throw CustomErrors("--waningMode must be linear or exponential");
+    }
+    protectionInfectionFloor = result["protectionInfectionFloor"].as<float>();
+    protectionSymptomaticFloor = result["protectionSymptomaticFloor"].as<float>();
+    protectionHospitalizationFloor = result["protectionHospitalizationFloor"].as<float>();
+    sameStrainProtection = result["sameStrainProtection"].as<float>();
+    sameStrainWaning = result["sameStrainWaning"].as<float>();
+    veAge65Multiplier = result["veAge65Multiplier"].as<float>();
+
+    std::string crossMatStr = result["crossProtectionMatrix"].as<std::string>();
+    if (!crossMatStr.empty() && crossMatStr != "none") {
+        crossProtectionMatrix = splitStringFloat(crossMatStr, ',');
+    } else {
+        crossProtectionMatrix.clear();
+    }
+    vaccineProductShares = splitStringFloat(result["vaccineProductShares"].as<std::string>(), ',');
+    vaccineProductRelVE = splitStringFloat(result["vaccineProductRelVE"].as<std::string>(), ',');
+
     numVariants = sim->infectiousnessMultiplier.size();
     // One value per variant (as many variants as --infectiousnessMultiplier values). Fewer values used to leave the
     // remaining entries of fixed-size arrays uninitialised, so results changed from run to run.
@@ -114,6 +119,90 @@ void Immunization<Simulation>::initializeArgs(const cxxopts::ParseResult& result
     requirePerVariant(variantSimilarMultiplier.size(), "--variantSimilarMultiplier");
     requirePerVariant(sim->diseaseProgressionScaling.size(), "--diseaseProgressionScaling");
     requirePerVariant(sim->diseaseProgressionDeathScaling.size(), "--diseaseProgressionDeathScaling");
+    requirePerVariant(sim->diseaseProgressionSymptScaling.size(), "--diseaseProgressionSymptScaling");
+    requirePerVariant(sim->diseaseProgressionICUScaling.size(), "--diseaseProgressionICUScaling");
+
+    auto requireTen = [](const std::vector<float>& vec, const char* option) {
+        if (vec.size() < 10)
+            throw CustomErrors(std::string(option) + " requires 10 values (5 tiers x similar/different)");
+    };
+    requireTen(protectionInfection, "--protectionInfection");
+    requireTen(protectionInfectionWaning, "--protectionInfectionWaning");
+    requireTen(protectionSymptomatic, "--protectionSymptomatic");
+    requireTen(protectionSymptomaticWaning, "--protectionSymptomaticWaning");
+    requireTen(protectionHospitalization, "--protectionHospitalization");
+    requireTen(protectionHospitalizationWaning, "--protectionHospitalizationWaning");
+    requireTen(protectionTransmission, "--protectionTransmission");
+    requireTen(protectionTransmissionWaning, "--protectionTransmissionWaning");
+    requireTen(protectionDeathGivenHosp, "--protectionDeathGivenHosp");
+
+    immunityCfg = ImmunityConfig();
+    immunityCfg.numVariants = numVariants;
+    immunityCfg.exponentialWaning = (waningMode == "exponential");
+    immunityCfg.floorInf = protectionInfectionFloor;
+    immunityCfg.floorSympt = protectionSymptomaticFloor;
+    immunityCfg.floorHosp = protectionHospitalizationFloor;
+    immunityCfg.sameStrainProtection = sameStrainProtection;
+    immunityCfg.sameStrainWaning = sameStrainWaning;
+    immunityCfg.veAge65Multiplier = veAge65Multiplier;
+    for (int i = 0; i < 10; ++i) {
+        immunityCfg.protInf[i] = protectionInfection[i];
+        immunityCfg.protInfWaning[i] = protectionInfectionWaning[i];
+        immunityCfg.protSympt[i] = protectionSymptomatic[i];
+        immunityCfg.protSymptWaning[i] = protectionSymptomaticWaning[i];
+        immunityCfg.protHosp[i] = protectionHospitalization[i];
+        immunityCfg.protHospWaning[i] = protectionHospitalizationWaning[i];
+        immunityCfg.protTrans[i] = protectionTransmission[i];
+        immunityCfg.protTransWaning[i] = protectionTransmissionWaning[i];
+        immunityCfg.protDeathHosp[i] = protectionDeathGivenHosp[i];
+    }
+    for (unsigned i = 0; i < numVariants; ++i) {
+        immunityCfg.variantSimilarity[i] = variantSimilarity[i];
+        immunityCfg.variantSimilarMultiplier[i] = variantSimilarMultiplier[i];
+    }
+    if (!variantTransScaling.empty()) {
+        requirePerVariant(variantTransScaling.size(), "--variantTransScaling");
+        for (unsigned i = 0; i < numVariants; ++i) {
+            if (variantTransScaling[i] < 0.0f) {
+                throw CustomErrors("--variantTransScaling values must be non-negative");
+            }
+            immunityCfg.variantTransScaling[i] = variantTransScaling[i];
+        }
+    }
+    if (!crossProtectionMatrix.empty()) {
+        unsigned srcDim = 0;
+        if (crossProtectionMatrix.size() == numVariants * numVariants) {
+            srcDim = numVariants;
+        } else if (crossProtectionMatrix.size() == MAX_STRAINS * MAX_STRAINS && numVariants < MAX_STRAINS) {
+            srcDim = MAX_STRAINS;
+        } else {
+            throw CustomErrors("--crossProtectionMatrix requires numVariants*numVariants ("
+                               + std::to_string(numVariants * numVariants) + ") values");
+        }
+        immunityCfg.useCrossProtectionMatrix = true;
+        for (unsigned r = 0; r < numVariants; ++r) {
+            for (unsigned c = 0; c < numVariants; ++c) {
+                immunityCfg.crossProtection[r * MAX_STRAINS + c] = crossProtectionMatrix[r * srcDim + c];
+            }
+        }
+    }
+    if (vaccineProductShares.size() != vaccineProductRelVE.size() || vaccineProductShares.empty()) {
+        throw CustomErrors("--vaccineProductShares and --vaccineProductRelVE must have the same non-empty length");
+    }
+    if (vaccineProductShares.size() > static_cast<std::size_t>(ImmunityConfig::MAX_PRODUCTS)) {
+        throw CustomErrors("At most " + std::to_string(ImmunityConfig::MAX_PRODUCTS) + " vaccine products are supported");
+    }
+    immunityCfg.numProducts = static_cast<int>(vaccineProductShares.size());
+    float shareSum = 0.0f;
+    for (float s : vaccineProductShares) shareSum += s;
+    if (!(shareSum > 0.0f)) throw CustomErrors("--vaccineProductShares must sum to a positive value");
+    float cumShare = 0.0f;
+    for (int pIdx = 0; pIdx < immunityCfg.numProducts; ++pIdx) {
+        cumShare += vaccineProductShares[pIdx] / shareSum;
+        immunityCfg.productCumShares[pIdx] = cumShare;
+        immunityCfg.productRelVE[pIdx] = vaccineProductRelVE[pIdx];
+    }
+    immunityCfg.productCumShares[immunityCfg.numProducts - 1] = 1.0f;
 }
 
 template<class Simulation>
@@ -326,6 +415,13 @@ template<class Simulation>
 void Immunization<Simulation>::initAgeGroups() {
     initializedAgeGroups = 1;
     for (int boosterRound = 0; boosterRound < boosterRounds; boosterRound++) {
+        if (boosterAgePercent[boosterRound].empty()) {
+            // Scalar --boostersPerWeek has no per-age-group vector: default to all 10+ eligible.
+            boosterAgePercent[boosterRound] = {0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f};
+        } else if (boosterAgePercent[boosterRound].size() != 10) {
+            throw CustomErrors("Invalid booster age-group percentage vector for round " + std::to_string(boosterRound)
+                + ": expected 10 entries, got " + std::to_string(boosterAgePercent[boosterRound].size()));
+        }
         for (int agegroup = 0; agegroup < 10; agegroup++) {
             unsigned low = agegroup * 10;
             unsigned high = agegroup * 10 + 10;

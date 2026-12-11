@@ -1,5 +1,7 @@
-# Pansim
-Pansim is a pandemic simulation framework of PPCU university, developed as part of the National Lab of Health Security. It uses agent-based modelling to simulate the spread of the disease. Every agent represents a person, which has movement depending on its schedule and locations. Infectiousness is spreading between agents in the same locations in a stochastic way. The main goal and the default parameters are specialized for the current COVID-19 pandemic, but with correct parameters it can be applied for many epidemic situations.
+# PanSim (v2.0)
+PanSim is a pandemic simulation framework of PPCU university, developed as part of the National Lab of Health Security. It uses agent-based modelling to simulate the spread of the disease. Every agent represents a person, which has movement depending on its schedule and locations. Infectiousness is spreading between agents in the same locations in a stochastic way. The main goal and the default parameters are specialized for COVID-19, but with suitable parameters it can be applied to other respiratory epidemics.
+
+> **PanSim v2.0 breaking changes:** v2.0 replaces the legacy disease engine and default parameters with a literature-grounded COVID-19 disease model (odds-scale variant severity, exponential immunity waning, `7×7` cross-protection, breakthrough transmission reduction, overdispersed shedding, 6-class EHIS 2019 comorbidities, and bug fixes). Outputs are intentionally incompatible with PanSim v1.x. See [docs/V2_DISEASE_MODEL.md](docs/V2_DISEASE_MODEL.md) for a summary of what changed and [INPUTS.md](INPUTS.md) for the authoritative CLI reference.
 
 ## Technical parameters
 The simulation can be run on CPU only using OpenMP to accelerate or it can also use CUDA capable GPU. On a larger 16 GB RAM GPU we can simulate up to 50 million agents, but even on a smaller regular GPU a few million agent can be simulated safely.
@@ -16,12 +18,12 @@ Details about the format and contents in input json files are discussed [here](i
 |  -t| --deltat                  | Length of timestep in minutes (default: 10)
 |  -n| --numagents               | Number of agents (default: -1)
 |  -N| --numlocs                 | Number of dummy locations (default: -1)
-|  -P| --progression             | Path to the config file for the progression matrices. (default: inputConfigFiles/progressions/transition_config.json)
+|  -P| --progression             | Path to the config file for the progression matrices. (default: `inputConfigFiles/progressions_grounded/transition_config.json`)
 |  -a| --agents                  | Agents file, for all person in the experiment. (default: inputRealExample/agents.json)
 |  -A| --agentTypes              | List and schedule of all type fo agents. (default: inputConfigFiles/agentTypes.json)
 |  -l| --locations               | List of all locations in the simulation. (default: inputRealExample/locations.json)
 |  -L| --locationTypes           | List of all type of locations (default: inputConfigFiles/locationTypes.json)
-|  -p| --parameters              | List of all general parameters for the simulation except the progression data. (default: inputConfigFiles/parameters.json)
+|  -p| --parameters              | List of all general parameters for the simulation except the progression data. (default: `inputConfigFiles/parameters_grounded.json`)
 |  -c| --configRandom            | Config file for random initialization. (default: inputConfigFiles/configRandom.json)
 |    | --closures                | List of closure rules. (default: inputConfigFiles/closureRules.json)
 |  -r| --randomStates            | Change the states from the agents file with the configRandom file's stateDistribution.
@@ -33,7 +35,7 @@ Details about the format and contents in input json files are discussed [here](i
 |    | --infectiousnessMultiplier      | infectiousness multiplier for different strains of tje virus (default: 1.0)
 |  -k| --infectionCoefficient    | Infection: >0 :infectiousness coefficient (default: 0.000374395)
 |    | --dumpLocationInfections  | Dump per-location statistics every N timestep  (default: 0)
-|    | --diseaseProgressionScaling  | disease progression scaling for various strains of the virus  (default: 1.0)
+|    | --diseaseProgressionScaling  | Per-strain hospitalization scaling at `I3/I4 -> I5_h/I6_h` (linear default or odds-scale via `--variantSeverityMode odds`; see [INPUTS.md](INPUTS.md) for `--diseaseProgressionSymptScaling`, `--diseaseProgressionICUScaling`, `--diseaseProgressionDeathScaling`, overdispersion, immunity waning, and tracing flags)
 |    | --dumpLocationInfectiousList | Dump per-location list of infectious people (default: "")
 |    | --trace                   | Trace movements of agent (default: 4294967295)
 |    | --quarantinePolicy        | Quarantine policy: 0 - None, 1 - Agent only, 2 - Agent and household, 3 - + classroom/work, 4 - + school (default: 3)

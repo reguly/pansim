@@ -1,0 +1,53 @@
+{
+  "description": "PanSim v2.0 literature-grounded disease model CLI parameters (now built-in defaults) for 7 strains [WT, Alpha, Delta, BA.1, BA.2, BA.5, XBB/JN.1]. See docs/V2_DISEASE_MODEL.md.",
+  "strains": ["WT", "Alpha", "Delta", "BA.1", "BA.2", "BA.5", "XBB_JN1"],
+  "files": {
+    "progression": "inputConfigFiles/progressions_grounded/transition_config.json",
+    "parameters": "inputConfigFiles/parameters_grounded.json"
+  },
+  "cli_args": {
+    "infectiousnessMultiplier": "1.0,1.5,1.9,2.0,2.5,3.0,3.0",
+    "variantSeverityMode": "odds",
+    "postOnsetInfectiousDecay": "0.0",
+    "diseaseProgressionSymptScaling": "1.0,1.0,1.0,1.0,1.0,1.0,1.0",
+    "diseaseProgressionScaling": "1.0,1.48,2.50,0.65,0.60,0.72,0.72",
+    "variantHospAgeScaling": "1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,3.8,2.2,1.2,1.0,0.9,0.95,1.0,3.8,2.2,1.2,1.0,0.9,0.95,1.0,3.8,2.2,1.2,1.0,0.9,0.95,1.0,3.8,2.2,1.2,1.0,0.9,0.95,1.0",
+    "diseaseProgressionICUScaling": "1.0,1.0,1.0,0.80,0.76,0.80,0.80",
+    "diseaseProgressionDeathScaling": "1.0,1.07,1.12,1.0,1.0,1.0,1.0",
+    "sheddingShape": "0.3",
+    "waningMode": "exponential",
+    "protectionInfection": "0.90,0.85,0.80,0.40,0.88,0.65,0.92,0.80,0.94,0.83",
+    "protectionInfectionWaning": "0.0035,0.023,0.015,0.060,0.010,0.045,0.0035,0.014,0.0035,0.0145",
+    "protectionSymptomatic": "0.92,0.85,0.85,0.65,0.92,0.68,0.94,0.82,0.95,0.85",
+    "protectionSymptomaticWaning": "0.0035,0.023,0.015,0.056,0.010,0.045,0.0035,0.014,0.0035,0.0145",
+    "protectionHospitalization": "0.93,0.88,0.92,0.75,0.96,0.90,0.975,0.97,0.98,0.975",
+    "protectionHospitalizationWaning": "0.002,0.003,0.010,0.020,0.008,0.012,0.001,0.001,0.001,0.001",
+    "protectionInfectionFloor": "0.0",
+    "protectionSymptomaticFloor": "0.0",
+    "protectionHospitalizationFloor": "0.0",
+    "sameStrainProtection": "0.95",
+    "sameStrainWaning": "0.015",
+    "protectionTransmission": "0.65,0.25,0.88,0.25,0.88,0.38,0.88,0.44,0.88,0.50",
+    "protectionTransmissionWaning": "0.010,0.030,0.010,0.035,0.010,0.035,0.010,0.025,0.010,0.025",
+    "variantTransScaling": "1.0,1.0,0.35,1.0,1.0,1.0,1.0",
+    "protectionDeathGivenHosp": "0.0,0.0,0.50,0.15,0.54,0.30,0.50,0.15,0.54,0.30",
+    "variantSimilarity": "0,0,0,1,1,2,3",
+    "variantSimilarMultiplier": "0,0,0,0,0,0,0",
+    "crossProtectionMatrix": "1.0,0.95,0.85,0.0,0.0,0.0,0.0,0.95,1.0,0.88,0.0,0.0,0.0,0.0,0.85,0.88,1.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,1.0,1.0,0.65,0.10,0.0,0.0,0.0,0.70,1.0,0.65,0.10,0.0,0.0,0.0,0.65,0.65,1.0,0.20,0.0,0.0,0.0,0.10,0.10,0.20,1.0",
+    "trunc": "0.58"
+  },
+  "notes": {
+    "variantSeverityMode": "Odds-scale variant multipliers (Fisman 2021 aOR/aHR) prevent 80+ saturation (Delta 80+ IHR ~50%). Alpha=1.48 (Bager 2021 1.42 [1.25-1.60], Nyberg 2021 1.52 [1.47-1.57], Fisman 2021 1.52 [1.42-1.63]), Delta=2.50 (Fisman 2021 2.08 [1.78-2.40]; Delta/Alpha ~1.63 compromise between Fisman 1.37 and direct cohorts 1.75-2.26), BA.1=0.65 with Nyberg age-dependent --variantHospAgeScaling (0-4: 3.8x, 5-14: 2.2x, adult: 0.9-1.2x; extrapolated to BA.2/BA.5/XBB). All of these are built-in PanSim v2.0 defaults.",
+    "omicronSeverity": "I6_h represents critical disease (ICU or fatal ward); BA.1 icuScaling=0.80 and deathScaling=1.00 avoid triple-stacking reductions, matching Nyberg 2022 conditional death/admission ratio (~0.75-0.79), BA.1/Delta overall IFR (~0.30 vs Nyberg 0.31 [0.26-0.37]), and BA.1/WT intrinsic 60-79 IFR (~0.52 inside 0.42-0.72).",
+    "omicronSymptomatic": "Unvaccinated Omicron symptomatic share kept at 1.0x WT baseline (already 40-60% asymptomatic <60); 0.85-1.0 reserved for sensitivity.",
+    "crossProtectionMatrix": "Entries are antigenic similarity interpolation weights in [0, 1] between tier different (0) and similar (1) endpoints, calibrated so prior-infection realized protection matches Chemaitelly 2022 (BA.1->BA.2 ~87%, BA.2->BA.1 ~81%), Altarawneh/Malato (BA.1/2->BA.5 ~78%), Carazo 2022 (pre-Omicron->Omicron ~63% vs 66% at 3-5 mo), Forecasting Team 2023 (~34% vs 36.1% at 40 wk), and Bobrovitz 2023 (~26% vs 24.7% at 12 mo).",
+    "deathProtection": "protectionDeathGivenHosp is 0.0 for prior-infection-only (Voko 2025 only covers vaccinated vs unvaccinated), 0.50/0.54 for pre-Omicron vaccinated (Voko 2025 RRR 0.50 / booster HR 0.46), and 0.15/0.30 for Omicron vaccinated so combined mRNA-equivalent VE against Omicron death is ~39% at 39 wk primary / ~82% at 14 wk booster (aligned with HUN-VE 2 40% primary / 82% booster, which reflects Hungary's mixed products; enabling hungarian_vaccine_mix_optional lowers primary-series death VE slightly to ~36%) with no arbitrary permanent death floor."
+  },
+  "hungarian_vaccine_mix_optional": {
+    "description": "Optional HUN-VE 1 (Voko 2022 Table 2, Jan-Jun 2021, N=3,740,066) product shares [mRNA, Sputnik V, ChAdOx1, Sinopharm] with approximate single-scalar relative VE vs mRNA.",
+    "derivation": "Shares from HUN-VE 1 Table 2 cohort sizes: mRNA (BNT162b2 1,497,011 + mRNA-1273 222,892 = 46.0%), Sputnik V (820,560 = 21.9%), ChAdOx1 (304,138 = 8.1%), BBIBP-CorV/Sinopharm (895,465 = 23.9%). Relative VE scalars reflect HUN-VE 1 Alpha infection ratios (1.00, 1.00, 0.85, 0.82) moderated toward HUN-VE 3 65+ Delta hospitalization ratios (1.00, 1.00, 0.96, 0.60); Janssen (~4% of late-2021 doses, HUN-VE 3 65+ hosp ratio 0.34, death ratio 0.65) can be appended as a 5th product if modeling late-2021 cohorts.",
+    "limitations": "A single scalar multiplier per product cannot simultaneously match infection, hospitalization, and death endpoints (e.g. Sinopharm 65+ Delta hosp/mRNA = 0.60 vs death/mRNA = 0.72), and immunization.h assigns product independently of age whereas Hungary's rollout allocated Sinopharm disproportionately to older adults.",
+    "vaccineProductShares": "0.460,0.219,0.081,0.239",
+    "vaccineProductRelVE": "1.0,1.0,0.86,0.72"
+  }
+}

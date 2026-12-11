@@ -43,12 +43,12 @@ The loader behavior matters:
 | `-t`, `--deltat` | `10` | Timestep length in minutes. |
 | `-n`, `--numagents` | `-1` | If `-1`, read agents from file. Otherwise generate this many random agents. |
 | `-N`, `--numlocs` | `-1` | If `-1`, read locations from file. Otherwise generate this many random locations. |
-| `-P`, `--progression` | `inputConfigFiles/progressions/transition_config.json` | Progression directory/config file. |
+| `-P`, `--progression` | `inputConfigFiles/progressions_grounded/transition_config.json` | Progression directory/config file. |
 | `-a`, `--agents` | `inputRealExample/agents.json` | Agents JSON file. |
 | `-A`, `--agentTypes` | `inputConfigFiles/agentTypes.json` | Agent-type/schedule JSON file. |
 | `-l`, `--locations` | `inputRealExample/locations.json` | Locations JSON file. |
 | `-L`, `--locationTypes` | `inputConfigFiles/locationTypes.json` | Location-types JSON file. |
-| `-p`, `--parameters` | `inputConfigFiles/parameters.json` | General parameter JSON file. |
+| `-p`, `--parameters` | `inputConfigFiles/parameters_grounded.json` | General parameter JSON file. |
 | `-c`, `--configRandom` | `inputConfigFiles/configRandom.json` | Random generation and state-randomization config. |
 | `--closures` | `inputConfigFiles/closureRules.json` | Closure/intervention rule JSON file. |
 | `--regions` | none | Regions of locations for intervention rules with a `scope`: CSV lines `locationID,code[;code...]` ([docs/INTERVENTIONS.md](docs/INTERVENTIONS.md), section 5). |
@@ -65,9 +65,14 @@ The loader behavior matters:
 | Option | Default | Meaning |
 |---|---:|---|
 | `--otherDisease` | `1` | Enable non-COVID hospitalization/sudden-death logic. |
-| `--infectiousnessMultiplier` | `1.03,1.79,2.45,2.7,3.6` | Per-strain infectiousness multipliers. First value is baseline strain. |
-| `--diseaseProgressionScaling` | `0.9,1.05,0.9,0.8,0.8` | Per-strain progression scaling. |
-| `--diseaseProgressionDeathScaling` | `1.0,1.03,1.3,0.6,0.6` | Per-strain death scaling. |
+| `--infectiousnessMultiplier` | `1.0,1.5,1.9,2.0,2.5,3.0,3.0` | Per-strain infectiousness multipliers (`WT, Alpha, Delta, BA.1, BA.2, BA.5, XBB/JN.1`). First value is baseline strain. |
+| `--diseaseProgressionScaling` | `1.0,1.48,2.50,0.65,0.60,0.72,0.72` | Per-strain hospitalization scaling applied once at `I3/I4 -> I5_h/I6_h` (no longer squared at `I1`; to reproduce legacy squared scaling pass the same vector to `--diseaseProgressionSymptScaling`). |
+| `--variantHospAgeScaling` | grounded `7×7` (see code) | Row-major `numVariants × 7` multipliers on hospitalization scaling across age bands `[0-4, 5-14, 15-29, 30-59, 60-69, 70-79, 80+]` (default enables Nyberg 2022 Omicron age-dependent admission scaling `[3.8,2.2,1.2,1.0,0.9,0.95,1.0]`; pass `none` or `""` for uniform `1.0`). |
+| `--diseaseProgressionSymptScaling` | `1.0,1.0,1.0,1.0,1.0,1.0,1.0` | Per-strain symptomatic probability scaling applied at `I1 -> I3/I4`. |
+| `--diseaseProgressionICUScaling` | `1.0,1.0,1.0,0.80,0.76,0.80,0.80` | Per-strain conditional ICU/critical share scaling `P(I6_h | hosp)` preserving total hospitalization probability. |
+| `--diseaseProgressionDeathScaling` | `1.0,1.07,1.12,1.0,1.0,1.0,1.0` | Per-strain death scaling applied at `I6_h -> D1` (preserves immunity and age/sex modifiers). |
+| `--variantSeverityMode` | `odds` | How variant severity multipliers scale baseline probabilities: `odds` (`(v*p)/(1-p+v*p)`, default, prevents 80+ saturation) or `linear` (probability scale, legacy). |
+| `--postOnsetInfectiousDecay` | `0.0` | Optional daily exponential decay rate (`per day`) applied to outpatient symptomatic (`I3/I4`) infectiousness as `exp(-rate * daysSinceOnset)` (Puhach 2022); `0.0` keeps the flat step default. |
 | `--startDay` | `2` | Day-of-week index for simulation start. Monday is `0`. |
 | `--startDate` | `267` | Day-of-year index for simulation start. January 1 is `0`. |
 | `--totalHospitalizations` | `inputConfigFiles/dailyHospitalizationTargets.txt` | Plain-text daily non-COVID hospitalization targets. |
@@ -106,8 +111,14 @@ Defined by [infectionPolicies.h](/home/ireguly/pansim/include/policies/infection
 | `--dumpLocationInfectiousList` | `""` | If non-empty, dump per-location infectious lists. |
 | `--d_offset` | `-5` | Seasonality day offset. |
 | `--d_peak_offset` | `0` | Seasonality peak-day offset. |
-| `--trunc` | `0.5` | Omicron seasonality truncation parameter. |
+| `--trunc` | `0.58` | Omicron seasonality truncation parameter. |
 | `--c0` | `3.08` | Seasonality coefficient. |
+| `--sheddingShape` | `0.3` | Per-episode mean-1 Gamma infectiousness dispersion shape (`0` disables; `0.3` default reproduces empirical SARS-CoV-2 overdispersion). |
+| `--traitShape` | `0.0` | Persistent agent-level infectiousness dispersion shape (`0` disables). |
+| `--traitDist` | `gamma` | Distribution family for `--traitShape`: `gamma` or `lognormal`. |
+| `--traitSusceptibilityExp` | `0.0` | Coupling exponent from agent infectiousness trait to susceptibility (`0` disables). |
+| `--infectionTrace` | `""` | Write per-infected-agent TSV summary (side-effect-free hash-based infector attribution; includes `variant`, `variantMask`, timestamps, age/sex/preCond). |
+| `--episodeTrace` | `""` | Write per-infection-episode TSV stream (side-effect-free). |
 
 ## Closures And Interventions
 
@@ -143,8 +154,22 @@ Defined by [immunization.h](/home/ireguly/pansim/include/immunization.h#L91).
 | `--protectionSymptomaticWaning` | see code | Weekly waning rates for symptomatic protection. |
 | `--protectionHospitalization` | see code | Hospitalization protection values. |
 | `--protectionHospitalizationWaning` | see code | Weekly waning rates for hospitalization protection. |
-| `--variantSimilarity` | `0,0,0,1,1,1,1` | Integer similarity class for each variant. |
+| `--variantSimilarity` | `0,0,0,1,1,2,3` | Integer similarity class for each variant. |
 | `--variantSimilarMultiplier` | `0.0,0.0,0.0,0.0,0.0,0.0,0.0` | Modifier for similar-strain immune escape. |
+| `--waningMode` | `exponential` | Immunity waning functional form: `exponential` (`floor + (ve0 - floor) * exp(-rate * weeks)`, default) or `linear` (legacy, clamped at floor). |
+| `--protectionInfectionFloor` | `0.0` | Minimum asymptotic floor for infection protection. |
+| `--protectionSymptomaticFloor` | `0.0` | Minimum asymptotic floor for symptomatic protection. |
+| `--protectionHospitalizationFloor` | `0.0` | Minimum asymptotic floor for hospitalization protection. |
+| `--sameStrainProtection` | `0.95` | Initial protection against exact same prior-infection variant (evaluated via `max(sameStrainCurve, tierCurve)`). |
+| `--sameStrainWaning` | `0.015` | Weekly waning rate for exact same-strain protection (`< 0` reuses the tier's similar waning rate). |
+| `--protectionTransmission` | grounded (see code) | Initial breakthrough infectiousness reduction (`VEI`) across the 5 tiers × `{similar, different}` (`0.65,0.25,0.88,0.25,0.88,0.38,0.88,0.44,0.88,0.50`). |
+| `--protectionTransmissionWaning` | grounded (see code) | Weekly waning rates for breakthrough `VEI` (`0.010,0.030,0.010,0.035,0.010,0.035,0.010,0.025,0.010,0.025`). |
+| `--variantTransScaling` | `1.0,1.0,0.35,1.0,1.0,1.0,1.0` | Per-variant multiplier on initial breakthrough `VEI` (default enables distinct Madewell 2022 Alpha/Delta/Omicron VEI; pass `none` or `""` for uniform `1.0`). |
+| `--protectionDeathGivenHosp` | grounded (see code) | Initial immunity reduction on in-hospital death `P(D1 | I6_h)` across the 10 slots (`0.0,0.0,0.50,0.15,0.54,0.30,0.50,0.15,0.54,0.30`; wanes at hospitalization rate with floor `0.0`). |
+| `--crossProtectionMatrix` | grounded `7×7` (see code) | `numVariants × numVariants` row-major antigenic similarity **interpolation weights** in `[0, 1]` between each tier's `different` (`0`) and `similar` (`1`) endpoints (pass `none` or `""` to fall back to `variantSimilarity`). |
+| `--veAge65Multiplier` | `1.0` | Optional VE multiplier applied to agents aged `>= 65`. |
+| `--vaccineProductShares` | `1.0` | Comma-separated population shares for up to 8 vaccine products. |
+| `--vaccineProductRelVE` | `1.0` | Comma-separated relative VE multipliers for each vaccine product (partially restored to `0.5 + 0.5*rel` after booster). |
 
 For the long default vectors, the authoritative defaults are in [include/immunization.h](/home/ireguly/pansim/include/immunization.h#L91).
 
@@ -174,13 +199,13 @@ Header: [parametersFormat.h](/home/ireguly/pansim/include/IO/inputFormats/parame
 ```json
 {
   "sex": [
-    { "name": "M", "symptoms": 1.0 }
+    { "name": "M", "symptoms": 1.0, "hospitalization": 1.13, "icu": 1.15, "death": 1.05 }
   ],
   "age": [
-    { "from": 0, "to": 10, "symptoms": 1.0, "transmission": 1.0 }
+    { "from": 0, "to": 15, "symptoms": 1.0, "transmission": 1.0, "susceptibility": 0.5 }
   ],
   "preCondition": [
-    { "ID": "none", "condition": "None", "symptoms": 1.0 }
+    { "ID": "0", "condition": "None", "symptoms": 1.0 }
   ]
 }
 ```
@@ -188,7 +213,8 @@ Header: [parametersFormat.h](/home/ireguly/pansim/include/IO/inputFormats/parame
 Notes:
 
 - `preCondition[].ID` is used later by progression configuration and by agents.
-- `age` ranges drive metadata-derived symptom and transmission scaling.
+- `age` ranges drive metadata-derived symptom, transmission, and optional `susceptibility` (default `1.0`) scaling.
+- `sex[].hospitalization`, `sex[].icu`, and `sex[].death` are optional stage-specific multipliers (when omitted, `hospitalization` and `death` fall back to `symptoms`, and `icu` defaults to `1.0`).
 
 ## 2. Progression Directory JSON
 
@@ -235,11 +261,15 @@ Header: [progressionMatrixFormat.h](/home/ireguly/pansim/include/IO/inputFormats
 {
   "states": [
     {
-      "stateName": "E",
-      "avgLength": [2.0],
-      "maxlength": [5.0],
+      "stateName": "I6_h",
+      "avgLength": [11.0, 11.0, 10.0, 5.5, 5.5, 5.5, 5.5],
+      "maxlength": [60.0, 60.0, 60.0, 60.0, 60.0, 60.0, 60.0],
+      "shape": [1.3, 1.3, 1.3, 1.3, 1.3, 1.3, 1.3],
+      "deathAvgLength": [10.0, 10.0, 10.0, 7.0, 7.0, 7.0, 7.0],
+      "deathMaxLength": [60.0, 60.0, 60.0, 60.0, 60.0, 60.0, 60.0],
       "progressions": [
-        { "name": "I1", "chance": 1.0, "isBadProgression": false }
+        { "name": "R_h", "chance": 0.7, "isBadProgression": false },
+        { "name": "D1", "chance": 0.3, "isBadProgression": true }
       ]
     }
   ]
@@ -248,7 +278,9 @@ Header: [progressionMatrixFormat.h](/home/ireguly/pansim/include/IO/inputFormats
 
 Notes:
 
-- `avgLength` and `maxlength` are vectors, not scalars.
+- `avgLength` and `maxlength` are per-strain vectors (up to `MAX_STRAINS = 7`; shorter vectors pad by repeating the final entry).
+- Optional `shape` (per-strain vector, default `1.0`): values `<= 1.0` use a mean-calibrated truncated geometric distribution on `{1..maxlength}` (emitting a startup warning if `avgLength > (maxlength+1)/2`); values `> 1.0` use a mean-calibrated discrete truncated gamma distribution on `{1..maxlength}`.
+- Optional `deathAvgLength` and `deathMaxLength` (per-strain vectors): when present on a state such as `I6_h`, outcomes are pre-sampled upon state entry so fatal (`isBadProgression: true`) and survivor trajectories draw from their respective duration distributions.
 - `progressions[].name` must refer to known state names from the progression directory.
 
 ## 4. Location Types JSON
@@ -300,7 +332,8 @@ Header: [locationsFormat.h](/home/ireguly/pansim/include/IO/inputFormats/locatio
 
 Notes:
 
-- `state` must be `ON`/`OPEN` or `OFF`/`CLOSED`; validation happens in [locationListRuntime.cpp](/home/ireguly/pansim/src/runtime/locationListRuntime.cpp#L81).
+- `state` must be `ON`/`OPEN` or `OFF`/`CLOSED` (case-insensitive); validation happens in [locationListRuntime.cpp](/home/ireguly/pansim/src/runtime/locationListRuntime.cpp#L81).
+- Integer numeric JSON IDs (e.g. `1234567`) are decoded with exact integer precision in string fields and are equal to their quoted string form (`"1234567"`).
 - Classroom ids are expected to follow `class_school` naming so they can be linked back to schools in [locationListRuntime.cpp](/home/ireguly/pansim/src/runtime/locationListRuntime.cpp#L101).
 
 ## 6. Agent Types JSON
@@ -336,6 +369,8 @@ Header: [agentTypesFormat.h](/home/ireguly/pansim/include/IO/inputFormats/agentT
 Notes:
 
 - `WB` and `dayType` are interpreted by `states::parseWBState` and `Timehandler::parseDays`.
+- Overlapping schedules covering the same `(agent type, WB state, day)` slot (for example both `WEEKDAYS` and `MONDAY` for the same type and WB state) are rejected at load time.
+- Event `start`, `end`, and `duration` use `h.mm` notation (for example `0.3` is 30 minutes and `9.5` is 9:50); unless `-1`, the fractional minute part must be below `60` (`0..59`) or loading fails.
 - Every schedule event `type` contributes to the required location-type set for agents of that type in [dataProvider.cpp](/home/ireguly/pansim/src/IO/dataProviders/dataProvider.cpp#L57).
 
 ## 7. Agents JSON
@@ -403,7 +438,7 @@ Read by [closureRulesReader.cpp](src/IO/dataProviders/closureRulesReader.cpp) in
 Notes:
 
 - a rule with a `type` member is a typed rule: named, typed members, validated when the file is read (unknown members are errors, members starting with `_` are ignored). Types: `closeLocations`, `curfew`, `holidayMode`, `quarantinePolicy`, `quarantineImmune`, `lockdownNonImmune`, `schoolAgeLimit`, `seedVariant`, `reduceMovement`, `testingProbabilities`, `masksLegacy`, `masks`, `teleworking`, `stayHome`, `accessCertificate`, `capacityLimit`, `openingHours`. Many take a regional `scope` (with `--regions`) and an `adherence` share
-- a rule without `type` is a legacy rule (the third rule above): its `name` selects the intervention, and any name other than the ten special ones (`Masks`, `Curfew`, `HolidayMode`, `QuarantineImmune`, `LockdownNonvacc`, `QuarantinePolicy`, `SchoolAgeRestriction`, `ExposeToMutation`, `ReduceMovement`, `TestingProb`) closes `locationTypesToClose`. Named legacy rules ignore `locationTypesToClose` (legacy `Masks` acts on every non-home location). `threshold2`, `parameter` and `locationTypesToClose` may be omitted; a numeric `parameter` is converted to a string with 6 significant digits
+- a rule without `type` is a legacy rule (the third rule above): its `name` selects the intervention, and any name other than the ten special ones (`Masks`, `Curfew`, `HolidayMode`, `QuarantineImmune`, `LockdownNonvacc`, `QuarantinePolicy`, `SchoolAgeRestriction`, `ExposeToMutation`, `ReduceMovement`, `TestingProb`) closes `locationTypesToClose`. Named legacy rules ignore `locationTypesToClose` (legacy `Masks` acts on every non-home location). Legacy `Curfew` requires `parameter` in strict `HHMM-HHMM` format (9 characters, digits with `-` at index 4, hours `< 24`, minutes `< 60`; empty or malformed values are rejected). For other legacy rules, `threshold2`, `parameter` and `locationTypesToClose` may be omitted; an integer numeric `parameter` is converted to its exact decimal string, while floating-point values use 6 significant digits
 - all rules of one kind must use the same format; different kinds can be mixed
 - `tools/closure_rules_upgrade.py` converts legacy rules to typed rules that give identical results ([docs/CLOSURE_RULES_MIGRATION.md](docs/CLOSURE_RULES_MIGRATION.md))
 
@@ -478,9 +513,11 @@ Used by `--immunizationsPerWeek` when the value is not a plain integer.
 
 Format:
 
-- file contents are read as a single comma-separated float list
+- empty lines and lines beginning with `#` are skipped; both LF and CRLF line endings are accepted
+- only the first non-comment, non-empty line is parsed as comma-separated floats
+- missing or empty files fail initialization with an error
 
-Loader: [immunizationRuntime.cpp](/home/ireguly/pansim/src/runtime/immunizationRuntime.cpp#L8)
+Loader: `readWeeklyRatesFile` in [smallTools.cpp](/home/ireguly/pansim/src/tools/smallTools.cpp) (called from [immunizationRuntime.cpp](/home/ireguly/pansim/src/runtime/immunizationRuntime.cpp))
 
 ## Boosters Per Week
 
@@ -488,14 +525,15 @@ Used by `--boostersPerWeek` when the value is not a plain integer.
 
 Format:
 
-- lines beginning with `#` or empty lines are ignored
+- lines beginning with `#` or empty lines are ignored; both LF and CRLF line endings are accepted
 - expected as pairs of lines per booster round:
   - line 1: comma-separated weekly booster counts
-  - line 2: comma-separated age-group percentages
+  - line 2: comma-separated age-group percentages (10 entries)
+- missing files or round-count mismatches fail initialization with an error
 
 The number of rounds must match `--boosterStart`.
 
-Loader: [immunizationRuntime.cpp](/home/ireguly/pansim/src/runtime/immunizationRuntime.cpp#L23)
+Loader: `readBoosterScheduleFile` in [smallTools.cpp](/home/ireguly/pansim/src/tools/smallTools.cpp) (called from [immunizationRuntime.cpp](/home/ireguly/pansim/src/runtime/immunizationRuntime.cpp))
 
 ## File Relationships And Consistency Rules
 

@@ -350,17 +350,24 @@ public:
             if (rule.kind == npi::Kind::MasksLegacy) {
                 addMasksLegacyRule(rule.name, std::stod(rule.parameter), data.home, diags);
             } else if (rule.kind == npi::Kind::Curfew) {
-                unsigned curfewBegin;
-                unsigned curfewEnd;
-                if (rule.parameter.length() == 9) {
-                    unsigned bhours = atoi(rule.parameter.substr(0, 2).c_str());
-                    unsigned bminutes = atoi(rule.parameter.substr(2, 2).c_str());
-                    curfewBegin = bhours * 60 + bminutes;
-                    unsigned ehours = atoi(rule.parameter.substr(5, 2).c_str());
-                    unsigned eminutes = atoi(rule.parameter.substr(7, 2).c_str());
-                    curfewEnd = ehours * 60 + eminutes;
-                } else if (rule.parameter.length() > 0)
-                    throw CustomErrors("curfew parameter string needs to be exactly 9 characters long");
+                unsigned curfewBegin = 0;
+                unsigned curfewEnd = 0;
+                const std::string& p = rule.parameter;
+                auto isDigit = [](char c) { return std::isdigit(static_cast<unsigned char>(c)) != 0; };
+                if (p.size() != 9 || p[4] != '-'
+                    || !isDigit(p[0]) || !isDigit(p[1]) || !isDigit(p[2]) || !isDigit(p[3])
+                    || !isDigit(p[5]) || !isDigit(p[6]) || !isDigit(p[7]) || !isDigit(p[8])) {
+                    throw CustomErrors("Curfew parameter must be HHMM-HHMM, got '" + p + "'");
+                }
+                unsigned bhours = static_cast<unsigned>((p[0] - '0') * 10 + (p[1] - '0'));
+                unsigned bminutes = static_cast<unsigned>((p[2] - '0') * 10 + (p[3] - '0'));
+                unsigned ehours = static_cast<unsigned>((p[5] - '0') * 10 + (p[6] - '0'));
+                unsigned eminutes = static_cast<unsigned>((p[7] - '0') * 10 + (p[8] - '0'));
+                if (bhours >= 24 || bminutes >= 60 || ehours >= 24 || eminutes >= 60) {
+                    throw CustomErrors("Curfew parameter must be HHMM-HHMM, got '" + p + "'");
+                }
+                curfewBegin = bhours * 60 + bminutes;
+                curfewEnd = ehours * 60 + eminutes;
 
                 // Curfew
                 std::vector<GlobalCondition*> conds = { &globalConditions[globalConditions.size() - 1] };
@@ -585,29 +592,56 @@ public:
             if (expose) {
                 thrust::device_vector<unsigned> exposed(realThis->agents->PPValues.size(), 0);
                 unsigned timestamp = realThis->getSimTime().getTimestamp();
+                double sheddingShape = realThis->getSheddingShape();
+                const float* traitPtr = realThis->getTraitInfectiousnessPtr();
                 thrust::for_each(thrust::make_zip_iterator(thrust::make_tuple(realThis->agents->PPValues.begin(),
                                      realThis->agents->location.begin(),
                                      exposed.begin(),
-                                     realThis->agents->agentStats.begin())),
+                                     realThis->agents->agentStats.begin(),
+                                     realThis->agents->agentMetaData.begin(),
+                                     thrust::make_counting_iterator<unsigned>(0))),
                     thrust::make_zip_iterator(thrust::make_tuple(realThis->agents->PPValues.end(),
                         realThis->agents->location.end(),
                         exposed.end(),
-                        realThis->agents->agentStats.end())),
-                    [fraction, timestamp, variantIdx] HD(
-                        thrust::tuple<typename SimulationType::PPState_t&, unsigned&, unsigned&, AgentStats&> tup) {
+                        realThis->agents->agentStats.end(),
+                        realThis->agents->agentMetaData.end(),
+                        thrust::make_counting_iterator<unsigned>(0) + realThis->agents->PPValues.size())),
+                    [fraction, timestamp, variantIdx, sheddingShape, traitPtr] HD(
+                        thrust::tuple<typename SimulationType::PPState_t&,
+                            unsigned&,
+                            unsigned&,
+                            AgentStats&,
+                            typename SimulationType::AgentMeta_t&,
+                            unsigned> tup) {
                         auto& state = thrust::get<0>(tup);
                         auto& agentLocation = thrust::get<1>(tup);
                         auto& exposed = thrust::get<2>(tup);
                         auto& agentStat = thrust::get<3>(tup);
+                        auto& meta = thrust::get<4>(tup);
+                        unsigned agentID = thrust::get<5>(tup);
                         if (state.getSusceptible(variantIdx) > 0.0f
                             && RandomGenerator::randomUnit() < fraction * state.getSusceptible(variantIdx)) {
+                            float btMult = meta.getBreakthroughInfScaling(variantIdx);
                             state.gotInfected(variantIdx);
+                            state.setBreakthroughInfMultiplier(btMult);
+                            float shed = 1.0f;
+                            if (traitPtr != nullptr) {
+                                shed = traitPtr[agentID];
+                            } else if (sheddingShape > 0.0) {
+                                shed = static_cast<float>(RandomGenerator::gammaMeanOne(sheddingShape));
+                            }
+                            state.setShedMultiplier(shed);
+                            agentStat.shedMultiplier = shed;
+                            agentStat.breakthroughInfMultiplier = btMult;
+                            agentStat.symptomOnsetTimestamp = 0xffffffffu;
+                            agentStat.infectorId = 0xffffffffu;
+                            agentStat.infectorState = -1;
                             agentStat.infectedTimestamp = timestamp;
                             agentStat.infectedLocation = agentLocation;
                             agentStat.infectedCount++;
                             agentStat.worstState = state.getStateIdx();
                             agentStat.worstStateTimestamp = timestamp;
-                            agentStat.variant |= 1<<variantIdx;
+                            agentStat.variant |= 1u << variantIdx;
                             exposed = 1;
                         }
                     });

@@ -1,0 +1,456 @@
+{
+  "states": [
+    {
+      "stateName": "S",
+      "avgLength": [
+        -1.0,
+        -1.0,
+        -1.0,
+        -1.0,
+        -1.0,
+        -1.0,
+        -1.0
+      ],
+      "maxlength": [
+        -1.0,
+        -1.0,
+        -1.0,
+        -1.0,
+        -1.0,
+        -1.0,
+        -1.0
+      ],
+      "progressions": []
+    },
+    {
+      "stateName": "E",
+      "avgLength": [
+        3.0,
+        3.0,
+        2.5,
+        2.0,
+        2.3,
+        2.0,
+        2.0
+      ],
+      "maxlength": [
+        10.0,
+        10.0,
+        10.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0
+      ],
+      "shape": [
+        2.5,
+        2.5,
+        2.5,
+        2.5,
+        2.5,
+        2.5,
+        2.5
+      ],
+      "progressions": [
+        {
+          "name": "I1",
+          "chance": 1.0,
+          "isBadProgression": true
+        }
+      ]
+    },
+    {
+      "stateName": "I1",
+      "avgLength": [
+        2.0,
+        2.0,
+        2.0,
+        1.6,
+        1.6,
+        1.5,
+        1.5
+      ],
+      "maxlength": [
+        10.0,
+        10.0,
+        10.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0
+      ],
+      "shape": [
+        2.5,
+        2.5,
+        2.5,
+        2.5,
+        2.5,
+        2.5,
+        2.5
+      ],
+      "progressions": [
+        {
+          "name": "I2",
+          "chance": 0.16,
+          "isBadProgression": false
+        },
+        {
+          "name": "I3",
+          "chance": 0.42,
+          "isBadProgression": true
+        },
+        {
+          "name": "I4",
+          "chance": 0.42,
+          "isBadProgression": true
+        }
+      ]
+    },
+    {
+      "stateName": "I2",
+      "avgLength": [
+        3.5,
+        3.5,
+        3.5,
+        3.5,
+        3.5,
+        3.5,
+        3.5
+      ],
+      "maxlength": [
+        10.0,
+        10.0,
+        10.0,
+        10.0,
+        10.0,
+        10.0,
+        10.0
+      ],
+      "shape": [
+        2.0,
+        2.0,
+        2.0,
+        2.0,
+        2.0,
+        2.0,
+        2.0
+      ],
+      "progressions": [
+        {
+          "name": "R",
+          "chance": 1.0,
+          "isBadProgression": false
+        }
+      ]
+    },
+    {
+      "stateName": "I3",
+      "avgLength": [
+        4.5,
+        4.5,
+        4.5,
+        5.0,
+        5.0,
+        5.0,
+        5.0
+      ],
+      "maxlength": [
+        10.0,
+        10.0,
+        10.0,
+        10.0,
+        10.0,
+        10.0,
+        10.0
+      ],
+      "shape": [
+        1.5,
+        1.5,
+        1.5,
+        1.5,
+        1.5,
+        1.5,
+        1.5
+      ],
+      "progressions": [
+        {
+          "name": "I5_h",
+          "chance": 0.1117991838,
+          "isBadProgression": true
+        },
+        {
+          "name": "I6_h",
+          "chance": 0.0993606053,
+          "isBadProgression": true
+        },
+        {
+          "name": "R",
+          "chance": 0.7888402109,
+          "isBadProgression": false
+        }
+      ]
+    },
+    {
+      "stateName": "I4",
+      "avgLength": [
+        4.5,
+        4.5,
+        4.5,
+        5.0,
+        5.0,
+        5.0,
+        5.0
+      ],
+      "maxlength": [
+        10.0,
+        10.0,
+        10.0,
+        10.0,
+        10.0,
+        10.0,
+        10.0
+      ],
+      "shape": [
+        1.5,
+        1.5,
+        1.5,
+        1.5,
+        1.5,
+        1.5,
+        1.5
+      ],
+      "progressions": [
+        {
+          "name": "I5_h",
+          "chance": 0.1117991838,
+          "isBadProgression": true
+        },
+        {
+          "name": "I6_h",
+          "chance": 0.0993606053,
+          "isBadProgression": true
+        },
+        {
+          "name": "R",
+          "chance": 0.7888402109,
+          "isBadProgression": false
+        }
+      ]
+    },
+    {
+      "stateName": "I5_h",
+      "avgLength": [
+        18.0,
+        18.0,
+        16.0,
+        9.6,
+        9.6,
+        8.8,
+        8.8
+      ],
+      "maxlength": [
+        90.0,
+        90.0,
+        90.0,
+        90.0,
+        90.0,
+        90.0,
+        90.0
+      ],
+      "shape": [
+        1.3,
+        1.3,
+        1.3,
+        1.3,
+        1.3,
+        1.3,
+        1.3
+      ],
+      "progressions": [
+        {
+          "name": "R",
+          "chance": 1.0,
+          "isBadProgression": false
+        }
+      ]
+    },
+    {
+      "stateName": "I6_h",
+      "avgLength": [
+        11.0,
+        11.0,
+        10.0,
+        5.5,
+        5.5,
+        5.5,
+        5.5
+      ],
+      "maxlength": [
+        90.0,
+        90.0,
+        90.0,
+        90.0,
+        90.0,
+        90.0,
+        90.0
+      ],
+      "shape": [
+        1.3,
+        1.3,
+        1.3,
+        1.3,
+        1.3,
+        1.3,
+        1.3
+      ],
+      "deathAvgLength": [
+        9.0,
+        9.0,
+        9.0,
+        6.3,
+        6.3,
+        6.3,
+        6.3
+      ],
+      "deathMaxLength": [
+        90.0,
+        90.0,
+        90.0,
+        90.0,
+        90.0,
+        90.0,
+        90.0
+      ],
+      "progressions": [
+        {
+          "name": "R_h",
+          "chance": 0.374748637,
+          "isBadProgression": false
+        },
+        {
+          "name": "D1",
+          "chance": 0.625251363,
+          "isBadProgression": true
+        }
+      ]
+    },
+    {
+      "stateName": "R_h",
+      "avgLength": [
+        8.0,
+        8.0,
+        8.0,
+        5.0,
+        5.0,
+        5.0,
+        5.0
+      ],
+      "maxlength": [
+        45.0,
+        45.0,
+        45.0,
+        45.0,
+        45.0,
+        45.0,
+        45.0
+      ],
+      "shape": [
+        1.5,
+        1.5,
+        1.5,
+        1.5,
+        1.5,
+        1.5,
+        1.5
+      ],
+      "progressions": [
+        {
+          "name": "R",
+          "chance": 1.0,
+          "isBadProgression": false
+        }
+      ]
+    },
+    {
+      "stateName": "R",
+      "avgLength": [
+        21.0,
+        21.0,
+        21.0,
+        21.0,
+        21.0,
+        21.0,
+        21.0
+      ],
+      "maxlength": [
+        60.0,
+        60.0,
+        60.0,
+        60.0,
+        60.0,
+        60.0,
+        60.0
+      ],
+      "shape": [
+        2.0,
+        2.0,
+        2.0,
+        2.0,
+        2.0,
+        2.0,
+        2.0
+      ],
+      "progressions": [
+        {
+          "name": "S",
+          "chance": 1.0,
+          "isBadProgression": false
+        }
+      ]
+    },
+    {
+      "stateName": "D1",
+      "avgLength": [
+        -1.0,
+        -1.0,
+        -1.0,
+        -1.0,
+        -1.0,
+        -1.0,
+        -1.0
+      ],
+      "maxlength": [
+        -1.0,
+        -1.0,
+        -1.0,
+        -1.0,
+        -1.0,
+        -1.0,
+        -1.0
+      ],
+      "progressions": []
+    },
+    {
+      "stateName": "D2",
+      "avgLength": [
+        -1.0,
+        -1.0,
+        -1.0,
+        -1.0,
+        -1.0,
+        -1.0,
+        -1.0
+      ],
+      "maxlength": [
+        -1.0,
+        -1.0,
+        -1.0,
+        -1.0,
+        -1.0,
+        -1.0,
+        -1.0
+      ],
+      "progressions": []
+    }
+  ]
+}

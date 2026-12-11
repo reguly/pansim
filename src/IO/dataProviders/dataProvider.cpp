@@ -15,7 +15,8 @@ void DataProvider::readClosureRules(const std::string& fileName) { rules = parse
 std::map<ProgressionType, std::string> DataProvider::readProgressionConfig(const std::string& fileName) {
     progressionConfig = DECODE_JSON_FILE(fileName, parser::ProgressionDirectory);
     std::map<ProgressionType, std::string> progressions;
-    auto path = fileName.substr(0, fileName.find_last_of(separator()));
+    auto pos = fileName.find_last_of(separator());
+    auto path = (pos == std::string::npos) ? std::string(".") : fileName.substr(0, pos);
     for (const auto& f : progressionConfig.transitionMatrices) {
         progressions.emplace(std::make_pair(f, path + separator() + f.fileName));
     }
@@ -24,37 +25,10 @@ std::map<ProgressionType, std::string> DataProvider::readProgressionConfig(const
 
 void DataProvider::readProgressionMatrices(const std::string& fileName) {
     auto rawProgressions = readProgressionConfig(fileName);
-    std::list<std::pair<unsigned, unsigned>> ageInters;
+    unsigned index = 0;
     for (const auto& kv : rawProgressions) {
-        bool inserted = false;
-        for (auto it = ageInters.begin(); it != ageInters.end(); ++it) {
-            if (kv.first.ageEnd < it->first) {
-                ageInters.insert(it, std::make_pair(kv.first.ageBegin, kv.first.ageEnd));
-                inserted = true;
-                break;
-            } else if ((it->first == kv.first.ageBegin) && (it->second == kv.first.ageEnd)) {
-                inserted = true;
-                break;
-            }
-        }
-        if (!inserted) { ageInters.push_back(std::make_pair(kv.first.ageBegin, kv.first.ageEnd)); }
-    }
-    auto numberCond = parameters.preCondition.size();
-    for (const auto& kv : rawProgressions) {
-        auto currentAgeBegin = kv.first.ageBegin;
-        auto currentPreCond = kv.first.preCond;
-        auto ageIndex = std::distance(ageInters.begin(),
-            std::find_if(
-                ageInters.begin(), ageInters.end(), [currentAgeBegin](const auto& e) { return e.first == currentAgeBegin; }));
-
-        auto condIndex = std::distance(parameters.preCondition.begin(),
-            std::find_if(parameters.preCondition.begin(), parameters.preCondition.end(), [currentPreCond](const auto& e) {
-                return e.ID == currentPreCond;
-            }));
-        unsigned index = ageIndex * numberCond + condIndex;
-
         progressionDirectory.emplace(
-            std::make_pair(kv.first, std::make_pair(DECODE_JSON_FILE(kv.second, parser::TransitionFormat), index)));
+            std::make_pair(kv.first, std::make_pair(DECODE_JSON_FILE(kv.second, parser::TransitionFormat), index++)));
     }
 }
 

@@ -3,10 +3,32 @@
 #include "simulation.h"
 #include "configTypes.h"
 
+#include <cmath>
+#include <set>
+#include <tuple>
+
+namespace {
+const char* dayToName(Days day) {
+    static const char* kNames[7] = { "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY" };
+    const int idx = static_cast<int>(day);
+    return (idx >= 0 && idx < 7) ? kNames[idx] : "UNKNOWN";
+}
+
+void validateScheduleTime(unsigned typeID, const std::string& typeName, const char* field, double value) {
+    if (value == -1.0) {
+        return;
+    }
+    if (value < 0.0 || std::round((value - std::floor(value)) * 100.0) >= 60.0) {
+        throw IOAgentTypes::InvalidScheduleTime(typeID, typeName, field, value);
+    }
+}
+} // namespace
+
 template<typename PPState, typename AgentMeta, typename Location>
 std::map<unsigned, unsigned> AgentList<PPState, AgentMeta, Location>::initAgentTypes(const parser::AgentTypes& inputData) {
     std::map<unsigned, unsigned> agentTypeIDMapping;
     agentTypes = AgentTypeList(inputData.types.size());
+    std::set<std::tuple<unsigned, int, int>> filledSlots;
     unsigned idx = 0;
     for (auto& type : inputData.types) {
         agentTypeIDMapping.emplace(type.ID, idx);
@@ -17,9 +39,16 @@ std::map<unsigned, unsigned> AgentList<PPState, AgentMeta, Location>::initAgentT
             std::vector<AgentTypeList::Event> events;
             events.reserve(sch.schedule.size());
             for (const auto& e : sch.schedule) {
+                validateScheduleTime(static_cast<unsigned>(type.ID), type.name, "start", e.start);
+                validateScheduleTime(static_cast<unsigned>(type.ID), type.name, "end", e.end);
+                validateScheduleTime(static_cast<unsigned>(type.ID), type.name, "duration", e.duration);
                 events.emplace_back(e);
             }
             for (auto day : days) {
+                if (!filledSlots.emplace(idx, static_cast<int>(wb), static_cast<int>(day)).second) {
+                    throw IOAgentTypes::RepetitiveEventType(
+                        static_cast<unsigned>(type.ID), type.name, sch.WB, dayToName(day));
+                }
                 agentTypes.addSchedule(idx, std::make_pair(wb, day), events);
             }
         }
@@ -85,6 +114,9 @@ void AgentList<PPState, AgentMeta, Location>::initAgents(
         }
         auto tmp = std::make_pair(static_cast<unsigned>(person.age), static_cast<std::string>(person.preCond));
         auto it = progressionMatrices.find(tmp);
+        if (it == progressionMatrices.end()) {
+            throw IOAgents::NotDefinedCondition(person.preCond);
+        }
         PPValues_h.push_back(PPState(person.state, it->second.second));
         AgentStats stat;
         if (PPValues_h.back().isInfected() > 0) {
@@ -107,6 +139,13 @@ void AgentList<PPState, AgentMeta, Location>::initAgents(
             throw IOAgents::InvalidGender(person.sex);
         }
         agentMetaData_h.push_back(BasicAgentMeta(person.sex.front(), person.age, person.preCond));
+        PPValues_h.back().setAgeTransmissionMultiplier(agentMetaData_h.back().getAgeTransmission());
+        if (PPValues_h.back().getStateIdx() == 0) {
+            float ageSusc = agentMetaData_h.back().getAgeSusceptibility();
+            for (uint8_t v = 0; v < MAX_STRAINS; ++v) {
+                PPValues_h.back().setSusceptible(ageSusc, v);
+            }
+        }
 
         diagnosed_h.push_back(person.diagnosed);
         quarantined_h.push_back(person.diagnosed && quarantinePolicy > 0);

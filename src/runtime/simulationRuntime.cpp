@@ -85,11 +85,14 @@ BootstrapResult bootstrapSimulation(int argc, char** argv) {
     if (result.count("version") != 0) {
         bootstrap.shouldExit = true;
         bootstrap.exitCode = EXIT_SUCCESS;
-        bootstrap.output = config::GIT_VERSION;
+        bootstrap.output = "PanSim " + config::PANSIM_VERSION + " (" + config::GIT_VERSION + ")";
         return bootstrap;
     }
 
     configureRuntime(result);
+    const std::string sevMode = result["variantSeverityMode"].as<std::string>();
+    const std::string wanMode = result["waningMode"].as<std::string>();
+    const double shedShape = result["sheddingShape"].as<double>();
     auto impl = std::make_unique<SimulationEngine::Impl>(std::move(result));
     if (!impl->simulation->succesfullyInitialized) {
         // The error was printed where it was found (e.g. an invalid closure rule); do not run, and report failure.
@@ -98,6 +101,10 @@ BootstrapResult bootstrapSimulation(int argc, char** argv) {
         bootstrap.output = "PanSim initialization failed; see the error above.";
         return bootstrap;
     }
+    std::cerr << "PanSim v" << config::PANSIM_VERSION
+              << " (disease model v2.0; severity=" << sevMode
+              << ", waning=" << wanMode
+              << ", sheddingShape=" << shedShape << ")\n";
     bootstrap.engine = std::make_unique<SimulationEngine>(std::move(impl));
     return bootstrap;
 }
