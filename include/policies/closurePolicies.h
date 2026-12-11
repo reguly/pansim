@@ -350,17 +350,24 @@ public:
             if (rule.kind == npi::Kind::MasksLegacy) {
                 addMasksLegacyRule(rule.name, std::stod(rule.parameter), data.home, diags);
             } else if (rule.kind == npi::Kind::Curfew) {
-                unsigned curfewBegin;
-                unsigned curfewEnd;
-                if (rule.parameter.length() == 9) {
-                    unsigned bhours = atoi(rule.parameter.substr(0, 2).c_str());
-                    unsigned bminutes = atoi(rule.parameter.substr(2, 2).c_str());
-                    curfewBegin = bhours * 60 + bminutes;
-                    unsigned ehours = atoi(rule.parameter.substr(5, 2).c_str());
-                    unsigned eminutes = atoi(rule.parameter.substr(7, 2).c_str());
-                    curfewEnd = ehours * 60 + eminutes;
-                } else if (rule.parameter.length() > 0)
-                    throw CustomErrors("curfew parameter string needs to be exactly 9 characters long");
+                unsigned curfewBegin = 0;
+                unsigned curfewEnd = 0;
+                const std::string& p = rule.parameter;
+                auto isDigit = [](char c) { return std::isdigit(static_cast<unsigned char>(c)) != 0; };
+                if (p.size() != 9 || p[4] != '-'
+                    || !isDigit(p[0]) || !isDigit(p[1]) || !isDigit(p[2]) || !isDigit(p[3])
+                    || !isDigit(p[5]) || !isDigit(p[6]) || !isDigit(p[7]) || !isDigit(p[8])) {
+                    throw CustomErrors("Curfew parameter must be HHMM-HHMM, got '" + p + "'");
+                }
+                unsigned bhours = static_cast<unsigned>((p[0] - '0') * 10 + (p[1] - '0'));
+                unsigned bminutes = static_cast<unsigned>((p[2] - '0') * 10 + (p[3] - '0'));
+                unsigned ehours = static_cast<unsigned>((p[5] - '0') * 10 + (p[6] - '0'));
+                unsigned eminutes = static_cast<unsigned>((p[7] - '0') * 10 + (p[8] - '0'));
+                if (bhours >= 24 || bminutes >= 60 || ehours >= 24 || eminutes >= 60) {
+                    throw CustomErrors("Curfew parameter must be HHMM-HHMM, got '" + p + "'");
+                }
+                curfewBegin = bhours * 60 + bminutes;
+                curfewEnd = ehours * 60 + eminutes;
 
                 // Curfew
                 std::vector<GlobalCondition*> conds = { &globalConditions[globalConditions.size() - 1] };
