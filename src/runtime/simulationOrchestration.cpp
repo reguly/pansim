@@ -772,18 +772,19 @@ std::vector<unsigned> Simulation<PositionType,
 
     std::string out;
     for (int variant = 0; variant < infectiousnessMultiplier.size(); variant++) {
-        float susceptib = thrust::transform_reduce(
+        double susceptib = thrust::transform_reduce(
             ppstates.begin(),
             ppstates.end(),
-            [variant] HD(PPState state) { return 1.0f - state.getSusceptible(variant); },
-            0.0f,
-            thrust::plus<float>());
+            [variant] HD(PPState state) { return 1.0 - static_cast<double>(state.getSusceptible(variant)); },
+            0.0,
+            thrust::plus<double>());
+        unsigned immRounded = static_cast<unsigned>(std::llround(susceptib));
         if (variant == 0) {
-            out = std::to_string(unsigned(susceptib));
+            out = std::to_string(immRounded);
         } else {
-            out += "," + std::to_string(unsigned(susceptib));
+            out += "," + std::to_string(immRounded);
         }
-        stats.push_back(unsigned(susceptib));
+        stats.push_back(immRounded);
     }
     if (print) {
         std::cout << out << "\t";
