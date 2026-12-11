@@ -35,15 +35,33 @@ set_tests_properties(npi_reader PROPERTIES LABELS "npi")
 # Input-validation unit & CLI tests (plain C++, no GoogleTest needed; GATV port notes).
 add_executable(inputValidationTests
     ${CMAKE_CURRENT_SOURCE_DIR}/input_validation/inputValidationTests.cpp
-    ${PROJECT_SOURCE_DIR}/src/tools/smallTools.cpp)
+    ${PROJECT_SOURCE_DIR}/src/tools/smallTools.cpp
+    ${PROJECT_SOURCE_DIR}/src/tools/randomGenerator.cpp
+    ${PROJECT_SOURCE_DIR}/src/tools/timing.cpp)
 target_include_directories(inputValidationTests PRIVATE
     ${PROJECT_SOURCE_DIR}/include
+    ${PROJECT_SOURCE_DIR}/include/agentData
     ${PROJECT_SOURCE_DIR}/include/IO
     ${PROJECT_SOURCE_DIR}/include/IO/dataProviders
     ${PROJECT_SOURCE_DIR}/include/IO/inputFormats
+    ${PROJECT_SOURCE_DIR}/include/IO/outputs
     ${PROJECT_SOURCE_DIR}/include/policies
     ${PROJECT_SOURCE_DIR}/include/tools
+    ${PROJECT_SOURCE_DIR}/include/tools/progressionMatrices
+    ${PROJECT_SOURCE_DIR}/cxxopts/include
     ${PROJECT_SOURCE_DIR}/rapidjson/include)
+if(CUDAToolkit_FOUND AND USE_GPU)
+    target_include_directories(inputValidationTests SYSTEM PRIVATE ${CUDA_HEADER_DIRS})
+    target_link_libraries(inputValidationTests PRIVATE OpenMP::OpenMP_CXX CUDA::cudart CUDA::curand)
+    set_target_properties(inputValidationTests PROPERTIES CUDA_SEPARABLE_COMPILATION ON)
+    set_source_files_properties(
+        ${CMAKE_CURRENT_SOURCE_DIR}/input_validation/inputValidationTests.cpp
+        ${PROJECT_SOURCE_DIR}/src/tools/randomGenerator.cpp
+        PROPERTIES LANGUAGE CUDA)
+else()
+    target_include_directories(inputValidationTests PRIVATE ${PROJECT_SOURCE_DIR}/thrust)
+    target_link_libraries(inputValidationTests PRIVATE OpenMP::OpenMP_CXX)
+endif()
 add_test(NAME input_validation COMMAND inputValidationTests ${PROJECT_SOURCE_DIR})
 add_test(
     NAME input_validation_cli

@@ -1296,6 +1296,7 @@ namespace RealMovementOps {
             unsigned* possibleTypesPtr,
             unsigned home,
             unsigned school,
+            unsigned work,
             unsigned classroom,
             unsigned timestamp,
             unsigned schoolAgeRestriction) {
@@ -1303,14 +1304,14 @@ namespace RealMovementOps {
         if (quarantinedPtr[i]) {
             // If quarantined
             unsigned homeLocation = RealMovementOps::findActualLocationForType(
-                i, home, locationOffsetPtr, possibleLocationsPtr, possibleTypesPtr, home, school, classroom, 0, nullptr);
+                i, home, locationOffsetPtr, possibleLocationsPtr, possibleTypesPtr, home, school, work, 0, nullptr);
             if (homeLocation != std::numeric_limits<unsigned>::max()) noWorkPtr[homeLocation] = noWorkNeedsSelection;
         } else {
             // Check if school open/closed
             unsigned schoolLocation = RealMovementOps::findActualLocationForType(
-                i, school, locationOffsetPtr, possibleLocationsPtr, possibleTypesPtr, home, school, classroom, 0, nullptr);
+                i, school, locationOffsetPtr, possibleLocationsPtr, possibleTypesPtr, home, school, work, 0, nullptr);
             unsigned classroomLocation = RealMovementOps::findActualLocationForType(
-                i, classroom, locationOffsetPtr, possibleLocationsPtr, possibleTypesPtr, home, school, classroom, 0, nullptr);
+                i, classroom, locationOffsetPtr, possibleLocationsPtr, possibleTypesPtr, home, school, work, 0, nullptr);
             bool schoolAndTooOld = agentMetaDataPtr[i].getAge() >= schoolAgeRestriction;
             if (schoolAndTooOld
                 || (schoolLocation != std::numeric_limits<unsigned>::max()
@@ -1319,7 +1320,7 @@ namespace RealMovementOps {
                     && (locationStatesPtr[classroomLocation] == false
                         || closedUntilPtr[classroomLocation] > timestamp))) {// School closed
                 unsigned homeLocation = RealMovementOps::findActualLocationForType(
-                    i, home, locationOffsetPtr, possibleLocationsPtr, possibleTypesPtr, home, school, classroom, 0, nullptr);
+                    i, home, locationOffsetPtr, possibleLocationsPtr, possibleTypesPtr, home, school, work, 0, nullptr);
                 if (homeLocation != std::numeric_limits<unsigned>::max()) noWorkPtr[homeLocation] = noWorkNeedsSelection;
             }
         }
@@ -1338,6 +1339,7 @@ namespace RealMovementOps {
         unsigned* possibleTypesPtr,
         unsigned home,
         unsigned school,
+        unsigned work,
         unsigned classroom,
         unsigned timestamp,
         unsigned schoolAgeRestriction) {
@@ -1354,6 +1356,7 @@ namespace RealMovementOps {
                 possibleTypesPtr,
                 home,
                 school,
+                work,
                 classroom,
                 timestamp,
                 schoolAgeRestriction);
@@ -1464,11 +1467,11 @@ namespace RealMovementOps {
         if (agentStatsPtr[i].diagnosedTimestamp > 0 && agentStatesPtr[i].isInfected() == false) return;
         // Get work/school/classroom ID
         unsigned workLocation = RealMovementOps::findActualLocationForType(
-            i, work, locationOffsetPtr, possibleLocationsPtr, possibleTypesPtr, home, school, classroom, 0, nullptr);
+            i, work, locationOffsetPtr, possibleLocationsPtr, possibleTypesPtr, home, school, work, 0, nullptr);
         unsigned schoolLocation = RealMovementOps::findActualLocationForType(
-            i, school, locationOffsetPtr, possibleLocationsPtr, possibleTypesPtr, home, school, classroom, 0, nullptr);
+            i, school, locationOffsetPtr, possibleLocationsPtr, possibleTypesPtr, home, school, work, 0, nullptr);
         unsigned classroomLocation = RealMovementOps::findActualLocationForType(
-            i, classroom, locationOffsetPtr, possibleLocationsPtr, possibleTypesPtr, home, school, classroom, 0, nullptr);
+            i, classroom, locationOffsetPtr, possibleLocationsPtr, possibleTypesPtr, home, school, work, 0, nullptr);
 
         // Check if school/classroom/work quarantined
         unsigned until = 0;
@@ -1874,6 +1877,7 @@ public:
                 possibleTypesPtr,
                 home,
                 school,
+                work,
                 classroom,
                 timestamp,
                 schoolAgeRestriction);
@@ -1890,6 +1894,7 @@ public:
             possibleTypesPtr,
             home,
             school,
+            work,
             classroom,
             timestamp,
             schoolAgeRestriction);

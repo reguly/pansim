@@ -1,7 +1,14 @@
 // Standalone input-validation unit tests (no GoogleTest; style of test/npi/readerTests.cpp).
 #include "agentsFormat.h"
+#include "agentStats.h"
+#include "agentType.h"
 #include "customExceptions.h"
+#include "globalStates.h"
+#include "randomGenerator.h"
 #include "smallTools.h"
+#include "timing.h"
+#include "util.h"
+#include "movementPolicies.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -149,6 +156,35 @@ void testItem5AgentDiagnosedInit() {
     check(agents.people[0].diagnosed == false, "item 5: decoded Person::diagnosed defaults to false");
 }
 
+void testItem7FindActualLocationForType() {
+    RandomGenerator::init(1, 42);
+    // Agent 0 has 1 home (100), 2 workplaces (200, 201), 2 classrooms (300, 301).
+    constexpr unsigned kHome = 2, kSchool = 3, kWork = 4, kClassroom = 33;
+    unsigned long offsets[2] = { 0, 5 };
+    unsigned locs[5] = { 100, 200, 201, 300, 301 };
+    unsigned types[5] = { kHome, kWork, kWork, kClassroom, kClassroom };
+
+    // With workType = kWork, looking up kWork always returns the first workplace (200).
+    bool workAlwaysFirst = true;
+    for (int iter = 0; iter < 32; ++iter) {
+        unsigned w = RealMovementOps::findActualLocationForType(0, kWork, offsets, locs, types, kHome, kSchool, kWork, 0, nullptr);
+        if (w != 200) {
+            workAlwaysFirst = false;
+        }
+    }
+    check(workAlwaysFirst, "item 7: work lookup with workType=work returns first workplace");
+
+    // With workType = kWork, looking up kClassroom picks randomly from the two classrooms (300 or 301).
+    bool saw300 = false, saw301 = false, onlyValid = true;
+    for (int iter = 0; iter < 64; ++iter) {
+        unsigned c = RealMovementOps::findActualLocationForType(0, kClassroom, offsets, locs, types, kHome, kSchool, kWork, 0, nullptr);
+        if (c == 300) saw300 = true;
+        else if (c == 301) saw301 = true;
+        else onlyValid = false;
+    }
+    check(onlyValid && saw300 && saw301, "item 7: classroom lookup with workType=work selects among both classrooms");
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -156,6 +192,7 @@ int main(int argc, char** argv) {
     testItemAExceptionsCatchable();
     testItem2WeeklyAndBoosterFiles(repoRoot);
     testItem5AgentDiagnosedInit();
+    testItem7FindActualLocationForType();
     std::cout << "inputValidationTests: " << g_pass << " passed, " << g_fail << " failed\n";
     return g_fail == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }
