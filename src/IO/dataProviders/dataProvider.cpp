@@ -15,7 +15,8 @@ void DataProvider::readClosureRules(const std::string& fileName) { rules = parse
 std::map<ProgressionType, std::string> DataProvider::readProgressionConfig(const std::string& fileName) {
     progressionConfig = DECODE_JSON_FILE(fileName, parser::ProgressionDirectory);
     std::map<ProgressionType, std::string> progressions;
-    auto path = fileName.substr(0, fileName.find_last_of(separator()));
+    auto pos = fileName.find_last_of(separator());
+    auto path = (pos == std::string::npos) ? std::string(".") : fileName.substr(0, pos);
     for (const auto& f : progressionConfig.transitionMatrices) {
         progressions.emplace(std::make_pair(f, path + separator() + f.fileName));
     }

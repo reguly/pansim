@@ -91,5 +91,24 @@ expect_accept "item_13_good_hmm_time" \
     -a "${FIXTURES}/agents_minimal.json" -l "${FIXTURES}/locations_lowercase_state.json" \
     -A "${FIXTURES}/agent_types_good_time.json"
 
+# Item 16: -P transition_config.json without a directory separator loads from '.'
+if (cd "${REPO_ROOT}/inputConfigFiles/progressions_grounded" && \
+    "${BIN}" --seed 1 --threads 1 -w 1 -n 10 -N 5 \
+        -P transition_config.json \
+        -p "${REPO_ROOT}/inputConfigFiles/parameters_grounded.json" \
+        -A "${REPO_ROOT}/inputConfigFiles/agentTypes.json" \
+        -L "${REPO_ROOT}/inputConfigFiles/locationTypes.json" \
+        -c "${REPO_ROOT}/inputConfigFiles/configRandom.json" \
+        --closures "${REPO_ROOT}/inputConfigFiles/noRules.json" \
+        --immunizationsPerWeek 0 --boostersPerWeek 0 \
+        --totalHospitalizations /dev/null >"${TMP_DIR}/item16.out" 2>"${TMP_DIR}/item16.err"); then
+    echo "ok   item_16_progression_no_slash"
+    PASS=$((PASS + 1))
+else
+    echo "FAIL item_16_progression_no_slash: failed with -P transition_config.json; stderr:"
+    tail -n 20 "${TMP_DIR}/item16.err"
+    FAIL=$((FAIL + 1))
+fi
+
 echo "run_bad_inputs: ${PASS} passed, ${FAIL} failed"
 [[ ${FAIL} -eq 0 ]]
