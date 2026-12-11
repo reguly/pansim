@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# CLI input-validation checks for bad/good crafted fixtures (GATV port notes).
+set -euo pipefail
+
+if [[ $# -ne 1 ]]; then
+    echo "usage: $0 <panSim-binary>" >&2
+    exit 2
+fi
+
+BIN="$(realpath "$1")"
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "${HERE}/../.." && pwd)"
+FIXTURES="${HERE}/fixtures"
+TMP_DIR="$(mktemp -d)"
+trap 'rm -rf "${TMP_DIR}"' EXIT
+
+PASS=0
+FAIL=0
+
+expect_reject() {
+    local label="$1" expected="$2"
+    shift 2
+    local out="${TMP_DIR}/${label}.out"
+    local err="${TMP_DIR}/${label}.err"
+    set +e
+    (cd "${REPO_ROOT}" && "${BIN}" "$@" >"${out}" 2>"${err}")
+    local rc=$?
+    set -e
+    local combined
+    combined="$(cat "${out}" "${err}")"
+    if [[ ${rc} -eq 0 ]]; then
+        echo "FAIL ${label}: expected non-zero exit code, got 0"
+        FAIL=$((FAIL + 1))
+        return
+    fi
+    if echo "${combined}" | grep -q "terminate called"; then
+        echo "FAIL ${label}: uncaught exception ('terminate called')"
+        FAIL=$((FAIL + 1))
+        return
+    fi
+    if ! echo "${combined}" | grep -Fq "${expected}"; then
+        echo "FAIL ${label}: expected output to contain '${expected}', got:"
+        echo "${combined}" | head -n 20
+        FAIL=$((FAIL + 1))
+        return
+    fi
+    echo "ok   ${label}"
+    PASS=$((PASS + 1))
+}
+
+expect_accept() {
+    local label="$1"
+    shift 1
+    local out="${TMP_DIR}/${label}.out"
+    local err="${TMP_DIR}/${label}.err"
+    set +e
+    (cd "${REPO_ROOT}" && "${BIN}" "$@" >"${out}" 2>"${err}")
+    local rc=$?
+    set -e
+    if [[ ${rc} -ne 0 ]]; then
+        echo "FAIL ${label}: expected exit code 0, got ${rc}; stderr:"
+        tail -n 20 "${err}"
+        FAIL=$((FAIL + 1))
+        return
+    fi
+    echo "ok   ${label}"
+    PASS=$((PASS + 1))
+}
+
+BASE_ARGS=(--seed 1 --threads 1 -w 1 -n 10 -N 5 --totalHospitalizations /dev/null --closures inputConfigFiles/noRules.json)
+
+# Item A: invalid dayType caught cleanly as CustomErrors (no terminate called)
+expect_reject "item_a_bad_day" "MONDAYS is not a valid day." \
+    "${BASE_ARGS[@]}" -A "${FIXTURES}/agent_types_bad_day.json"
+
+echo "run_bad_inputs: ${PASS} passed, ${FAIL} failed"
+[[ ${FAIL} -eq 0 ]]

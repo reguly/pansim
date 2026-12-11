@@ -32,6 +32,23 @@ target_include_directories(npiReaderTests PRIVATE
 add_test(NAME npi_reader COMMAND npiReaderTests)
 set_tests_properties(npi_reader PROPERTIES LABELS "npi")
 
+# Input-validation unit & CLI tests (plain C++, no GoogleTest needed; GATV port notes).
+add_executable(inputValidationTests
+    ${CMAKE_CURRENT_SOURCE_DIR}/input_validation/inputValidationTests.cpp
+    ${PROJECT_SOURCE_DIR}/src/tools/smallTools.cpp)
+target_include_directories(inputValidationTests PRIVATE
+    ${PROJECT_SOURCE_DIR}/include
+    ${PROJECT_SOURCE_DIR}/include/IO
+    ${PROJECT_SOURCE_DIR}/include/IO/dataProviders
+    ${PROJECT_SOURCE_DIR}/include/IO/inputFormats
+    ${PROJECT_SOURCE_DIR}/include/policies
+    ${PROJECT_SOURCE_DIR}/include/tools
+    ${PROJECT_SOURCE_DIR}/rapidjson/include)
+add_test(NAME input_validation COMMAND inputValidationTests ${PROJECT_SOURCE_DIR})
+add_test(
+    NAME input_validation_cli
+    COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/input_validation/run_bad_inputs.sh $<TARGET_FILE:${MAIN_BINARY}>)
+
 # Disease-model unit tests (plain C++, no GoogleTest needed).
 add_executable(diseaseUnitTests
     ${CMAKE_CURRENT_SOURCE_DIR}/disease/diseaseUnitTests.cpp

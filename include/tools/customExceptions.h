@@ -151,30 +151,30 @@ namespace IOLocations {
 namespace IOAgentTypes {
     class AgentTypesInputError : public CustomErrors {
     protected:
-        explicit AgentTypesInputError(std::string&& error_p) : CustomErrors("Locations input file error: " + error_p) {}
+        explicit AgentTypesInputError(std::string&& error_p) : CustomErrors("Agent types input file error: " + error_p) {}
     };
 
-    class BadIDCommonSchedules : AgentTypesInputError {
+    class BadIDCommonSchedules : public AgentTypesInputError {
     public:
         explicit BadIDCommonSchedules(unsigned ID)
             : AgentTypesInputError("Common schedule with the ID of " + std::to_string(ID) + " is not the next step.\n") {}
     };
 
-    class InvalidWBStateInSchedule : AgentTypesInputError {
+    class InvalidWBStateInSchedule : public AgentTypesInputError {
     public:
         explicit InvalidWBStateInSchedule(const std::string& wb)
             : AgentTypesInputError(wb + " is not a valid well-being state.\n") {}
     };
 
-    class InvalidDayInSchedule : AgentTypesInputError {
+    class InvalidDayInSchedule : public AgentTypesInputError {
     public:
         explicit InvalidDayInSchedule(const std::string& day) : AgentTypesInputError(day + " is not a valid day.\n") {}
     };
 
-    class RepetitiveEventType : AgentTypesInputError {
+    class RepetitiveEventType : public AgentTypesInputError {
     public:
         explicit RepetitiveEventType(const std::string& agentType)
-            : AgentTypesInputError("Repetittive state for a schedule.\n") {}
+            : AgentTypesInputError("Repetitive state for a schedule (" + agentType + ").\n") {}
     };
 }// namespace IOAgentTypes
 
