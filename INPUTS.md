@@ -332,7 +332,8 @@ Header: [locationsFormat.h](/home/ireguly/pansim/include/IO/inputFormats/locatio
 
 Notes:
 
-- `state` must be `ON`/`OPEN` or `OFF`/`CLOSED`; validation happens in [locationListRuntime.cpp](/home/ireguly/pansim/src/runtime/locationListRuntime.cpp#L81).
+- `state` must be `ON`/`OPEN` or `OFF`/`CLOSED` (case-insensitive); validation happens in [locationListRuntime.cpp](/home/ireguly/pansim/src/runtime/locationListRuntime.cpp#L81).
+- Integer numeric JSON IDs (e.g. `1234567`) are decoded with exact integer precision in string fields and are equal to their quoted string form (`"1234567"`).
 - Classroom ids are expected to follow `class_school` naming so they can be linked back to schools in [locationListRuntime.cpp](/home/ireguly/pansim/src/runtime/locationListRuntime.cpp#L101).
 
 ## 6. Agent Types JSON
@@ -368,6 +369,8 @@ Header: [agentTypesFormat.h](/home/ireguly/pansim/include/IO/inputFormats/agentT
 Notes:
 
 - `WB` and `dayType` are interpreted by `states::parseWBState` and `Timehandler::parseDays`.
+- Overlapping schedules covering the same `(agent type, WB state, day)` slot (for example both `WEEKDAYS` and `MONDAY` for the same type and WB state) are rejected at load time.
+- Event `start`, `end`, and `duration` use `h.mm` notation (for example `0.3` is 30 minutes and `9.5` is 9:50); unless `-1`, the fractional minute part must be below `60` (`0..59`) or loading fails.
 - Every schedule event `type` contributes to the required location-type set for agents of that type in [dataProvider.cpp](/home/ireguly/pansim/src/IO/dataProviders/dataProvider.cpp#L57).
 
 ## 7. Agents JSON
@@ -435,7 +438,7 @@ Read by [closureRulesReader.cpp](src/IO/dataProviders/closureRulesReader.cpp) in
 Notes:
 
 - a rule with a `type` member is a typed rule: named, typed members, validated when the file is read (unknown members are errors, members starting with `_` are ignored). Types: `closeLocations`, `curfew`, `holidayMode`, `quarantinePolicy`, `quarantineImmune`, `lockdownNonImmune`, `schoolAgeLimit`, `seedVariant`, `reduceMovement`, `testingProbabilities`, `masksLegacy`, `masks`, `teleworking`, `stayHome`, `accessCertificate`, `capacityLimit`, `openingHours`. Many take a regional `scope` (with `--regions`) and an `adherence` share
-- a rule without `type` is a legacy rule (the third rule above): its `name` selects the intervention, and any name other than the ten special ones (`Masks`, `Curfew`, `HolidayMode`, `QuarantineImmune`, `LockdownNonvacc`, `QuarantinePolicy`, `SchoolAgeRestriction`, `ExposeToMutation`, `ReduceMovement`, `TestingProb`) closes `locationTypesToClose`. Named legacy rules ignore `locationTypesToClose` (legacy `Masks` acts on every non-home location). `threshold2`, `parameter` and `locationTypesToClose` may be omitted; a numeric `parameter` is converted to a string with 6 significant digits
+- a rule without `type` is a legacy rule (the third rule above): its `name` selects the intervention, and any name other than the ten special ones (`Masks`, `Curfew`, `HolidayMode`, `QuarantineImmune`, `LockdownNonvacc`, `QuarantinePolicy`, `SchoolAgeRestriction`, `ExposeToMutation`, `ReduceMovement`, `TestingProb`) closes `locationTypesToClose`. Named legacy rules ignore `locationTypesToClose` (legacy `Masks` acts on every non-home location). Legacy `Curfew` requires `parameter` in strict `HHMM-HHMM` format (9 characters, digits with `-` at index 4, hours `< 24`, minutes `< 60`; empty or malformed values are rejected). For other legacy rules, `threshold2`, `parameter` and `locationTypesToClose` may be omitted; an integer numeric `parameter` is converted to its exact decimal string, while floating-point values use 6 significant digits
 - all rules of one kind must use the same format; different kinds can be mixed
 - `tools/closure_rules_upgrade.py` converts legacy rules to typed rules that give identical results ([docs/CLOSURE_RULES_MIGRATION.md](docs/CLOSURE_RULES_MIGRATION.md))
 
@@ -510,9 +513,11 @@ Used by `--immunizationsPerWeek` when the value is not a plain integer.
 
 Format:
 
-- file contents are read as a single comma-separated float list
+- empty lines and lines beginning with `#` are skipped; both LF and CRLF line endings are accepted
+- only the first non-comment, non-empty line is parsed as comma-separated floats
+- missing or empty files fail initialization with an error
 
-Loader: [immunizationRuntime.cpp](/home/ireguly/pansim/src/runtime/immunizationRuntime.cpp#L8)
+Loader: `readWeeklyRatesFile` in [smallTools.cpp](/home/ireguly/pansim/src/tools/smallTools.cpp) (called from [immunizationRuntime.cpp](/home/ireguly/pansim/src/runtime/immunizationRuntime.cpp))
 
 ## Boosters Per Week
 
@@ -520,14 +525,15 @@ Used by `--boostersPerWeek` when the value is not a plain integer.
 
 Format:
 
-- lines beginning with `#` or empty lines are ignored
+- lines beginning with `#` or empty lines are ignored; both LF and CRLF line endings are accepted
 - expected as pairs of lines per booster round:
   - line 1: comma-separated weekly booster counts
-  - line 2: comma-separated age-group percentages
+  - line 2: comma-separated age-group percentages (10 entries)
+- missing files or round-count mismatches fail initialization with an error
 
 The number of rounds must match `--boosterStart`.
 
-Loader: [immunizationRuntime.cpp](/home/ireguly/pansim/src/runtime/immunizationRuntime.cpp#L23)
+Loader: `readBoosterScheduleFile` in [smallTools.cpp](/home/ireguly/pansim/src/tools/smallTools.cpp) (called from [immunizationRuntime.cpp](/home/ireguly/pansim/src/runtime/immunizationRuntime.cpp))
 
 ## File Relationships And Consistency Rules
 

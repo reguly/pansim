@@ -76,7 +76,29 @@ All defaults live in `src/runtime/programOptions.cpp`, `include/simulation.h`, `
 
 ---
 
-## 5. Reproduction & Verification Commands
+## 5. Input Handling and Engine Fixes (GATV Port Notes)
+
+The following input-validation and engine correctness fixes (from GATV's line-by-line Python port audit of PanSim) are included in v2.0.0 without changing any disease-model parameters or progression matrices (items 3, 4, 10, 12, and 17 were already resolved in the v2.0 disease overhaul):
+
+| Item | Summary | Commit |
+|---|---|---|
+| **A** | Make `IOAgentTypes` exceptions publicly inherit `AgentTypesInputError` (`CustomErrors`), fix base message & typo | `45e71d8` |
+| **1** | Reject overlapping schedules for the same `(agentType, WB, day)` slot in `AgentList::initAgentTypes` | `a515982` |
+| **2 (+14)** | Strip CRLF, skip empty/`#` lines, read only first data line in `readWeeklyRatesFile`, and throw on missing/empty rate or booster files | `27dabf9` |
+| **5** | Default-initialize `parser::Agents::Person::diagnosed = false` for file-loaded agents | `69c5faf` |
+| **6** | Strictly validate legacy `Curfew` `HHMM-HHMM` parameter (length 9, digits, `-`, `<24h`, `<60m`) in reader & policy | `adf3911` |
+| **7** | Add `work` parameter to `checkUnderageAtHome` and pass `(home, school, work)` instead of `classroom` in midnight lookups | `c7e3300` |
+| **8** | Compute `Timehandler::getDay()` and `runSimulation()` duration from step counter, removing system-clock/DST dependence (+ golden refresh) | `b2fb8b5`, `3fe0443` |
+| **9** | Count living `stayedHome` (`HOM`) agents directly via `getWBState() != WBStates::D` instead of subtracting columns `10` and `11` | `8209ace` |
+| **11** | Upper-case location `state` in place with `std::transform` so lowercase `"open"`/`"on"`/`"off"`/`"closed"` load | `d6d7601` |
+| **13** | Validate `h.mm` schedule `start`/`end`/`duration` values (`minutes < 60` or `-1`) on host load | `e5951d2` |
+| **15** | Decode `Int64`/`Uint64` JSON numbers in string fields with exact `std::to_string` digits | `c8d9a0d` |
+| **16** | Default progression config directory to `"."` when `-P` contains no path separator | `852ddb5` |
+| **18 (IMM)** | Accumulate `IMM` column in `double` and round via `std::llround` (+ IMM-only golden/deterministic refresh) | `9894f55`, `04834df` |
+
+---
+
+## 6. Reproduction & Verification Commands
 
 ```bash
 # Build (CPU example; use -DUSE_GPU=ON -DGPU_ATOMICS=OFF for deterministic GPU)
