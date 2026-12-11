@@ -1,4 +1,5 @@
 // Standalone input-validation unit tests (no GoogleTest; style of test/npi/readerTests.cpp).
+#include "agentsFormat.h"
 #include "customExceptions.h"
 #include "smallTools.h"
 
@@ -141,12 +142,20 @@ void testItem2WeeklyAndBoosterFiles(const std::string& repoRoot) {
     check(missingBoosterThrown, "item 2: missing booster file throws CustomErrors");
 }
 
+void testItem5AgentDiagnosedInit() {
+    std::string json = R"({"people":[{"age":30,"sex":"M","preCond":"0","state":"S","typeID":1,"locations":[]}]})";
+    parser::Agents agents = parser::Agents::Decode(std::move(json));
+    check(agents.people.size() == 1, "item 5: decoded one agent");
+    check(agents.people[0].diagnosed == false, "item 5: decoded Person::diagnosed defaults to false");
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
     const std::string repoRoot = (argc > 1) ? argv[1] : ".";
     testItemAExceptionsCatchable();
     testItem2WeeklyAndBoosterFiles(repoRoot);
+    testItem5AgentDiagnosedInit();
     std::cout << "inputValidationTests: " << g_pass << " passed, " << g_fail << " failed\n";
     return g_fail == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }
