@@ -668,7 +668,12 @@ std::vector<unsigned> Simulation<PositionType,
             return false;
         });
 
-    unsigned stayedHome = thrust::count(agents->stayedHome.begin(), agents->stayedHome.end(), true);
+    unsigned stayedHome = thrust::count_if(
+        thrust::make_zip_iterator(thrust::make_tuple(agents->stayedHome.begin(), ppstates.begin())),
+        thrust::make_zip_iterator(thrust::make_tuple(agents->stayedHome.end(), ppstates.end())),
+        [] HD(thrust::tuple<bool, PPState> tup) {
+            return thrust::get<0>(tup) && thrust::get<1>(tup).getWBState() != states::WBStates::D;
+        });
     std::vector<unsigned> stats(result);
     stats.push_back(hospitalized);
     if (print) {
@@ -717,7 +722,6 @@ std::vector<unsigned> Simulation<PositionType,
         stats.push_back(unsigned(0));
     }
 
-    stayedHome = stayedHome - stats[10] - stats[11];
     if (print) {
         std::cout << stayedHome << "\t";
     }
