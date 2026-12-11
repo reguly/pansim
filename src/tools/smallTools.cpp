@@ -1,4 +1,7 @@
 #include "smallTools.h"
+#include "customExceptions.h"
+
+#include <fstream>
 
 std::string separator() {
 #ifdef _WIN32
@@ -94,4 +97,62 @@ std::vector<std::string> splitStringString(std::string header, char sep) {
         arg.clear();
     }
     return params;
+}
+
+namespace {
+void stripTrailingCR(std::string& line) {
+    if (!line.empty() && line.back() == '\r') {
+        line.pop_back();
+    }
+}
+} // namespace
+
+std::vector<float> readWeeklyRatesFile(const std::string& path) {
+    std::ifstream t(path);
+    if (!t.is_open()) {
+        throw CustomErrors("Cannot open weekly rates file: " + path);
+    }
+    std::string line;
+    while (std::getline(t, line)) {
+        stripTrailingCR(line);
+        if (line.empty() || line[0] == '#') {
+            continue;
+        }
+        std::vector<float> values = splitStringFloat(line, ',');
+        if (values.empty()) {
+            throw CustomErrors("No numeric values found in weekly rates file: " + path);
+        }
+        return values;
+    }
+    throw CustomErrors("Weekly rates file contains no data: " + path);
+}
+
+void readBoosterScheduleFile(const std::string& path,
+    unsigned boosterRounds,
+    std::vector<std::vector<float>>& boosterPerWeek,
+    std::vector<std::vector<float>>& boosterAgePercent) {
+    std::ifstream t(path);
+    if (!t.is_open()) {
+        throw CustomErrors("Cannot open booster schedule file: " + path);
+    }
+    std::string buffer;
+    unsigned localBoosterRounds = 0;
+    while (std::getline(t, buffer)) {
+        stripTrailingCR(buffer);
+        if (buffer.empty() || buffer[0] == '#') {
+            continue;
+        }
+        boosterPerWeek[localBoosterRounds] = splitStringFloat(buffer, ',');
+        if (std::getline(t, buffer)) {
+            stripTrailingCR(buffer);
+            boosterAgePercent[localBoosterRounds] = splitStringFloat(buffer, ',');
+        }
+        localBoosterRounds++;
+        if (localBoosterRounds == boosterRounds) {
+            break;
+        }
+    }
+    if (boosterRounds != localBoosterRounds) {
+        throw CustomErrors("booster rounds size mismatch");
+    }
 }

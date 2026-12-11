@@ -5,18 +5,11 @@
 
 namespace {
 
-std::vector<float> parseWeeklyRatesFile(const std::string& path) {
-    std::ifstream t(path.c_str());
-    std::stringstream buffer;
-    buffer << t.rdbuf();
-    return splitStringFloat(buffer.str(), ',');
-}
-
 void parseDailyOrWeeklyRate(const std::string& input, unsigned& dailyRate, std::vector<float>& weeklyRates) {
     char* endptr = nullptr;
     dailyRate = strtoul(input.c_str(), &endptr, 10) / 7;
     if (endptr != input.c_str() + input.length()) {
-        weeklyRates = parseWeeklyRatesFile(input);
+        weeklyRates = readWeeklyRatesFile(input);
     }
 }
 
@@ -32,26 +25,7 @@ void parseBoosterScheduleConfig(
     if (endptr == input.c_str() + input.length()) {
         return;
     }
-
-    std::ifstream t(input.c_str());
-    std::string buffer;
-    unsigned localBoosterRounds = 0;
-    while (std::getline(t, buffer)) {
-        if (buffer.length() == 0 || buffer.at(0) == '#') {
-            continue;
-        }
-        boosterPerWeek[localBoosterRounds] = splitStringFloat(buffer, ',');
-        if (std::getline(t, buffer)) {
-            boosterAgePercent[localBoosterRounds] = splitStringFloat(buffer, ',');
-        }
-        localBoosterRounds++;
-        if (localBoosterRounds == boosterRounds) {
-            break;
-        }
-    }
-    if (boosterRounds != localBoosterRounds) {
-        throw CustomErrors("booster rounds size mismatch");
-    }
+    readBoosterScheduleFile(input, boosterRounds, boosterPerWeek, boosterAgePercent);
 }
 
 void validateVaccinationOrder(const std::vector<int>& vaccinationOrder) {

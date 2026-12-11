@@ -1,10 +1,14 @@
 // Standalone input-validation unit tests (no GoogleTest; style of test/npi/readerTests.cpp).
 #include "customExceptions.h"
+#include "smallTools.h"
 
+#include <cstdio>
 #include <cstdlib>
 #include <exception>
+#include <fstream>
 #include <iostream>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -66,12 +70,83 @@ void testItemAExceptionsCatchable() {
     check(caughtBadWb, "item A: InvalidWBStateInSchedule catchable as CustomErrors");
 }
 
+void writeCrlfCopy(const std::string& srcPath, const std::string& dstPath, bool prependBlankLine = false) {
+    std::ifstream in(srcPath);
+    std::ofstream out(dstPath, std::ios::binary);
+    if (prependBlankLine) {
+        out << "\r\n";
+    }
+    std::string line;
+    while (std::getline(in, line)) {
+        if (!line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
+        out << line << "\r\n";
+    }
+}
+
+void testItem2WeeklyAndBoosterFiles(const std::string& repoRoot) {
+    const std::string vaccLf = repoRoot + "/inputConfigFiles/vaccPerWeek.txt";
+    const std::string vaccCrlf = "/tmp/pansim_test_vacc_crlf.txt";
+    writeCrlfCopy(vaccLf, vaccCrlf);
+
+    std::vector<float> lfVals = readWeeklyRatesFile(vaccLf);
+    std::vector<float> crlfVals = readWeeklyRatesFile(vaccCrlf);
+    std::remove(vaccCrlf.c_str());
+
+    check(lfVals.size() == 51, "item 2: shipped vaccPerWeek.txt has 51 values");
+    check(lfVals == crlfVals, "item 2: CRLF copy of vaccPerWeek.txt matches LF values");
+
+    bool missingThrown = false;
+    try {
+        (void)readWeeklyRatesFile(repoRoot + "/inputConfigFiles/does_not_exist_vacc.txt");
+    } catch (const CustomErrors&) {
+        missingThrown = true;
+    }
+    check(missingThrown, "item 2: missing vaccPerWeek file throws CustomErrors");
+
+    const std::string emptyFile = "/tmp/pansim_test_vacc_empty.txt";
+    {
+        std::ofstream out(emptyFile);
+        out << "# only comment\r\n\r\n";
+    }
+    bool emptyThrown = false;
+    try {
+        (void)readWeeklyRatesFile(emptyFile);
+    } catch (const CustomErrors&) {
+        emptyThrown = true;
+    }
+    std::remove(emptyFile.c_str());
+    check(emptyThrown, "item 2: comment-only weekly rates file throws CustomErrors");
+
+    const std::string boostLf = repoRoot + "/inputConfigFiles/boosterPerWeek.txt";
+    const std::string boostCrlf = "/tmp/pansim_test_booster_crlf.txt";
+    writeCrlfCopy(boostLf, boostCrlf, /*prependBlankLine=*/true);
+
+    std::vector<std::vector<float>> bpwLf(2), bapLf(2);
+    std::vector<std::vector<float>> bpwCrlf(2), bapCrlf(2);
+    readBoosterScheduleFile(boostLf, 2, bpwLf, bapLf);
+    readBoosterScheduleFile(boostCrlf, 2, bpwCrlf, bapCrlf);
+    std::remove(boostCrlf.c_str());
+
+    check(bpwLf == bpwCrlf && bapLf == bapCrlf, "item 2: CRLF booster file with blank line matches LF file");
+
+    bool missingBoosterThrown = false;
+    try {
+        std::vector<std::vector<float>> bpw(1), bap(1);
+        readBoosterScheduleFile(repoRoot + "/inputConfigFiles/does_not_exist_booster.txt", 1, bpw, bap);
+    } catch (const CustomErrors&) {
+        missingBoosterThrown = true;
+    }
+    check(missingBoosterThrown, "item 2: missing booster file throws CustomErrors");
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
-    (void)argc;
-    (void)argv;
+    const std::string repoRoot = (argc > 1) ? argv[1] : ".";
     testItemAExceptionsCatchable();
+    testItem2WeeklyAndBoosterFiles(repoRoot);
     std::cout << "inputValidationTests: " << g_pass << " passed, " << g_fail << " failed\n";
     return g_fail == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }
