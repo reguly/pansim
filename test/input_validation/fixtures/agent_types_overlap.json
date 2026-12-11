@@ -1,0 +1,24 @@
+{
+  "types": [
+    {
+      "name": "OverlapType",
+      "ID": 3,
+      "schedulesUnique": [
+        {
+          "WB": "W",
+          "dayType": "WEEKDAYS",
+          "schedule": [
+            { "type": 10, "chance": 1.0, "start": 8, "end": 12, "duration": 2 }
+          ]
+        },
+        {
+          "WB": "W",
+          "dayType": "MONDAY",
+          "schedule": [
+            { "type": 10, "chance": 1.0, "start": 13, "end": 17, "duration": 2 }
+          ]
+        }
+      ]
+    }
+  ]
+}

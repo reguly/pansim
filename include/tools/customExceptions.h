@@ -173,8 +173,9 @@ namespace IOAgentTypes {
 
     class RepetitiveEventType : public AgentTypesInputError {
     public:
-        explicit RepetitiveEventType(const std::string& agentType)
-            : AgentTypesInputError("Repetitive state for a schedule (" + agentType + ").\n") {}
+        RepetitiveEventType(unsigned typeID, const std::string& typeName, const std::string& wbState, const std::string& dayName)
+            : AgentTypesInputError("agent type " + std::to_string(typeID) + " (" + typeName
+                  + "): two schedules cover WB state " + wbState + " on " + dayName + ".\n") {}
     };
 }// namespace IOAgentTypes
 

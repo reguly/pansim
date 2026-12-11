@@ -73,5 +73,9 @@ BASE_ARGS=(--seed 1 --threads 1 -w 1 -n 10 -N 5 --totalHospitalizations /dev/nul
 expect_reject "item_a_bad_day" "MONDAYS is not a valid day." \
     "${BASE_ARGS[@]}" -A "${FIXTURES}/agent_types_bad_day.json"
 
+# Item 1: overlapping schedules for same agent type, WB state, and day
+expect_reject "item_1_overlap_schedule" "agent type 3 (OverlapType): two schedules cover WB state W on MONDAY" \
+    "${BASE_ARGS[@]}" -A "${FIXTURES}/agent_types_overlap.json"
+
 echo "run_bad_inputs: ${PASS} passed, ${FAIL} failed"
 [[ ${FAIL} -eq 0 ]]

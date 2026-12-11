@@ -38,7 +38,7 @@ void testItemAExceptionsCatchable() {
           "item A: InvalidDayInSchedule message includes day");
 
     try {
-        throw IOAgentTypes::RepetitiveEventType("test");
+        throw IOAgentTypes::RepetitiveEventType(3, "OverlapType", "W", "MONDAY");
     } catch (const std::exception& e) {
         caughtAsStd = true;
         msg = e.what();
@@ -46,6 +46,8 @@ void testItemAExceptionsCatchable() {
     }
     check(caughtAsStd, "item A: RepetitiveEventType catchable as std::exception");
     check(msg.find("Repetittive") == std::string::npos, "item A: Repetittive typo fixed");
+    check(msg.find("agent type 3 (OverlapType): two schedules cover WB state W on MONDAY") != std::string::npos,
+          "item 1: RepetitiveEventType message names agent type, WB state, and day");
 
     bool caughtBadId = false;
     try {

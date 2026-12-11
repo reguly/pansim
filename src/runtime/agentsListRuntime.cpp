@@ -3,10 +3,22 @@
 #include "simulation.h"
 #include "configTypes.h"
 
+#include <set>
+#include <tuple>
+
+namespace {
+const char* dayToName(Days day) {
+    static const char* kNames[7] = { "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY" };
+    const int idx = static_cast<int>(day);
+    return (idx >= 0 && idx < 7) ? kNames[idx] : "UNKNOWN";
+}
+} // namespace
+
 template<typename PPState, typename AgentMeta, typename Location>
 std::map<unsigned, unsigned> AgentList<PPState, AgentMeta, Location>::initAgentTypes(const parser::AgentTypes& inputData) {
     std::map<unsigned, unsigned> agentTypeIDMapping;
     agentTypes = AgentTypeList(inputData.types.size());
+    std::set<std::tuple<unsigned, int, int>> filledSlots;
     unsigned idx = 0;
     for (auto& type : inputData.types) {
         agentTypeIDMapping.emplace(type.ID, idx);
@@ -20,6 +32,10 @@ std::map<unsigned, unsigned> AgentList<PPState, AgentMeta, Location>::initAgentT
                 events.emplace_back(e);
             }
             for (auto day : days) {
+                if (!filledSlots.emplace(idx, static_cast<int>(wb), static_cast<int>(day)).second) {
+                    throw IOAgentTypes::RepetitiveEventType(
+                        static_cast<unsigned>(type.ID), type.name, sch.WB, dayToName(day));
+                }
                 agentTypes.addSchedule(idx, std::make_pair(wb, day), events);
             }
         }
