@@ -4,6 +4,7 @@
 #include "agentType.h"
 #include "customExceptions.h"
 #include "globalStates.h"
+#include "locationsFormat.h"
 #include "randomGenerator.h"
 #include "smallTools.h"
 #include "timing.h"
@@ -185,6 +186,17 @@ void testItem7FindActualLocationForType() {
     check(onlyValid && saw300 && saw301, "item 7: classroom lookup with workType=work selects among both classrooms");
 }
 
+void testItem15NumericIdsInStringFields() {
+    std::string json = R"({"places":[
+        {"ID":1234567,"type":2,"essential":1,"coordinates":[0.0,0.0],"infectious":0.1,"area":10,"state":"OPEN","capacity":10,"ageInter":[0,100]},
+        {"ID":1234568,"type":2,"essential":1,"coordinates":[0.0,0.0],"infectious":0.1,"area":10,"state":"OPEN","capacity":10,"ageInter":[0,100]}
+    ]})";
+    parser::Locations locs = parser::Locations::Decode(std::move(json));
+    check(locs.places.size() == 2, "item 15: decoded two places with numeric IDs");
+    check(locs.places[0].ID == "1234567", "item 15: numeric ID 1234567 decodes exactly");
+    check(locs.places[1].ID == "1234568", "item 15: numeric ID 1234568 decodes exactly");
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -193,6 +205,7 @@ int main(int argc, char** argv) {
     testItem2WeeklyAndBoosterFiles(repoRoot);
     testItem5AgentDiagnosedInit();
     testItem7FindActualLocationForType();
+    testItem15NumericIdsInStringFields();
     std::cout << "inputValidationTests: " << g_pass << " passed, " << g_fail << " failed\n";
     return g_fail == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }

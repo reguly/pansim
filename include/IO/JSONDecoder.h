@@ -261,6 +261,8 @@ namespace jsond {
                 case rapidjson::Type::kFalseType:
                     return val.GetBool() ? "true" : "false";
                 case rapidjson::Type::kNumberType: {
+                    if (val.IsInt64()) { return std::to_string(val.GetInt64()); }
+                    if (val.IsUint64()) { return std::to_string(val.GetUint64()); }
                     std::ostringstream ss;
                     ss << val.GetDouble();
                     return ss.str();
