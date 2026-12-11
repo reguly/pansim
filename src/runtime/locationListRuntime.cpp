@@ -79,7 +79,7 @@ std::pair<unsigned, std::map<std::string, unsigned>> LocationsList<SimulationTyp
             schoolIDs_h.push_back(loc.ID);
         }
         std::string tmp = loc.state;
-        std::for_each(tmp.begin(), tmp.end(), [](char c) { return std::toupper(c); });
+        std::transform(tmp.begin(), tmp.end(), tmp.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
         if (tmp == "ON" || tmp == "OPEN") {
             states_h.push_back(true);
         } else if (tmp == "OFF" || tmp == "CLOSED") {

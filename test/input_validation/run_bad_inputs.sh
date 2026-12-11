@@ -77,5 +77,10 @@ expect_reject "item_a_bad_day" "MONDAYS is not a valid day." \
 expect_reject "item_1_overlap_schedule" "agent type 3 (OverlapType): two schedules cover WB state W on MONDAY" \
     "${BASE_ARGS[@]}" -A "${FIXTURES}/agent_types_overlap.json"
 
+# Item 11: lowercase location state ("open", "on", "off") accepted
+expect_accept "item_11_lowercase_location_state" \
+    --seed 1 --threads 1 -w 1 -n 10 --totalHospitalizations /dev/null --closures inputConfigFiles/noRules.json \
+    -l "${FIXTURES}/locations_lowercase_state.json"
+
 echo "run_bad_inputs: ${PASS} passed, ${FAIL} failed"
 [[ ${FAIL} -eq 0 ]]
