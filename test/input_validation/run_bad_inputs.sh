@@ -82,5 +82,14 @@ expect_accept "item_11_lowercase_location_state" \
     --seed 1 --threads 1 -w 1 -n 10 --totalHospitalizations /dev/null --closures inputConfigFiles/noRules.json \
     -l "${FIXTURES}/locations_lowercase_state.json"
 
+# Item 13: validate h.mm schedule times (9.75 rejected; 9.3 and 0.3 accepted)
+expect_reject "item_13_bad_hmm_time" "agent type 1 (BadTimeType): invalid h.mm time for 'start'" \
+    "${BASE_ARGS[@]}" -A "${FIXTURES}/agent_types_bad_time.json"
+
+expect_accept "item_13_good_hmm_time" \
+    --seed 1 --threads 1 -w 1 --totalHospitalizations /dev/null --closures inputConfigFiles/noRules.json \
+    -a "${FIXTURES}/agents_minimal.json" -l "${FIXTURES}/locations_lowercase_state.json" \
+    -A "${FIXTURES}/agent_types_good_time.json"
+
 echo "run_bad_inputs: ${PASS} passed, ${FAIL} failed"
 [[ ${FAIL} -eq 0 ]]

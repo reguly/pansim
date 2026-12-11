@@ -1,0 +1,17 @@
+{
+  "types": [
+    {
+      "name": "GoodTimeType",
+      "ID": 1,
+      "schedulesUnique": [
+        {
+          "WB": "W",
+          "dayType": "WEEKDAYS",
+          "schedule": [
+            { "type": 4, "chance": 1.0, "start": 9.3, "end": 17.5, "duration": 0.3 }
+          ]
+        }
+      ]
+    }
+  ]
+}

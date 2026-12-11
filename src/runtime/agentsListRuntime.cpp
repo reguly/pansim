@@ -3,6 +3,7 @@
 #include "simulation.h"
 #include "configTypes.h"
 
+#include <cmath>
 #include <set>
 #include <tuple>
 
@@ -11,6 +12,15 @@ const char* dayToName(Days day) {
     static const char* kNames[7] = { "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY" };
     const int idx = static_cast<int>(day);
     return (idx >= 0 && idx < 7) ? kNames[idx] : "UNKNOWN";
+}
+
+void validateScheduleTime(unsigned typeID, const std::string& typeName, const char* field, double value) {
+    if (value == -1.0) {
+        return;
+    }
+    if (value < 0.0 || std::round((value - std::floor(value)) * 100.0) >= 60.0) {
+        throw IOAgentTypes::InvalidScheduleTime(typeID, typeName, field, value);
+    }
 }
 } // namespace
 
@@ -29,6 +39,9 @@ std::map<unsigned, unsigned> AgentList<PPState, AgentMeta, Location>::initAgentT
             std::vector<AgentTypeList::Event> events;
             events.reserve(sch.schedule.size());
             for (const auto& e : sch.schedule) {
+                validateScheduleTime(static_cast<unsigned>(type.ID), type.name, "start", e.start);
+                validateScheduleTime(static_cast<unsigned>(type.ID), type.name, "end", e.end);
+                validateScheduleTime(static_cast<unsigned>(type.ID), type.name, "duration", e.duration);
                 events.emplace_back(e);
             }
             for (auto day : days) {

@@ -177,6 +177,14 @@ namespace IOAgentTypes {
             : AgentTypesInputError("agent type " + std::to_string(typeID) + " (" + typeName
                   + "): two schedules cover WB state " + wbState + " on " + dayName + ".\n") {}
     };
+
+    class InvalidScheduleTime : public AgentTypesInputError {
+    public:
+        InvalidScheduleTime(unsigned typeID, const std::string& typeName, const std::string& field, double value)
+            : AgentTypesInputError("agent type " + std::to_string(typeID) + " (" + typeName
+                  + "): invalid h.mm time for '" + field + "' (" + std::to_string(value)
+                  + "); minutes part must be below 60 (or -1).\n") {}
+    };
 }// namespace IOAgentTypes
 
 namespace init {
