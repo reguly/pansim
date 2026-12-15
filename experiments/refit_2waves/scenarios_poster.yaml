@@ -1,0 +1,33 @@
+# Poszter: HCW-beavatkozasok zart es nyitott helyzetben, az uj (refitelt) panSim-baseline-on.
+#
+# Alap (zart helyzet) = a r3b_w095_a187 baseline (experiments/refit_2waves/results/r3b_w095_a187, 20 futas x 52 het,
+# a HCI-bontott oszlopokkal), ezt NEM futtatjuk ujra. Minden forgatokonyv ugyanezeket a kapcsolokat kapja (R), plusz:
+#   nyitott helyzet = --closures ..._noClosures.json   (korlatozasok nelkul; a variansok, a szunetek es a 259. napi
+#                     tesztelesi szabaly megmaradnak = a regi "closuresOnlyNone")
+#   HCW-beavatkozasok (a regi scenarios.yaml / scenarios_hci_split.yaml kapcsoloi):
+#     hcwPPE          korhazi/rendeloi fertozokepesseg x0,3 (HospitalPPE szabaly a closures fajlban)
+#     noVaccHCW       a HCW-k nem kapnak prioritast az oltasban
+#     hcwDailyTest    a HCW-k napi tesztelese (0,95; ismetles 1 nap)
+#     hcwNoQuarantine nincs HCW-kontaktkarantan a 0. naptol
+#     hiTest          korhazi tesztelesi valoszinuseg 0,5 (a 259. naptol a closures fajl szabalya ugyis 0,5-re allitja:
+#                     a hatas csak 0-258. nap kozott kulonbozik; lasd scenarios.yaml "Confounds")
+# A "nyitott + PPE" closures fajlt a make_poster_closures.py hozza letre (gitignore-ozott closure*.json).
+# Sorrend = prioritas. A poszter fo tortenete a HCW-oltasi prioritas (noVaccHCW) zart es nyitott helyzetben: az elso harom
+# forgatokonyv (open_base, closed_noVaccHCW, open_noVaccHCW) ehhez kell, ~3 ora. A tobbi (PPE, napi teszteles, karantan,
+# hiTest) kiegeszito, megerosito eredmeny; ha a job idokorlatba fut, a fo tortenet akkor is kesz.
+# ~1 ora / forgatokonyv: 11 forgatokonyv ~ 12 ora. Ujrabekuldheto, a kesz forgatokonyveket (all_runs.tsv) atugorja.
+#
+# Futtatas a repo gyokerebol:
+#   N_RUNS=20 WEEKS=52 SCENARIOS=experiments/refit_2waves/scenarios_poster.yaml sbatch experiments/refit_2waves/run_refit.sbatch
+# Kiertekeles: a baseline = r3b_w095_a187, a forgatokonyvek poster_* neven a results/ alatt.
+poster_open_base: "--hcwFocus 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitals 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitalsExclusive 1 --progression inputConfigFiles/progressions_Jun17_tune/transition_config_hospInf10.json --infectiousnessMultiplier 0.95,1.87,2.05,2.58,4.32,6.8,6.8 --closures inputConfigFiles/closureJun6_real_later3_delta_omicronBA2_earlier8_noClosures.json"
+poster_closed_noVaccHCW: "--hcwFocus 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitals 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitalsExclusive 1 --progression inputConfigFiles/progressions_Jun17_tune/transition_config_hospInf10.json --infectiousnessMultiplier 0.95,1.87,2.05,2.58,4.32,6.8,6.8 --immunizationOrder 0,2,3,4,5,6,0,0,7,8"
+poster_open_noVaccHCW: "--hcwFocus 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitals 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitalsExclusive 1 --progression inputConfigFiles/progressions_Jun17_tune/transition_config_hospInf10.json --infectiousnessMultiplier 0.95,1.87,2.05,2.58,4.32,6.8,6.8 --closures inputConfigFiles/closureJun6_real_later3_delta_omicronBA2_earlier8_noClosures.json --immunizationOrder 0,2,3,4,5,6,0,0,7,8"
+poster_closed_hcwPPE: "--hcwFocus 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitals 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitalsExclusive 1 --progression inputConfigFiles/progressions_Jun17_tune/transition_config_hospInf10.json --infectiousnessMultiplier 0.95,1.87,2.05,2.58,4.32,6.8,6.8 --closures inputConfigFiles/closureJun6_real_later3_delta_omicronBA2_earlier8_hospitalPPE.json"
+poster_open_hcwPPE: "--hcwFocus 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitals 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitalsExclusive 1 --progression inputConfigFiles/progressions_Jun17_tune/transition_config_hospInf10.json --infectiousnessMultiplier 0.95,1.87,2.05,2.58,4.32,6.8,6.8 --closures inputConfigFiles/closureJun6_real_later3_delta_omicronBA2_earlier8_noClosures_hospitalPPE.json"
+poster_closed_hcwDailyTest: "--hcwFocus 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitals 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitalsExclusive 1 --progression inputConfigFiles/progressions_Jun17_tune/transition_config_hospInf10.json --infectiousnessMultiplier 0.95,1.87,2.05,2.58,4.32,6.8,6.8 --testingProbabilities 0.00005,0.01,0.0005,0.0005,0.95,0.05 --testingRepeatDelay 1"
+poster_open_hcwDailyTest: "--hcwFocus 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitals 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitalsExclusive 1 --progression inputConfigFiles/progressions_Jun17_tune/transition_config_hospInf10.json --infectiousnessMultiplier 0.95,1.87,2.05,2.58,4.32,6.8,6.8 --closures inputConfigFiles/closureJun6_real_later3_delta_omicronBA2_earlier8_noClosures.json --testingProbabilities 0.00005,0.01,0.0005,0.0005,0.95,0.05 --testingRepeatDelay 1"
+poster_closed_hcwNoQuarantine: "--hcwFocus 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitals 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitalsExclusive 1 --progression inputConfigFiles/progressions_Jun17_tune/transition_config_hospInf10.json --infectiousnessMultiplier 0.95,1.87,2.05,2.58,4.32,6.8,6.8 --hcwQuarantineExemptFrom 0"
+poster_open_hcwNoQuarantine: "--hcwFocus 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitals 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitalsExclusive 1 --progression inputConfigFiles/progressions_Jun17_tune/transition_config_hospInf10.json --infectiousnessMultiplier 0.95,1.87,2.05,2.58,4.32,6.8,6.8 --closures inputConfigFiles/closureJun6_real_later3_delta_omicronBA2_earlier8_noClosures.json --hcwQuarantineExemptFrom 0"
+poster_closed_hiTest: "--hcwFocus 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitals 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitalsExclusive 1 --progression inputConfigFiles/progressions_Jun17_tune/transition_config_hospInf10.json --infectiousnessMultiplier 0.95,1.87,2.05,2.58,4.32,6.8,6.8 --testingProbabilities 0.00005,0.01,0.0005,0.0005,0.5,0.05"
+poster_open_hiTest: "--hcwFocus 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitals 28565_1491,178777_1503,221632_1504,221633_1505 --covidHospitalsExclusive 1 --progression inputConfigFiles/progressions_Jun17_tune/transition_config_hospInf10.json --infectiousnessMultiplier 0.95,1.87,2.05,2.58,4.32,6.8,6.8 --closures inputConfigFiles/closureJun6_real_later3_delta_omicronBA2_earlier8_noClosures.json --testingProbabilities 0.00005,0.01,0.0005,0.0005,0.5,0.05"

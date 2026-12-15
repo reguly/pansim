@@ -22,4 +22,8 @@ echo "commit $(git rev-parse --short HEAD), $(date -Is), scenarios: $SCENARIOS, 
 if grep -q "closure_alphaJan" "$SCENARIOS" && [ ! -f inputConfigFiles/closure_alphaJan_mid.json ]; then
     python3 experiments/refit_2waves/make_alpha_closures.py || { echo "make_alpha_closures.py hibával leállt"; exit 1; }
 fi
+# a poszter nyitott+PPE closures fajlja (gitignored): ha hianyzik, itt keszul el
+if grep -q "noClosures_hospitalPPE" "$SCENARIOS" && [ ! -f inputConfigFiles/closureJun6_real_later3_delta_omicronBA2_earlier8_noClosures_hospitalPPE.json ]; then
+    python3 experiments/refit_2waves/make_poster_closures.py || { echo "make_poster_closures.py hibaval leallt"; exit 1; }
+fi
 RESULTS_ROOT=experiments/refit_2waves/results SCENARIOS_FILE="$SCENARIOS" ./experiments/hcw_interventions/run_scenarios.sh
