@@ -18,7 +18,8 @@ Design decisions (PanSim v2.0, see `docs/V2_DISEASE_MODEL.md`):
   2. Joint correlation structure:
      1-factor equicorrelated Gaussian copula across the 4 chronic conditions, calibrated
      so population-level P(CVD | diabetes) among 15+ residents matches Ulambayar et al.
-     (2023) EHIS 2019 Hungary (29.4%).
+     (2023) EHIS 2019 Hungary (20.4%: Table 1, 2019 column, 111 of 545; the table's 29.4% is a misprint,
+     as its components - heart attack 6.9%, stroke 5.9%, coronary disease 11.3% - sum to only 24.1%).
   3. Multimorbidity mapping:
      Default `dominant`: assigns the highest-risk present condition (priority 1,4,3,2 =
      DM > COPD > CKD > CVD), preserving 100% backward compatibility with PanSim's 5-class
@@ -233,8 +234,8 @@ def main():
                         help="EHIS 2019 prevalence targets CSV")
     parser.add_argument("--rho-cvd", type=float, default=0.50,
                         help="Within-CVD latent Gaussian correlation across angina/MI/stroke (default: 0.50)")
-    parser.add_argument("--target-cvd-given-dm", type=float, default=0.294,
-                        help="Target population P(CVD | diabetes) among 15+ residents (Ulambayar 2023: 0.294)")
+    parser.add_argument("--target-cvd-given-dm", type=float, default=0.204,
+                        help="Target population P(CVD | diabetes) among 15+ residents (Ulambayar 2023 EHIS 2019: 0.204 = 111/545; the 29.4%% printed in its Table 1 is a misprint)")
     parser.add_argument("--rho-cross", type=float, default=None,
                         help="Override between-condition Gaussian copula correlation instead of solving to target")
     parser.add_argument("--care-home-mult", type=float, default=1.25,
@@ -414,7 +415,7 @@ def main():
     tot_15p = sum(res_band_n[b] for b, _, _ in ADULT_BANDS)
     print("\n=== Epidemiological Cross-Checks (15+ Residents) ===")
     print(f"  Latent diabetes prevalence (15+): {100.0*dm_total_15p/tot_15p:.2f}% (n={dm_total_15p}; EHIS 2019 Hungary: 8.9%)")
-    print(f"  P(CVD | diabetes, 15+):           {cvd_given_dm:.2f}% (Ulambayar 2023 EHIS 2019 target: 29.4%)")
+    print(f"  P(CVD | diabetes, 15+):           {cvd_given_dm:.2f}% (target {100.0 * args.target_cvd_given_dm:.1f}%; Ulambayar 2023 EHIS 2019: 20.4%)")
     print(f"  P(CKD | diabetes, 70+):           {ckd_given_dm_70p:.2f}% (Ladanyi 2023 NHIFM claims >70y: 14.85% [under-recorded])")
     print(f"  Diabetes age share 60-69 / 70+:   {dm_share_60_69:.1f}% / {dm_share_70p:.1f}% (Ladanyi 2023 NHIFM claims: 34.1% / 36.1%)")
 

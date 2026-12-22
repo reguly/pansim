@@ -22,7 +22,7 @@ PanSim **v2.0.0** replaces the legacy v1.x COVID-19 disease engine and parameter
   - Side-effect-free `--infectionTrace` / `--episodeTrace` using stateless SplitMix64 infector attribution (verified byte-identical ON vs OFF).
 - **Memory & safety**:
   - Per-agent state footprint reduced to **`288 B`** (smaller than v1's `308 B`).
-  - Emits a startup warning to `stderr` if a loaded real population's `60+` or `71+` comorbidity prevalence differs markedly from the EHIS 2019 Szeged baseline (`31.7%`) that `progressions_grounded/` was solved for.
+  - Emits a startup warning to `stderr` if a loaded real population's `60+` or `71+` comorbidity prevalence differs markedly from the EHIS 2019 Szeged baseline (`35.7%`) that `progressions_grounded/` was solved for.
 
 ---
 
@@ -31,7 +31,7 @@ PanSim **v2.0.0** replaces the legacy v1.x COVID-19 disease engine and parameter
 All defaults live in `src/runtime/programOptions.cpp`, `include/simulation.h`, `include/immunization.h`, `include/policies/infectionPolicies.h`, `defaultargs.json`, and `INPUTS.md` (with preset copy in `inputConfigFiles/grounded_disease_args.json`).
 
 ### 2.1 Progression Matrices, Comorbidities & Sex (`inputConfigFiles/progressions_grounded/`, `parameters_grounded.json`)
-- **6 comorbidity classes (`0..5`)** aligned to Hungarian EHIS 2019 age/sex targets (`inputConfigFiles/ehis2019_comorbidity_targets.csv`, regenerated via `scripts/update_agents_comorbidities.py` using a Gaussian copula matched to Ulambayar 2023 $P(\text{CVD}\mid\text{DM})=29.4\%$):
+- **6 comorbidity classes (`0..5`)** aligned to Hungarian EHIS 2019 age/sex targets (`inputConfigFiles/ehis2019_comorbidity_targets.csv`, regenerated via `scripts/update_agents_comorbidities.py` using a Gaussian copula matched to Ulambayar 2023 $P(\text{CVD}\mid\text{DM})=20.4\%$, i.e. 111 of 545 in Table 1, 2019 column; the 29.4% printed in that table is a misprint, since its components (heart attack 6.9%, stroke 5.9%, coronary disease 11.3%) sum to only 24.1%. Szeged, ages 15+: class `5` 5,457 agents, any condition at 60+ `35.7%`):
   - `0` healthy, `1` diabetes, `2` CVD (CHD/MI + stroke), `3` CKD, `4` COPD, **`5` multimorbid ($\ge 2$ chronic conditions)**.
   - Hypertension is excluded due to strong age inversion in Williamson et al. (2020) (`HR 3.10` at 18–39 falling to `0.73` at 80+).
   - Odds-scale HRs (`hosp: 1.45/1.25/1.50/1.45/2.00`, `death: 1.75/1.35/2.00/1.60/2.40`) yield death-weighted total death HRs **`1.58` (DM), `1.31` (CVD), `1.67` (CKD), `1.54` (COPD), `2.13` (multimorbid)** — matching Williamson et al. (2020) CHD (`1.17`), DM/CKD/COPD, Li et al. (2022, *Neurol Sci*, 47 studies, $N=7.27\text{M}$) stroke-specific adjusted mortality (`1.30 [1.16–1.44]`), and Henkens et al. (2022) in-hospital ORs.

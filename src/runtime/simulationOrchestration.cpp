@@ -598,10 +598,10 @@ Simulation<PositionType,
             if (n60 >= 500) {
                 const double p60 = static_cast<double>(c60) / static_cast<double>(n60);
                 const double p71 = n71 > 0 ? static_cast<double>(c71) / static_cast<double>(n71) : p60;
-                if (std::abs(p60 - 0.317) > 0.10 || (n71 >= 200 && p71 < 0.05)) {
+                if (std::abs(p60 - 0.357) > 0.10 || (n71 >= 200 && p71 < 0.05)) {
                     std::cerr << "Warning: loaded population 60+ comorbidity prevalence ("
                               << (p60 * 100.0) << "%, 71+: " << (p71 * 100.0)
-                              << "%) differs substantially from the EHIS 2019 Szeged baseline (31.7%) "
+                              << "%) differs substantially from the EHIS 2019 Szeged baseline (35.7%) "
                                  "that progressions_grounded/ was solved for. Re-run "
                                  "scripts/generate_grounded_transitions.py --agents <file> to re-anchor age-band IHR/IFR.\n";
                 }

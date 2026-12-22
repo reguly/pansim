@@ -175,17 +175,17 @@
       "progressions": [
         {
           "name": "I5_h",
-          "chance": 0.0311985937,
+          "chance": 0.0311681883,
           "isBadProgression": true
         },
         {
           "name": "I6_h",
-          "chance": 0.0101499514,
+          "chance": 0.0101400595,
           "isBadProgression": true
         },
         {
           "name": "R",
-          "chance": 0.9586514549,
+          "chance": 0.9586917522,
           "isBadProgression": false
         }
       ]
@@ -222,17 +222,17 @@
       "progressions": [
         {
           "name": "I5_h",
-          "chance": 0.0311985937,
+          "chance": 0.0311681883,
           "isBadProgression": true
         },
         {
           "name": "I6_h",
-          "chance": 0.0101499514,
+          "chance": 0.0101400595,
           "isBadProgression": true
         },
         {
           "name": "R",
-          "chance": 0.9586514549,
+          "chance": 0.9586917522,
           "isBadProgression": false
         }
       ]
@@ -324,12 +324,12 @@
       "progressions": [
         {
           "name": "R_h",
-          "chance": 0.5612970269,
+          "chance": 0.5616871997,
           "isBadProgression": false
         },
         {
           "name": "D1",
-          "chance": 0.4387029731,
+          "chance": 0.4383128003,
           "isBadProgression": true
         }
       ]
