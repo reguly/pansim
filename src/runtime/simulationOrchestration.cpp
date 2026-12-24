@@ -584,70 +584,94 @@ Simulation<PositionType,
             data.acquireLocationTypes());
         if (result["numagents"].as<int>() == -1) {
             // Compare the loaded population with the one the progression matrices were solved
-            // against, band by band, using the record the generator writes into the config. The
-            // folder name says nothing about which population the matrices belong to.
+            // against, using the record the generator writes into the config. What matters is the
+            // expected burden, not the class mix alone: a population with the same comorbidity
+            // classes but a different share of men carries a materially different mortality.
             const auto& prov = data.acquireProgressionConfig().populationProvenance;
             if (prov.bands.empty()) {
-                if (result["progression"].as<std::string>().find("progressions_grounded") != std::string::npos) {
-                    std::cerr << "Note: " << result["progression"].as<std::string>()
-                              << " has no populationProvenance record, so PanSim cannot check that the "
-                                 "loaded population matches the one its healthy baselines were solved for. "
-                                 "Re-run scripts/generate_grounded_transitions.py to add one.\n";
-                }
-            } else if (!prov.bands.front().classShares.empty()) {
+                std::cerr << "Note: " << result["progression"].as<std::string>()
+                          << " has no populationProvenance record, so PanSim cannot check that the "
+                             "loaded population matches the one its healthy baselines were solved "
+                             "for. Re-run scripts/generate_grounded_transitions.py to add one.\n";
+            } else {
                 const bool skipTourists = result["disableTourists"].as<unsigned>() != 0;
-                const std::size_t numClasses = prov.bands.front().classShares.size();
-                std::vector<std::vector<std::size_t>> counts(prov.bands.size(), std::vector<std::size_t>(numClasses, 0));
-                std::vector<std::size_t> totals(prov.bands.size(), 0);
+                const std::size_t nBands = prov.bands.size();
+                std::vector<std::vector<std::size_t>> male(nBands), female(nBands);
+                std::vector<std::size_t> totals(nBands, 0);
+                for (std::size_t b = 0; b < nBands; ++b) {
+                    male[b].assign(prov.bands[b].classShares.size(), 0);
+                    female[b].assign(prov.bands[b].classShares.size(), 0);
+                }
                 for (const auto& person : data.acquireAgents().people) {
                     if (skipTourists && person.typeID == 9) { continue; }
-                    for (std::size_t b = 0; b < prov.bands.size(); ++b) {
+                    for (std::size_t b = 0; b < nBands; ++b) {
                         const auto& band = prov.bands[b];
                         if (band.age.size() < 2 || person.age < band.age[0] || person.age > band.age[1]) { continue; }
                         ++totals[b];
                         char* parseEnd = nullptr;
                         const long cls = std::strtol(person.preCond.c_str(), &parseEnd, 10);
                         if (parseEnd != person.preCond.c_str() && *parseEnd == '\0' && cls >= 0
-                            && static_cast<std::size_t>(cls) < numClasses) {
-                            ++counts[b][static_cast<std::size_t>(cls)];
+                            && static_cast<std::size_t>(cls) < male[b].size()) {
+                            (person.sex == "M" ? male : female)[b][static_cast<std::size_t>(cls)]++;
                         }
                         break;
                     }
                 }
-                // Worst band by total variation distance between the recorded and loaded class mix.
-                constexpr double tvdTolerance = 0.05;
+                // Worst band by relative difference in expected deaths per infection.
+                constexpr double burdenTolerance = 0.02;
                 constexpr std::size_t minBandSize = 200;
-                double worstTvd = 0.0;
+                double worstDiff = 0.0, worstLoaded = 0.0, worstRecorded = 0.0;
                 std::size_t worstBand = 0;
-                bool anyChecked = false;
-                for (std::size_t b = 0; b < prov.bands.size(); ++b) {
-                    if (totals[b] < minBandSize || prov.bands[b].classShares.size() != numClasses) { continue; }
-                    anyChecked = true;
-                    double tvd = 0.0;
-                    for (std::size_t c = 0; c < numClasses; ++c) {
-                        const double loaded = static_cast<double>(counts[b][c]) / static_cast<double>(totals[b]);
-                        tvd += std::abs(loaded - static_cast<double>(prov.bands[b].classShares[c]));
+                bool anyChecked = false, anyBurdenRecord = false;
+                for (std::size_t b = 0; b < nBands; ++b) {
+                    const auto& band = prov.bands[b];
+                    const std::size_t nClasses = band.classShares.size();
+                    if (totals[b] < minBandSize || nClasses == 0) { continue; }
+                    if (band.expectedIfr <= 0.0f || band.cellIfrM.size() != nClasses
+                        || band.cellIfrF.size() != nClasses) {
+                        continue;// older record without the expected-burden tables
                     }
-                    tvd *= 0.5;
-                    if (tvd > worstTvd) {
-                        worstTvd = tvd;
+                    anyBurdenRecord = true;
+                    anyChecked = true;
+                    double loadedIfr = 0.0;
+                    for (std::size_t c = 0; c < nClasses; ++c) {
+                        loadedIfr += static_cast<double>(male[b][c]) * static_cast<double>(band.cellIfrM[c]);
+                        loadedIfr += static_cast<double>(female[b][c]) * static_cast<double>(band.cellIfrF[c]);
+                    }
+                    loadedIfr /= static_cast<double>(totals[b]);
+                    const double recordedIfr = static_cast<double>(band.expectedIfr);
+                    const double diff = std::abs(loadedIfr - recordedIfr) / recordedIfr;
+                    if (diff > worstDiff) {
+                        worstDiff = diff;
                         worstBand = b;
+                        worstLoaded = loadedIfr;
+                        worstRecorded = recordedIfr;
                     }
                 }
-                if (anyChecked && worstTvd > tvdTolerance) {
+                if (anyChecked && anyBurdenRecord && worstDiff > burdenTolerance) {
                     const auto& band = prov.bands[worstBand];
-                    const double loadedComorb =
-                        1.0 - static_cast<double>(counts[worstBand][0]) / static_cast<double>(totals[worstBand]);
+                    const std::size_t nClasses = band.classShares.size();
+                    double loadedMale = 0.0, loadedComorb = 0.0;
+                    for (std::size_t c = 0; c < nClasses; ++c) {
+                        loadedMale += static_cast<double>(male[worstBand][c]);
+                        if (c > 0) { loadedComorb += static_cast<double>(male[worstBand][c] + female[worstBand][c]); }
+                    }
+                    loadedMale /= static_cast<double>(totals[worstBand]);
+                    loadedComorb /= static_cast<double>(totals[worstBand]);
                     const double recordedComorb =
                         band.classShares.empty() ? 0.0 : 1.0 - static_cast<double>(band.classShares[0]);
                     std::cerr << "Warning: the loaded population does not match the one these progression "
-                                 "matrices were solved for (" << prov.source << "). Largest difference in band "
-                              << band.band << ": " << (loadedComorb * 100.0) << "% of agents have a condition, "
-                              << "against " << (recordedComorb * 100.0)
-                              << "% in the record (total variation " << (worstTvd * 100.0)
-                              << "%, tolerance " << (tvdTolerance * 100.0) << "%). Age-band IHR/IFR targets will "
-                                 "not hold. Re-run scripts/generate_grounded_transitions.py --agents <file> "
-                                 "--out <dir> and point -P at <dir>.\n";
+                                 "matrices were solved for (" << prov.source << ", sha256 " << prov.sha256
+                              << "). Largest difference in band " << band.band << ": expected deaths per "
+                                 "infection " << (worstLoaded * 100.0) << "% against " << (worstRecorded * 100.0)
+                              << "% in the record (" << (worstDiff * 100.0) << "%, tolerance "
+                              << (burdenTolerance * 100.0) << "%); that band is " << (loadedComorb * 100.0)
+                              << "% comorbid and " << (loadedMale * 100.0) << "% male, against "
+                              << (recordedComorb * 100.0) << "% and "
+                              << (static_cast<double>(band.maleShare) * 100.0)
+                              << "% in the record. Age-band IHR/IFR targets will not hold. Re-run "
+                                 "scripts/generate_grounded_transitions.py --agents <file> --out <dir> "
+                                 "and point -P at <dir>.\n";
                 }
             }
         }

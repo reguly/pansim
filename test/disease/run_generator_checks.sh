@@ -38,8 +38,17 @@ def pop(n, comorb_frac, cond=None, sex=None, max_age=85):
         p["preCond"] = cond(i) if cond else ("0" if random.random() > comorb_frac else str(random.randint(1, 5)))
         people.append(p)
     return {"people": people}
-json.dump(pop(2000, 0.357), open(out + "/base.json", "w"))
-json.dump(pop(2000, 0.95), open(out + "/drift.json", "w"))
+json.dump(pop(3000, 0.357), open(out + "/base.json", "w"))
+json.dump(pop(3000, 0.95), open(out + "/drift.json", "w"))
+# Same comorbidity classes, fewer men: the class mix barely moves but expected deaths do.
+json.dump(pop(3000, 0.357, sex=lambda i: "M" if i % 10 < 3 else "F"), open(out + "/sex_skew.json", "w"))
+# A small shift from healthy into the multimorbid class (within any class-share tolerance).
+def shifted(i):
+    return "5" if i % 100 < 5 else ("0" if i % 3 else str(1 + i % 5))
+json.dump(pop(3000, 0.357, cond=shifted), open(out + "/small_shift.json", "w"))
+json.dump({"people": []}, open(out + "/empty.json", "w"))
+json.dump({"people": [{"age": 70, "sex": "M", "state": "S", "typeID": 1, "locations": []}]},
+          open(out + "/no_precond.json", "w"))
 json.dump(pop(2000, 0.357, cond=lambda i: "6" if i % 3 == 0 else "0"), open(out + "/bad_cond.json", "w"))
 json.dump(pop(2000, 0.357, sex=lambda i: "male" if i % 2 else "female"), open(out + "/bad_sex.json", "w"))
 PY
@@ -85,6 +94,23 @@ for case in bad_cond bad_sex; do
     fi
 done
 
+# --- Generator: an empty population and a missing preCond must stop, not traceback ---
+for case in empty no_precond; do
+    set +e
+    msg="$(python3 "${GEN}" --agents "${TMP_DIR}/${case}.json" --out "${TMP_DIR}/g_${case}" 2>&1)"
+    rc=$?
+    set -e
+    if [[ ${rc} -eq 0 ]]; then
+        bad "reject_${case}" "expected a non-zero exit, got 0"
+    elif grep -q "Traceback" <<<"${msg}"; then
+        bad "reject_${case}" "stopped with a Python traceback instead of a clear error"
+    elif ! grep -Fq "Error:" <<<"${msg}"; then
+        bad "reject_${case}" "expected a clear error, got: ${msg}"
+    else
+        ok "reject_${case}"
+    fi
+done
+
 # --- Generator: a valid population is accepted and records its own provenance ---
 set +e
 python3 "${GEN}" --agents "${TMP_DIR}/base.json" --out "${TMP_DIR}/m_base" >/dev/null 2>&1
@@ -102,13 +128,25 @@ bands = prov.get("bands", [])
 assert prov.get("sha256") == digest, "sha256 does not match the agents file"
 assert len(bands) == 7, f"expected 7 bands, got {len(bands)}"
 for b in bands:
-    assert abs(sum(b["classShares"]) - 1.0) < 1e-6, f"band {b['band']} class shares do not sum to 1"
+    assert abs(sum(b["classShares"]) - 1.0) < 1e-5, f"band {b['band']} class shares do not sum to 1"  # 6-dp rounding
 PY
     then
         ok "valid_population_records_provenance"
     else
         bad "valid_population_records_provenance" "provenance record missing or inconsistent"
     fi
+fi
+
+# --- Generator: the record names the file, not a machine-specific path ---
+if python3 - "${TMP_DIR}/m_base/transition_config.json" <<'PY2'
+import json, sys
+src = json.load(open(sys.argv[1])).get("populationProvenance", {}).get("source", "")
+assert src and "/" not in src and "\\" not in src, f"source should be a bare file name, got {src!r}"
+PY2
+then
+    ok "provenance_source_is_bare_name"
+else
+    bad "provenance_source_is_bare_name" "source carries a local path"
 fi
 
 # --- Startup check: only runs when a binary was given ---
@@ -143,7 +181,18 @@ if [[ -n "${BIN}" ]]; then
         fi
     done
 
-    # Without a record PanSim should say so rather than compare with a fixed baseline.
+    # A different sex mix, or a small shift into the multimorbid class, changes expected deaths
+    # even when the comorbidity classes look similar: both must be caught.
+    for case in sex_skew small_shift; do
+        run_sim "${TMP_DIR}/${case}.json" "${TMP_DIR}/m_base/transition_config.json" "${TMP_DIR}/${case}.err"
+        if grep -q "does not match" "${TMP_DIR}/${case}.err"; then
+            ok "warns_for_${case}"
+        else
+            bad "warns_for_${case}" "no warning although expected deaths differ"
+        fi
+    done
+
+    # Without a record PanSim should say so whatever the directory is called.
     cp -r "${TMP_DIR}/m_base" "${TMP_DIR}/progressions_grounded_noprov"
     python3 - "${TMP_DIR}/progressions_grounded_noprov/transition_config.json" <<'PY'
 import json, sys
@@ -151,12 +200,15 @@ cfg = json.load(open(sys.argv[1]))
 cfg.pop("populationProvenance", None)
 json.dump(cfg, open(sys.argv[1], "w"), indent=2)
 PY
-    run_sim "${TMP_DIR}/base.json" "${TMP_DIR}/progressions_grounded_noprov/transition_config.json" "${TMP_DIR}/norec.err"
-    if grep -q "has no populationProvenance" "${TMP_DIR}/norec.err"; then
-        ok "note_when_record_missing"
-    else
-        bad "note_when_record_missing" "expected a note that the match cannot be checked"
-    fi
+    cp -r "${TMP_DIR}/progressions_grounded_noprov" "${TMP_DIR}/unrelated_name"
+    for dir in progressions_grounded_noprov unrelated_name; do
+        run_sim "${TMP_DIR}/base.json" "${TMP_DIR}/${dir}/transition_config.json" "${TMP_DIR}/norec_${dir}.err"
+        if grep -q "has no populationProvenance" "${TMP_DIR}/norec_${dir}.err"; then
+            ok "note_when_record_missing_${dir}"
+        else
+            bad "note_when_record_missing_${dir}" "expected a note that the match cannot be checked"
+        fi
+    done
 fi
 
 echo "generator checks: ${PASS} passed, ${FAIL} failed"

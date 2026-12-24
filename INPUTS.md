@@ -213,6 +213,7 @@ Header: [parametersFormat.h](include/IO/inputFormats/parametersFormat.h#L6)
 Notes:
 
 - `preCondition[].ID` is used later by progression configuration and by agents.
+- `populationProvenance` is optional and written by `scripts/generate_grounded_transitions.py`. It records the population the healthy baselines were solved against, including the expected IHR/IFR per comorbidity class and sex. When a real population is loaded, PanSim works out that population's expected deaths per infection from these cells and warns if any age band differs from the record by more than 2%; a config without the record gets a note that the match cannot be checked.
 - `age` ranges drive metadata-derived symptom, transmission, and optional `susceptibility` (default `1.0`) scaling.
 - `sex[].hospitalization`, `sex[].icu`, and `sex[].death` are optional stage-specific multipliers (when omitted, `hospitalization` and `death` fall back to `symptoms`, and `icu` defaults to `1.0`).
 
@@ -236,6 +237,23 @@ Header: [progressionConfigFormat.h](include/IO/inputFormats/progressionConfigFor
       "preCond": "none"
     }
   ],
+  "populationProvenance": {
+    "source": "agents1.json",
+    "sha256": "...",
+    "residents": 178746,
+    "bands": [
+      {
+        "band": "60-69",
+        "age": [60, 69],
+        "residents": 20242,
+        "maleShare": 0.502371,
+        "classShares": [0.72, 0.106, 0.052, 0.009, 0.021, 0.09],
+        "expectedIhr": 0.087829,
+        "expectedIfr": 0.015475,
+        "cellIhrM": [], "cellIhrF": [], "cellIfrM": [], "cellIfrF": []
+      }
+    ]
+  },
   "states": [
     {
       "stateName": "I1",
@@ -399,7 +417,7 @@ Notes:
 
 - `typeID` must exist in `agentTypes.json`.
 - every `locations[].locID` must exist in `locations.json`
-- every agent must provide all required location types implied by its `typeID`, or initialization emits a missing-location-type warning in [agentsListRuntime.cpp](src/runtime/agentsListRuntime.cpp#L145)
+- every agent must provide a location for each location type its `typeID` implies, including the public space (type 1), home, hospital and doctor, even when its schedule never names them: the movement code sends agents to their public place for short gaps between activities. Initialization stops with a missing-location-type error in [agentsListRuntime.cpp](src/runtime/agentsListRuntime.cpp#L145); before PanSim v2.0.0 this was only printed and the run then crashed part-way through
 - the current formal decoded schema does not declare a JSON `diagnosed` field even though runtime agent initialization uses `person.diagnosed`; if you rely on diagnosed-at-start behavior, verify against your current input files and runtime expectations
 
 ## 8. Closure Rules JSON
