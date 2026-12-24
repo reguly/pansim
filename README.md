@@ -22,6 +22,8 @@ Details about the format and contents in input json files are discussed [here](i
 |  -a| --agents                  | Agents file, for all person in the experiment. (default: inputRealExample/agents.json)
 |  -A| --agentTypes              | List and schedule of all type fo agents. (default: inputConfigFiles/agentTypes.json)
 |  -l| --locations               | List of all locations in the simulation. (default: inputRealExample/locations.json)
+|    | --savePopulation          | Write the agents and locations that were read to this binary file, which loads faster (default: "")
+|    | --population              | Binary population file from --savePopulation, read in place of the agents and locations files (default: "")
 |  -L| --locationTypes           | List of all type of locations (default: inputConfigFiles/locationTypes.json)
 |  -p| --parameters              | List of all general parameters for the simulation except the progression data. (default: `inputConfigFiles/parameters_grounded.json`)
 |  -c| --configRandom            | Config file for random initialization. (default: inputConfigFiles/configRandom.json)
