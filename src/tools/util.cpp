@@ -1,5 +1,7 @@
 #include "util.h"
 #include "timing.h"
+#include <algorithm>
+#include <vector>
 
 #if THRUST_DEVICE_SYSTEM == THRUST_DEVICE_SYSTEM_CUDA && defined(ATOMICS)
 int Util::needAgentsSortedByLocation = 0;
@@ -11,6 +13,14 @@ thrust::device_vector<unsigned> Util::reduced_keys;
 thrust::device_vector<float> Util::reduced_values_float;
 thrust::device_vector<unsigned> Util::reduced_values_unsigned;
 
+#if THRUST_DEVICE_SYSTEM == THRUST_DEVICE_SYSTEM_OMP
+namespace {
+// Working memory of the sort, kept between the steps of the simulation.
+thrust::device_vector<unsigned> sortKeys, sortValues;
+std::vector<unsigned> sortCounts;
+}// namespace
+#endif
+
 void Util::releaseBuffers() {
     reduced_keys.clear();
     reduced_keys.shrink_to_fit();
@@ -18,6 +28,10 @@ void Util::releaseBuffers() {
     reduced_values_float.shrink_to_fit();
     reduced_values_unsigned.clear();
     reduced_values_unsigned.shrink_to_fit();
+#if THRUST_DEVICE_SYSTEM == THRUST_DEVICE_SYSTEM_OMP
+    thrust::device_vector<unsigned>().swap(sortKeys);
+    thrust::device_vector<unsigned>().swap(sortValues);
+#endif
 }
 
 template <>
@@ -75,6 +89,57 @@ void extractOffsets(unsigned* locOfAgents, unsigned* locationListOffsets, unsign
     cudaDeviceSynchronize();
 #endif
 }
+#if THRUST_DEVICE_SYSTEM == THRUST_DEVICE_SYSTEM_OMP
+namespace {
+// Same result as thrust::stable_sort_by_key for keys up to maxKey: counts the keys by 12 bits at a time, lowest bits first.
+void sortByLocation(thrust::device_vector<unsigned>& keys, thrust::device_vector<unsigned>& values, unsigned maxKey) {
+    constexpr unsigned kBits = 12, kBuckets = 1U << kBits;
+    const std::size_t n = keys.size();
+    sortKeys.resize(n);
+    sortValues.resize(n);
+    const std::size_t parts = omp_get_max_threads();
+    sortCounts.resize(parts * kBuckets);
+    bool swapped = false;
+    for (unsigned shift = 0; shift < 32 && (maxKey >> shift) > 0; shift += kBits) {
+        const unsigned *k = thrust::raw_pointer_cast(keys.data()), *v = thrust::raw_pointer_cast(values.data());
+        unsigned *k2 = thrust::raw_pointer_cast(sortKeys.data()), *v2 = thrust::raw_pointer_cast(sortValues.data());
+#pragma omp parallel for schedule(static, 1)
+        for (std::size_t p = 0; p < parts; ++p) {
+            unsigned* c = &sortCounts[p * kBuckets];
+            std::fill(c, c + kBuckets, 0U);
+            for (std::size_t i = n * p / parts; i < n * (p + 1) / parts; ++i) { ++c[(k[i] >> shift) & (kBuckets - 1)]; }
+        }
+        unsigned sum = 0;
+        for (unsigned b = 0; b < kBuckets; ++b) {
+            for (std::size_t p = 0; p < parts; ++p) {
+                const unsigned c = sortCounts[p * kBuckets + b];
+                sortCounts[p * kBuckets + b] = sum;
+                sum += c;
+            }
+        }
+#pragma omp parallel for schedule(static, 1)
+        for (std::size_t p = 0; p < parts; ++p) {
+            std::vector<unsigned> c(sortCounts.begin() + p * kBuckets, sortCounts.begin() + (p + 1) * kBuckets);
+            for (std::size_t i = n * p / parts; i < n * (p + 1) / parts; ++i) {
+                const unsigned to = c[(k[i] >> shift) & (kBuckets - 1)]++;
+                k2[to] = k[i];
+                v2[to] = v[i];
+            }
+        }
+        keys.swap(sortKeys);
+        values.swap(sortValues);
+        swapped = !swapped;
+    }
+    if (swapped) {// pointers that callers hold stay valid
+        keys.swap(sortKeys);
+        values.swap(sortValues);
+        thrust::copy(sortKeys.begin(), sortKeys.end(), keys.begin());
+        thrust::copy(sortValues.begin(), sortValues.end(), values.begin());
+    }
+}
+}// namespace
+#endif
+
 void Util::updatePerLocationAgentLists(const thrust::device_vector<unsigned>& locationOfAgents,
     thrust::device_vector<unsigned>& locationIdsOfAgents,
     thrust::device_vector<unsigned>& locationAgentList,
@@ -89,7 +154,11 @@ void Util::updatePerLocationAgentLists(const thrust::device_vector<unsigned>& lo
     // location
     if (Util::needAgentsSortedByLocation) {
         BEGIN_PROFILING("sort")
+#if THRUST_DEVICE_SYSTEM == THRUST_DEVICE_SYSTEM_OMP
+        sortByLocation(locationIdsOfAgents, locationAgentList, static_cast<unsigned>(locationListOffsets.size()));
+#else
         thrust::stable_sort_by_key(locationIdsOfAgents.begin(), locationIdsOfAgents.end(), locationAgentList.begin());
+#endif
         END_PROFILING("sort")
     }
 #if (THRUST_DEVICE_SYSTEM == THRUST_DEVICE_SYSTEM_CUDA)
