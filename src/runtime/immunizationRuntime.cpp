@@ -219,7 +219,7 @@ void Immunization<Simulation>::initCategories() {
     float cat0_lvl = vaccinationGroupLevel[0];
     auto cat_healthworker = [locationOffsetPtr, possibleTypesPtr, possibleLocationsPtr, locationTypePtr, cat0_lvl] HD(
                                 unsigned id) -> thrust::pair<bool, float> {
-        for (unsigned idx = locationOffsetPtr[id]; idx < locationOffsetPtr[id + 1]; idx++) {
+        for (unsigned long idx = locationOffsetPtr[id]; idx < locationOffsetPtr[id + 1]; idx++) {
             if (possibleTypesPtr[idx] == 4 &&
                 (locationTypePtr[possibleLocationsPtr[idx]] == 12 || locationTypePtr[possibleLocationsPtr[idx]] == 14)) {
                 return thrust::make_pair(true, cat0_lvl);
@@ -231,7 +231,7 @@ void Immunization<Simulation>::initCategories() {
     float cat1_lvl = vaccinationGroupLevel[1];
     auto cat_nursery = [locationOffsetPtr, possibleTypesPtr, locationTypePtr, possibleLocationsPtr, cat1_lvl] HD(
                            unsigned id) -> thrust::pair<bool, float> {
-        for (unsigned idx = locationOffsetPtr[id]; idx < locationOffsetPtr[id + 1]; idx++) {
+        for (unsigned long idx = locationOffsetPtr[id]; idx < locationOffsetPtr[id + 1]; idx++) {
             if ((possibleTypesPtr[idx] == 4 || possibleTypesPtr[idx] == 2) &&
                 locationTypePtr[possibleLocationsPtr[idx]] == 22) {
                 return thrust::make_pair(true, cat1_lvl);
@@ -268,7 +268,7 @@ void Immunization<Simulation>::initCategories() {
     float cat5_lvl = vaccinationGroupLevel[5];
     auto cat_essential = [locationOffsetPtr, possibleTypesPtr, essentialPtr, possibleLocationsPtr, cat5_lvl] HD(
                              unsigned id) -> thrust::pair<bool, float> {
-        for (unsigned idx = locationOffsetPtr[id]; idx < locationOffsetPtr[id + 1]; idx++) {
+        for (unsigned long idx = locationOffsetPtr[id]; idx < locationOffsetPtr[id + 1]; idx++) {
             if (possibleTypesPtr[idx] == 4 && essentialPtr[possibleLocationsPtr[idx]] == 1) {
                 return thrust::make_pair(true, cat5_lvl);
             }
@@ -279,7 +279,7 @@ void Immunization<Simulation>::initCategories() {
     float cat6_lvl = vaccinationGroupLevel[6];
     auto cat_school = [locationOffsetPtr, possibleTypesPtr, locationTypePtr, possibleLocationsPtr, cat6_lvl] HD(
                           unsigned id) -> thrust::pair<bool, float> {
-        for (unsigned idx = locationOffsetPtr[id]; idx < locationOffsetPtr[id + 1]; idx++) {
+        for (unsigned long idx = locationOffsetPtr[id]; idx < locationOffsetPtr[id + 1]; idx++) {
             if (possibleTypesPtr[idx] == 4 && locationTypePtr[possibleLocationsPtr[idx]] == 3) {
                 return thrust::make_pair(true, cat6_lvl);
             }

@@ -50,7 +50,7 @@ public:
     thrust::device_vector<unsigned long> locationOffset;
     // longer, every agents' every locations, indexed by the offset
     thrust::device_vector<unsigned> possibleLocations;
-    thrust::device_vector<unsigned> possibleTypes;
+    thrust::device_vector<uint8_t> possibleTypes;
 
     thrust::tuple<unsigned, unsigned, unsigned> getQuarantineStats(unsigned timestamp) {
         thrust::tuple<unsigned, unsigned, unsigned> res = thrust::transform_reduce(

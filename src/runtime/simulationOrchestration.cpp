@@ -421,7 +421,7 @@ void Simulation<PositionType,
     auto* possibleLocationsPtr = thrust::raw_pointer_cast(agents->possibleLocations.data());
     auto healthworker = [locationOffsetPtr, possibleTypesPtr, possibleLocationsPtr, locationTypePtr] HD(
                             unsigned id) -> bool {
-        for (unsigned idx = locationOffsetPtr[id]; idx < locationOffsetPtr[id + 1]; idx++) {
+        for (unsigned long idx = locationOffsetPtr[id]; idx < locationOffsetPtr[id + 1]; idx++) {
             if (possibleTypesPtr[idx] == 4 &&
                 (locationTypePtr[possibleLocationsPtr[idx]] == 12 || locationTypePtr[possibleLocationsPtr[idx]] == 14)) {
                 return true;

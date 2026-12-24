@@ -163,7 +163,7 @@ void testItem7FindActualLocationForType() {
     constexpr unsigned kHome = 2, kSchool = 3, kWork = 4, kClassroom = 33;
     unsigned long offsets[2] = { 0, 5 };
     unsigned locs[5] = { 100, 200, 201, 300, 301 };
-    unsigned types[5] = { kHome, kWork, kWork, kClassroom, kClassroom };
+    uint8_t types[5] = { kHome, kWork, kWork, kClassroom, kClassroom };
 
     // With workType = kWork, looking up kWork always returns the first workplace (200).
     bool workAlwaysFirst = true;

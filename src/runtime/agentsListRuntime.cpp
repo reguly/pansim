@@ -256,8 +256,7 @@ void AgentList<PPState, AgentMeta, Location>::initAgents(
     std::size_t e = 0;
     for (auto& c : in.lists) {
         thrust::copy(c.location.begin(), c.location.end(), possibleLocations.begin() + e);
-        thrust::host_vector<unsigned> t(c.type.begin(), c.type.end());
-        thrust::copy(t.begin(), t.end(), possibleTypes.begin() + e);
+        thrust::copy(c.type.begin(), c.type.end(), possibleTypes.begin() + e);
         e += c.location.size();
         c = population::ListChunk();
     }

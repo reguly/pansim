@@ -198,7 +198,7 @@ public:
         // each agent's home
         thrust::host_vector<unsigned long> offsets(realThis->agents->locationOffset);
         thrust::host_vector<unsigned> possible(realThis->agents->possibleLocations);
-        thrust::host_vector<unsigned> types(realThis->agents->possibleTypes);
+        thrust::host_vector<uint8_t> types(realThis->agents->possibleTypes);
         const std::size_t numAgents = realThis->agents->location.size();
         thrust::host_vector<uint64_t> agentScope(numAgents, 0);
         for (std::size_t a = 0; a < numAgents; a++)
