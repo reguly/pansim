@@ -23,6 +23,27 @@ namespace parser {
             END_MEMBER_DECLARATIONS();
         };
 
+        // Written by scripts/generate_grounded_transitions.py: the population the healthy
+        // baselines were solved against. Optional, so hand-written and legacy configs still load.
+        struct PopulationBand : public jsond::JSONDecodable<PopulationBand> {
+            BEGIN_MEMBER_DECLARATIONS();
+            DECODABLE_MEMBER(std::string, band);
+            DECODABLE_MEMBER(std::vector<int>, age);
+            DECODABLE_MEMBER(int, residents);
+            DECODABLE_MEMBER(float, maleShare);
+            DECODABLE_MEMBER(std::vector<float>, classShares);
+            END_MEMBER_DECLARATIONS();
+        };
+
+        struct PopulationProvenance : public jsond::JSONDecodable<PopulationProvenance> {
+            BEGIN_MEMBER_DECLARATIONS();
+            DECODABLE_OPTIONAL_MEMBER(std::string, source, "");
+            DECODABLE_OPTIONAL_MEMBER(std::string, sha256, "");
+            DECODABLE_OPTIONAL_MEMBER(int, residents, 0);
+            DECODABLE_OPTIONAL_MEMBER(std::vector<PopulationBand>, bands, {});
+            END_MEMBER_DECLARATIONS();
+        };
+
         struct SingleState : public jsond::JSONDecodable<SingleState> {
             BEGIN_MEMBER_DECLARATIONS();
             DECODABLE_MEMBER(std::string, stateName);
@@ -35,6 +56,7 @@ namespace parser {
 
         BEGIN_MEMBER_DECLARATIONS();
         DECODABLE_MEMBER(StateInformation, stateInformation);
+        DECODABLE_OPTIONAL_MEMBER(PopulationProvenance, populationProvenance, {});
         DECODABLE_MEMBER(std::vector<ProgressionFile>, transitionMatrices);
         DECODABLE_MEMBER(std::vector<SingleState>, states);
         END_MEMBER_DECLARATIONS();

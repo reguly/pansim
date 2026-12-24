@@ -22,7 +22,7 @@ PanSim **v2.0.0** replaces the legacy v1.x COVID-19 disease engine and parameter
   - Side-effect-free `--infectionTrace` / `--episodeTrace` using stateless SplitMix64 infector attribution (verified byte-identical ON vs OFF).
 - **Memory & safety**:
   - Per-agent state footprint reduced to **`288 B`** (smaller than v1's `308 B`).
-  - Emits a startup warning to `stderr` if a loaded real population's `60+` or `71+` comorbidity prevalence differs markedly from the EHIS 2019 Szeged baseline (`35.7%`) that `progressions_grounded/` was solved for.
+  - Emits a startup warning to `stderr` if a loaded real population's comorbidity-class mix differs from the `populationProvenance` record written into `transition_config.json` by `scripts/generate_grounded_transitions.py` (per age band, total variation above `5%`), whatever the progression directory is called. Configs without that record get a note saying the match cannot be checked.
 
 ---
 
@@ -39,7 +39,7 @@ All defaults live in `src/runtime/programOptions.cpp`, `include/simulation.h`, `
 - **Sex scaling**: `M/F = 1.24 hosp × 1.21 ICU × 1.10 death` $\rightarrow$ standardized per-infection M/F IFR **`1.650`** (above Williamson's population-level `1.59 [1.53–1.65]`).
 - **Asymptomatic share (`P_ASYMPT`)**: Wang et al. (2023) age curve (`38%` for `0–14`, `36%` for `15–29`, `30%` for `30–59`, `22%` for `60–69`, `16%` for `70–79`, `12%` for `80+`; ~`29%` all-ages). Choosing Wang's age regression over its pooled mean (`44.1%`) is a deliberate modelling choice that strongly interacts with `--quarantinePolicy 3` (see Sec. 4).
 - **Hospital ward stay (`I5_h`)**: Tobin et al. (2023) Omicron/Delta ward ratio (`0.60×`: `8.17 d` WT vs `4.34 d` BA.1 at `30–59`, `20.72 d` WT at `80+`).
-- **Re-anchoring to other populations**: `progressions_grounded/` (42 matrices) solves healthy baselines against Szeged's EHIS 2019 comorbidity distribution to hit seroprevalence-anchored age-band `IHR` (`0.082%` → `30.35%`) and `IFR` (`0.0004%` → `15.50%`). For any other population file, re-run `scripts/generate_grounded_transitions.py --agents <agents.json>`.
+- **Re-anchoring to other populations**: `progressions_grounded/` (42 matrices) solves healthy baselines against Szeged's EHIS 2019 comorbidity distribution to hit seroprevalence-anchored age-band `IHR` (`0.082%` → `30.35%`) and `IFR` (`0.0004%` → `15.50%`). For any other population file, re-run `scripts/generate_grounded_transitions.py --agents <agents.json> --out <dir>` and point `-P` at `<dir>`. Each run records the population it was solved against (`populationProvenance` in `transition_config.json`), and PanSim warns at startup when the loaded population does not match it.
 
 ### 2.2 Variant Severity, Transmissibility & Immunity Defaults (`WT, Alpha, Delta, BA.1, BA.2, BA.5, XBB/JN.1`)
 - **Infectiousness multipliers**: `1.0, 1.5, 1.9, 2.0, 2.5, 3.0, 3.0`.
@@ -111,5 +111,8 @@ python3 test/disease/verify_disease_model.py ./build_gpu/panSim
 
 # Regenerate EHIS 2019 comorbidities or re-anchor progression matrices for a custom population
 python3 scripts/update_agents_comorbidities.py --input <agents.json> --output <agents_out.json>
-python3 scripts/generate_grounded_transitions.py --agents <agents_out.json> --out inputConfigFiles/progressions_grounded
+python3 scripts/generate_grounded_transitions.py --agents <agents_out.json> --out inputConfigFiles/progressions_grounded_<population>
+# then run with -P inputConfigFiles/progressions_grounded_<population>/transition_config.json
+# (a separate directory keeps the repository's Szeged matrices intact; PanSim compares the loaded
+#  population with the populationProvenance record each directory carries)
 ```

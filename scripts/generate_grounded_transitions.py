@@ -18,8 +18,10 @@ Literature-grounded progression matrix generator for PanSim v2.0 (see `docs/V2_D
 """
 
 import argparse
+import hashlib
 import json
 import os
+import sys
 from collections import defaultdict
 from pathlib import Path
 
@@ -141,6 +143,22 @@ SZEGED_AGENTS1_WEIGHTS = {
     "80+":  {"0": 0.5796900300717095, "1": 0.09796437659033079, "2": 0.12919269026139255,
               "3": 0.0260235947258848, "4": 0.03261623872310895, "5": 0.13451306962757345},
 }
+DEFAULT_AGENTS = "inputRealExample/agents1.json"
+SZEGED_AGENTS1_SHA256 = "f8f976fe340d1478291c5eafd8138b945467ffeebc5b9d7128800959ba1dbb4f"
+SZEGED_AGENTS1_RESIDENTS = {
+    "0-4": 6832, "5-14": 14885, "15-29": 39406, "30-59": 75421,
+    "60-69": 20242, "70-79": 13314, "80+": 8646,
+}
+
+
+def sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
 SZEGED_AGENTS1_MALE_SHARE = {
     "0-4":  0.4966334894613583,
     "5-14": 0.49190460194827007,
@@ -161,11 +179,21 @@ def odds_scale(p: float, hr: float) -> float:
 
 
 def measure_population_weights(agents_path: Path, skip_tourists: bool = True):
+    """Measure per-band comorbidity-class shares and male share.
+
+    Rejects values PanSim itself would reject, so a malformed population cannot silently
+    produce matrices anchored to weights that do not sum to 1 (preCond outside 0..5) or to a
+    male share of 0 (sex spelled other than "M"/"F").
+    """
     with open(agents_path) as f:
         data = json.load(f)
     people = data["people"] if "people" in data else data
+    valid_classes = {str(c) for c in range(NUM_PRECOND_CLASSES)}
     counts = defaultdict(lambda: defaultdict(int))
     sex_counts = defaultdict(lambda: defaultdict(int))
+    bad_cond = defaultdict(int)
+    bad_sex = defaultdict(int)
+    out_of_band = 0
     for p in people:
         if skip_tourists and p.get("typeID") == 9:
             continue
@@ -176,21 +204,61 @@ def measure_population_weights(agents_path: Path, skip_tourists: bool = True):
                 band = name
                 break
         if band is None:
+            out_of_band += 1
             continue
-        counts[band][str(p["preCond"])] += 1
-        sex_counts[band][str(p["sex"])] += 1
+        cond = str(p["preCond"])
+        sex = str(p["sex"])
+        if cond not in valid_classes:
+            bad_cond[cond] += 1
+        if sex not in ("M", "F"):
+            bad_sex[sex] += 1
+        counts[band][cond] += 1
+        sex_counts[band][sex] += 1
+
+    problems = []
+    if bad_cond:
+        listed = ", ".join(f"{v!r} ({n} agents)" for v, n in sorted(bad_cond.items())[:5])
+        problems.append(f"preCond values outside 0..{NUM_PRECOND_CLASSES - 1}: {listed}")
+    if bad_sex:
+        listed = ", ".join(f"{v!r} ({n} agents)" for v, n in sorted(bad_sex.items())[:5])
+        problems.append(f"sex values other than 'M'/'F': {listed}")
+    if problems:
+        raise SystemExit(
+            f"Error: {agents_path} contains values PanSim would reject:\n  - "
+            + "\n  - ".join(problems)
+            + "\nFix the population; these agents would otherwise be counted in the band total but in no class."
+        )
+    if out_of_band:
+        print(f"Warning: {out_of_band} agents fall outside the age bands 0..200 and were ignored.", file=sys.stderr)
 
     weights = {}
     male_share = {}
+    residents = {}
+    empty_bands = []
     for name, _, _ in AGE_BANDS:
         tot = sum(counts[name].values())
+        residents[name] = tot
         if tot == 0:
+            empty_bands.append(name)
             weights[name] = {str(c): (1.0 if c == 0 else 0.0) for c in range(NUM_PRECOND_CLASSES)}
             male_share[name] = 0.5
         else:
             weights[name] = {str(c): counts[name][str(c)] / tot for c in range(NUM_PRECOND_CLASSES)}
             male_share[name] = sex_counts[name]["M"] / tot
-    return weights, male_share
+            total_weight = sum(weights[name].values())
+            if abs(total_weight - 1.0) > 1e-9:
+                raise SystemExit(
+                    f"Error: band {name} class shares sum to {total_weight:.6f}, not 1.0 "
+                    f"(from {agents_path}). This should not happen after validation; please report it."
+                )
+    if empty_bands:
+        print(
+            "Warning: age bands with no residents, assumed 100% healthy and 50% male: "
+            + ", ".join(empty_bands)
+            + ". Their matrices are not anchored to this population.",
+            file=sys.stderr,
+        )
+    return weights, male_share, residents
 
 
 def solve_healthy_baseline(target_prob: float, band_weights: dict, hr_map: dict,
@@ -393,9 +461,10 @@ def build_state_list(band_name: str, precond: str, p_asym: float, h_cond: float,
 
 def main():
     parser = argparse.ArgumentParser(description="Generate grounded PanSim progression matrices")
-    parser.add_argument("--agents", default="inputRealExample/agents1.json",
-                        help="Synthetic population file used to compute band precondition prevalences "
-                             "(falls back to embedded Szeged agents1.json weights if absent)")
+    parser.add_argument("--agents", default=None,
+                        help=f"Synthetic population file used to compute band precondition prevalences "
+                             f"(default: {DEFAULT_AGENTS}, which falls back to the embedded Szeged weights "
+                             f"when absent; an explicitly given path must exist)")
     parser.add_argument("--use-embedded-weights", action="store_true",
                         help="Use embedded Szeged agents1.json prevalence weights without reading --agents")
     parser.add_argument("--out", default="inputConfigFiles/progressions_grounded",
@@ -410,15 +479,31 @@ def main():
 
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
-    agents_path = Path(args.agents)
+    agents_path = Path(args.agents) if args.agents is not None else Path(DEFAULT_AGENTS)
+    explicit_agents = args.agents is not None
+    if explicit_agents and args.use_embedded_weights:
+        raise SystemExit("Error: --agents and --use-embedded-weights are mutually exclusive.")
+    if explicit_agents and not agents_path.exists():
+        raise SystemExit(
+            f"Error: --agents {agents_path} does not exist. Pass an existing population, "
+            "or --use-embedded-weights to anchor to the built-in Szeged weights on purpose."
+        )
+    provenance_source = str(agents_path)
+    provenance_sha = ""
     if args.use_embedded_weights or not agents_path.exists():
         if not args.use_embedded_weights:
-            print(f"Note: {agents_path} not found; using embedded Szeged agents1.json prevalence weights "
-                  "(sha256 f8f976fe340d1478...).")
+            print(f"Note: default {agents_path} not found; using embedded Szeged agents1.json prevalence "
+                  f"weights (sha256 {SZEGED_AGENTS1_SHA256[:16]}...).")
         weights = SZEGED_AGENTS1_WEIGHTS
         male_share = SZEGED_AGENTS1_MALE_SHARE
+        residents = SZEGED_AGENTS1_RESIDENTS
+        # The embedded weights were measured from exactly this file, so the record names the
+        # population, not how it was read: both routes describe the same population identically.
+        provenance_source = DEFAULT_AGENTS
+        provenance_sha = SZEGED_AGENTS1_SHA256
     else:
-        weights, male_share = measure_population_weights(agents_path, skip_tourists=True)
+        weights, male_share, residents = measure_population_weights(agents_path, skip_tourists=True)
+        provenance_sha = sha256_file(agents_path)
 
     transition_matrices_index = []
     print(f"{'Band':<7} {'PopComorb':>9} {'TargetIHR':>10} {'AchievIHR':>10} {'TargetIFR':>10} {'AchievIFR':>10} {'HealthyH':>9} {'HealthyMu':>9}")
@@ -477,6 +562,21 @@ def main():
             "nonCOVIDDeadState": "D2",
             "susceptibleStates": ["S"],
             "infectedStates": ["E", "I1", "I2", "I3", "I4", "I5_h", "I6_h"],
+        },
+        "populationProvenance": {
+            "source": provenance_source,
+            "sha256": provenance_sha,
+            "residents": sum(residents[b] for b, _, _ in AGE_BANDS),
+            "bands": [
+                {
+                    "band": band_name,
+                    "age": [age_lo, age_hi],
+                    "residents": residents[band_name],
+                    "maleShare": round(male_share[band_name], 6),
+                    "classShares": [round(weights[band_name][str(c)], 6) for c in range(NUM_PRECOND_CLASSES)],
+                }
+                for band_name, age_lo, age_hi in AGE_BANDS
+            ],
         },
         "transitionMatrices": transition_matrices_index,
         "states": [

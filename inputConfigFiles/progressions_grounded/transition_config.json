@@ -29,6 +29,132 @@
       "I6_h"
     ]
   },
+  "populationProvenance": {
+    "source": "inputRealExample/agents1.json",
+    "sha256": "f8f976fe340d1478291c5eafd8138b945467ffeebc5b9d7128800959ba1dbb4f",
+    "residents": 178746,
+    "bands": [
+      {
+        "band": "0-4",
+        "age": [
+          0,
+          4
+        ],
+        "residents": 6832,
+        "maleShare": 0.496633,
+        "classShares": [
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "band": "5-14",
+        "age": [
+          5,
+          14
+        ],
+        "residents": 14885,
+        "maleShare": 0.491905,
+        "classShares": [
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "band": "15-29",
+        "age": [
+          15,
+          29
+        ],
+        "residents": 39406,
+        "maleShare": 0.498147,
+        "classShares": [
+          0.970284,
+          0.012638,
+          0.0017,
+          0.003781,
+          0.009745,
+          0.001853
+        ]
+      },
+      {
+        "band": "30-59",
+        "age": [
+          30,
+          59
+        ],
+        "residents": 75421,
+        "maleShare": 0.500882,
+        "classShares": [
+          0.89076,
+          0.040334,
+          0.015964,
+          0.012119,
+          0.025086,
+          0.015738
+        ]
+      },
+      {
+        "band": "60-69",
+        "age": [
+          60,
+          69
+        ],
+        "residents": 20242,
+        "maleShare": 0.502371,
+        "classShares": [
+          0.687531,
+          0.124148,
+          0.067335,
+          0.016797,
+          0.03137,
+          0.072819
+        ]
+      },
+      {
+        "band": "70-79",
+        "age": [
+          70,
+          79
+        ],
+        "residents": 13314,
+        "maleShare": 0.495193,
+        "classShares": [
+          0.61717,
+          0.105002,
+          0.109809,
+          0.021782,
+          0.029067,
+          0.11717
+        ]
+      },
+      {
+        "band": "80+",
+        "age": [
+          80,
+          200
+        ],
+        "residents": 8646,
+        "maleShare": 0.501851,
+        "classShares": [
+          0.57969,
+          0.097964,
+          0.129193,
+          0.026024,
+          0.032616,
+          0.134513
+        ]
+      }
+    ]
+  },
   "transitionMatrices": [
     {
       "fileName": "transition_illness0_1.json",

@@ -1,5 +1,8 @@
 #include "simulation.h"
 #include "configTypes.h"
+#include <cmath>
+#include <cstdlib>
+#include <vector>
 
 template<typename PositionType,
     typename TypeOfLocation,
@@ -579,31 +582,72 @@ Simulation<PositionType,
             data.getAgentTypeLocTypes(),
             data.acquireProgressionMatrices(),
             data.acquireLocationTypes());
-        if (result["numagents"].as<int>() == -1
-            && result["progression"].as<std::string>().find("progressions_grounded") != std::string::npos) {
-            std::size_t n60 = 0, c60 = 0, n71 = 0, c71 = 0;
-            const bool skipTourists = result["disableTourists"].as<unsigned>() != 0;
-            for (const auto& person : data.acquireAgents().people) {
-                if (skipTourists && person.typeID == 9) { continue; }
-                const bool hasCond = (person.preCond != "0");
-                if (person.age >= 60) {
-                    ++n60;
-                    if (hasCond) { ++c60; }
+        if (result["numagents"].as<int>() == -1) {
+            // Compare the loaded population with the one the progression matrices were solved
+            // against, band by band, using the record the generator writes into the config. The
+            // folder name says nothing about which population the matrices belong to.
+            const auto& prov = data.acquireProgressionConfig().populationProvenance;
+            if (prov.bands.empty()) {
+                if (result["progression"].as<std::string>().find("progressions_grounded") != std::string::npos) {
+                    std::cerr << "Note: " << result["progression"].as<std::string>()
+                              << " has no populationProvenance record, so PanSim cannot check that the "
+                                 "loaded population matches the one its healthy baselines were solved for. "
+                                 "Re-run scripts/generate_grounded_transitions.py to add one.\n";
                 }
-                if (person.age >= 71) {
-                    ++n71;
-                    if (hasCond) { ++c71; }
+            } else if (!prov.bands.front().classShares.empty()) {
+                const bool skipTourists = result["disableTourists"].as<unsigned>() != 0;
+                const std::size_t numClasses = prov.bands.front().classShares.size();
+                std::vector<std::vector<std::size_t>> counts(prov.bands.size(), std::vector<std::size_t>(numClasses, 0));
+                std::vector<std::size_t> totals(prov.bands.size(), 0);
+                for (const auto& person : data.acquireAgents().people) {
+                    if (skipTourists && person.typeID == 9) { continue; }
+                    for (std::size_t b = 0; b < prov.bands.size(); ++b) {
+                        const auto& band = prov.bands[b];
+                        if (band.age.size() < 2 || person.age < band.age[0] || person.age > band.age[1]) { continue; }
+                        ++totals[b];
+                        char* parseEnd = nullptr;
+                        const long cls = std::strtol(person.preCond.c_str(), &parseEnd, 10);
+                        if (parseEnd != person.preCond.c_str() && *parseEnd == '\0' && cls >= 0
+                            && static_cast<std::size_t>(cls) < numClasses) {
+                            ++counts[b][static_cast<std::size_t>(cls)];
+                        }
+                        break;
+                    }
                 }
-            }
-            if (n60 >= 500) {
-                const double p60 = static_cast<double>(c60) / static_cast<double>(n60);
-                const double p71 = n71 > 0 ? static_cast<double>(c71) / static_cast<double>(n71) : p60;
-                if (std::abs(p60 - 0.357) > 0.10 || (n71 >= 200 && p71 < 0.05)) {
-                    std::cerr << "Warning: loaded population 60+ comorbidity prevalence ("
-                              << (p60 * 100.0) << "%, 71+: " << (p71 * 100.0)
-                              << "%) differs substantially from the EHIS 2019 Szeged baseline (35.7%) "
-                                 "that progressions_grounded/ was solved for. Re-run "
-                                 "scripts/generate_grounded_transitions.py --agents <file> to re-anchor age-band IHR/IFR.\n";
+                // Worst band by total variation distance between the recorded and loaded class mix.
+                constexpr double tvdTolerance = 0.05;
+                constexpr std::size_t minBandSize = 200;
+                double worstTvd = 0.0;
+                std::size_t worstBand = 0;
+                bool anyChecked = false;
+                for (std::size_t b = 0; b < prov.bands.size(); ++b) {
+                    if (totals[b] < minBandSize || prov.bands[b].classShares.size() != numClasses) { continue; }
+                    anyChecked = true;
+                    double tvd = 0.0;
+                    for (std::size_t c = 0; c < numClasses; ++c) {
+                        const double loaded = static_cast<double>(counts[b][c]) / static_cast<double>(totals[b]);
+                        tvd += std::abs(loaded - static_cast<double>(prov.bands[b].classShares[c]));
+                    }
+                    tvd *= 0.5;
+                    if (tvd > worstTvd) {
+                        worstTvd = tvd;
+                        worstBand = b;
+                    }
+                }
+                if (anyChecked && worstTvd > tvdTolerance) {
+                    const auto& band = prov.bands[worstBand];
+                    const double loadedComorb =
+                        1.0 - static_cast<double>(counts[worstBand][0]) / static_cast<double>(totals[worstBand]);
+                    const double recordedComorb =
+                        band.classShares.empty() ? 0.0 : 1.0 - static_cast<double>(band.classShares[0]);
+                    std::cerr << "Warning: the loaded population does not match the one these progression "
+                                 "matrices were solved for (" << prov.source << "). Largest difference in band "
+                              << band.band << ": " << (loadedComorb * 100.0) << "% of agents have a condition, "
+                              << "against " << (recordedComorb * 100.0)
+                              << "% in the record (total variation " << (worstTvd * 100.0)
+                              << "%, tolerance " << (tvdTolerance * 100.0) << "%). Age-band IHR/IFR targets will "
+                                 "not hold. Re-run scripts/generate_grounded_transitions.py --agents <file> "
+                                 "--out <dir> and point -P at <dir>.\n";
                 }
             }
         }

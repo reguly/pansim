@@ -67,6 +67,12 @@ add_test(
     NAME input_validation_cli
     COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/input_validation/run_bad_inputs.sh $<TARGET_FILE:${MAIN_BINARY}>)
 
+# Generator input validation and the population-provenance startup check.
+add_test(
+    NAME disease_generator
+    COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/disease/run_generator_checks.sh $<TARGET_FILE:${MAIN_BINARY}>)
+set_tests_properties(disease_generator PROPERTIES LABELS "disease")
+
 # Disease-model unit tests (plain C++, no GoogleTest needed).
 add_executable(diseaseUnitTests
     ${CMAKE_CURRENT_SOURCE_DIR}/disease/diseaseUnitTests.cpp

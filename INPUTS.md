@@ -8,21 +8,21 @@ PanSim takes input from three layers:
 2. structured JSON input files
 3. a few plain-text schedule files referenced by options
 
-At startup, [DataProvider](/home/ireguly/pansim/include/IO/dataProviders/dataProvider.h) reads the configured files and optionally synthesizes random agents, locations, or states in [dataProvider.cpp](/home/ireguly/pansim/src/IO/dataProviders/dataProvider.cpp#L184).
+At startup, [DataProvider](include/IO/dataProviders/dataProvider.h) reads the configured files and optionally synthesizes random agents, locations, or states in [dataProvider.cpp](src/IO/dataProviders/dataProvider.cpp#L184).
 
 ## Startup Loading Order
 
 The startup path is:
 
-1. parse CLI options in [programOptions.cpp](/home/ireguly/pansim/src/runtime/programOptions.cpp#L7)
+1. parse CLI options in [programOptions.cpp](src/runtime/programOptions.cpp#L7)
 2. add simulation/policy/module-specific options from:
-   - [simulation.h](/home/ireguly/pansim/include/simulation.h#L98)
-   - [movementPolicies.h](/home/ireguly/pansim/include/policies/movementPolicies.h#L1395)
-   - [testingPolicies.h](/home/ireguly/pansim/include/policies/testingPolicies.h#L318)
-   - [infectionPolicies.h](/home/ireguly/pansim/include/policies/infectionPolicies.h#L89)
-   - [closurePolicies.h](/home/ireguly/pansim/include/policies/closurePolicies.h#L73)
-   - [agentsList.h](/home/ireguly/pansim/include/agentsList.h#L96)
-   - [immunization.h](/home/ireguly/pansim/include/immunization.h#L91)
+   - [simulation.h](include/simulation.h#L98)
+   - [movementPolicies.h](include/policies/movementPolicies.h#L1395)
+   - [testingPolicies.h](include/policies/testingPolicies.h#L318)
+   - [infectionPolicies.h](include/policies/infectionPolicies.h#L89)
+   - [closurePolicies.h](include/policies/closurePolicies.h#L73)
+   - [agentsList.h](include/agentsList.h#L96)
+   - [immunization.h](include/immunization.h#L91)
 3. construct `DataProvider`
 4. load parameters, progression config, closure rules, location types, agent types, locations, and agents
 5. if requested, randomize locations, agents, or states
@@ -80,7 +80,7 @@ The loader behavior matters:
 
 ## Movement And Quarantine
 
-Defined by the configured movement policy in [movementPolicies.h](/home/ireguly/pansim/include/policies/movementPolicies.h#L1395).
+Defined by the configured movement policy in [movementPolicies.h](include/policies/movementPolicies.h#L1395).
 
 | Option | Default | Meaning |
 |---|---:|---|
@@ -92,7 +92,7 @@ Defined by the configured movement policy in [movementPolicies.h](/home/ireguly/
 
 ## Testing
 
-Defined by [testingPolicies.h](/home/ireguly/pansim/include/policies/testingPolicies.h#L318).
+Defined by [testingPolicies.h](include/policies/testingPolicies.h#L318).
 
 | Option | Default | Meaning |
 |---|---:|---|
@@ -102,7 +102,7 @@ Defined by [testingPolicies.h](/home/ireguly/pansim/include/policies/testingPoli
 
 ## Infection
 
-Defined by [infectionPolicies.h](/home/ireguly/pansim/include/policies/infectionPolicies.h#L89).
+Defined by [infectionPolicies.h](include/policies/infectionPolicies.h#L89).
 
 | Option | Default | Meaning |
 |---|---:|---|
@@ -122,7 +122,7 @@ Defined by [infectionPolicies.h](/home/ireguly/pansim/include/policies/infection
 
 ## Closures And Interventions
 
-Defined by [closurePolicies.h](/home/ireguly/pansim/include/policies/closurePolicies.h#L73).
+Defined by [closurePolicies.h](include/policies/closurePolicies.h#L73).
 
 | Option | Default | Meaning |
 |---|---:|---|
@@ -130,7 +130,7 @@ Defined by [closurePolicies.h](/home/ireguly/pansim/include/policies/closurePoli
 
 ## Agents
 
-Defined by [agentsList.h](/home/ireguly/pansim/include/agentsList.h#L96).
+Defined by [agentsList.h](include/agentsList.h#L96).
 
 | Option | Default | Meaning |
 |---|---:|---|
@@ -138,7 +138,7 @@ Defined by [agentsList.h](/home/ireguly/pansim/include/agentsList.h#L96).
 
 ## Immunization And Boosters
 
-Defined by [immunization.h](/home/ireguly/pansim/include/immunization.h#L91).
+Defined by [immunization.h](include/immunization.h#L91).
 
 | Option | Default | Meaning |
 |---|---:|---|
@@ -171,7 +171,7 @@ Defined by [immunization.h](/home/ireguly/pansim/include/immunization.h#L91).
 | `--vaccineProductShares` | `1.0` | Comma-separated population shares for up to 8 vaccine products. |
 | `--vaccineProductRelVE` | `1.0` | Comma-separated relative VE multipliers for each vaccine product (partially restored to `0.5 + 0.5*rel` after booster). |
 
-For the long default vectors, the authoritative defaults are in [include/immunization.h](/home/ireguly/pansim/include/immunization.h#L91).
+For the long default vectors, the authoritative defaults are in [include/immunization.h](include/immunization.h#L91).
 
 ## Input File Set
 
@@ -194,7 +194,7 @@ The schemas below are the actual decoded structures from `include/IO/inputFormat
 
 ## 1. Parameters JSON
 
-Header: [parametersFormat.h](/home/ireguly/pansim/include/IO/inputFormats/parametersFormat.h#L6)
+Header: [parametersFormat.h](include/IO/inputFormats/parametersFormat.h#L6)
 
 ```json
 {
@@ -218,7 +218,7 @@ Notes:
 
 ## 2. Progression Directory JSON
 
-Header: [progressionConfigFormat.h](/home/ireguly/pansim/include/IO/inputFormats/progressionConfigFormat.h#L6)
+Header: [progressionConfigFormat.h](include/IO/inputFormats/progressionConfigFormat.h#L6)
 
 ```json
 {
@@ -250,12 +250,12 @@ Header: [progressionConfigFormat.h](/home/ireguly/pansim/include/IO/inputFormats
 
 Notes:
 
-- `transitionMatrices[].fileName` is resolved relative to the progression config file directory in [dataProvider.cpp](/home/ireguly/pansim/src/IO/dataProviders/dataProvider.cpp#L11).
+- `transitionMatrices[].fileName` is resolved relative to the progression config file directory in [dataProvider.cpp](src/IO/dataProviders/dataProvider.cpp#L11).
 - Each `(age range, preCond)` entry must map to a matrix file.
 
 ## 3. Progression Matrix JSON
 
-Header: [progressionMatrixFormat.h](/home/ireguly/pansim/include/IO/inputFormats/progressionMatrixFormat.h#L6)
+Header: [progressionMatrixFormat.h](include/IO/inputFormats/progressionMatrixFormat.h#L6)
 
 ```json
 {
@@ -285,7 +285,7 @@ Notes:
 
 ## 4. Location Types JSON
 
-Header: [locationTypesFormat.h](/home/ireguly/pansim/include/IO/inputFormats/locationTypesFormat.h#L6)
+Header: [locationTypesFormat.h](include/IO/inputFormats/locationTypesFormat.h#L6)
 
 ```json
 {
@@ -310,7 +310,7 @@ Notes:
 
 ## 5. Locations JSON
 
-Header: [locationsFormat.h](/home/ireguly/pansim/include/IO/inputFormats/locationsFormat.h#L6)
+Header: [locationsFormat.h](include/IO/inputFormats/locationsFormat.h#L6)
 
 ```json
 {
@@ -332,13 +332,13 @@ Header: [locationsFormat.h](/home/ireguly/pansim/include/IO/inputFormats/locatio
 
 Notes:
 
-- `state` must be `ON`/`OPEN` or `OFF`/`CLOSED` (case-insensitive); validation happens in [locationListRuntime.cpp](/home/ireguly/pansim/src/runtime/locationListRuntime.cpp#L81).
+- `state` must be `ON`/`OPEN` or `OFF`/`CLOSED` (case-insensitive); validation happens in [locationListRuntime.cpp](src/runtime/locationListRuntime.cpp#L81).
 - Integer numeric JSON IDs (e.g. `1234567`) are decoded with exact integer precision in string fields and are equal to their quoted string form (`"1234567"`).
-- Classroom ids are expected to follow `class_school` naming so they can be linked back to schools in [locationListRuntime.cpp](/home/ireguly/pansim/src/runtime/locationListRuntime.cpp#L101).
+- Classroom ids are expected to follow `class_school` naming so they can be linked back to schools in [locationListRuntime.cpp](src/runtime/locationListRuntime.cpp#L101).
 
 ## 6. Agent Types JSON
 
-Header: [agentTypesFormat.h](/home/ireguly/pansim/include/IO/inputFormats/agentTypesFormat.h#L6)
+Header: [agentTypesFormat.h](include/IO/inputFormats/agentTypesFormat.h#L6)
 
 ```json
 {
@@ -371,11 +371,11 @@ Notes:
 - `WB` and `dayType` are interpreted by `states::parseWBState` and `Timehandler::parseDays`.
 - Overlapping schedules covering the same `(agent type, WB state, day)` slot (for example both `WEEKDAYS` and `MONDAY` for the same type and WB state) are rejected at load time.
 - Event `start`, `end`, and `duration` use `h.mm` notation (for example `0.3` is 30 minutes and `9.5` is 9:50); unless `-1`, the fractional minute part must be below `60` (`0..59`) or loading fails.
-- Every schedule event `type` contributes to the required location-type set for agents of that type in [dataProvider.cpp](/home/ireguly/pansim/src/IO/dataProviders/dataProvider.cpp#L57).
+- Every schedule event `type` contributes to the required location-type set for agents of that type in [dataProvider.cpp](src/IO/dataProviders/dataProvider.cpp#L57).
 
 ## 7. Agents JSON
 
-Header: [agentsFormat.h](/home/ireguly/pansim/include/IO/inputFormats/agentsFormat.h#L6)
+Header: [agentsFormat.h](include/IO/inputFormats/agentsFormat.h#L6)
 
 ```json
 {
@@ -399,7 +399,7 @@ Notes:
 
 - `typeID` must exist in `agentTypes.json`.
 - every `locations[].locID` must exist in `locations.json`
-- every agent must provide all required location types implied by its `typeID`, or initialization emits a missing-location-type warning in [agentsListRuntime.cpp](/home/ireguly/pansim/src/runtime/agentsListRuntime.cpp#L145)
+- every agent must provide all required location types implied by its `typeID`, or initialization emits a missing-location-type warning in [agentsListRuntime.cpp](src/runtime/agentsListRuntime.cpp#L145)
 - the current formal decoded schema does not declare a JSON `diagnosed` field even though runtime agent initialization uses `person.diagnosed`; if you rely on diagnosed-at-start behavior, verify against your current input files and runtime expectations
 
 ## 8. Closure Rules JSON
@@ -444,7 +444,7 @@ Notes:
 
 ## 9. Random Config JSON
 
-Header: [configRandomFormat.h](/home/ireguly/pansim/include/IO/inputFormats/configRandomFormat.h#L6)
+Header: [configRandomFormat.h](include/IO/inputFormats/configRandomFormat.h#L6)
 
 Used only when:
 
@@ -490,7 +490,7 @@ Used only when:
 
 Notes:
 
-- `locationTypeDistribution`, `preCondDistribution`, `stateDistribution`, and `agentTypeDistribution` drive random generation in [dataProvider.cpp](/home/ireguly/pansim/src/IO/dataProviders/dataProvider.cpp#L97)
+- `locationTypeDistribution`, `preCondDistribution`, `stateDistribution`, and `agentTypeDistribution` drive random generation in [dataProvider.cpp](src/IO/dataProviders/dataProvider.cpp#L97)
 - classroom random generation has special handling for school pairing
 
 ## Plain-Text Schedule Files
@@ -505,7 +505,7 @@ Format:
 - empty lines and lines beginning with `#` are ignored
 - each data line is parsed as comma-separated integers
 
-Loader: [simulationOrchestration.cpp](/home/ireguly/pansim/src/runtime/simulationOrchestration.cpp#L410)
+Loader: [simulationOrchestration.cpp](src/runtime/simulationOrchestration.cpp#L410)
 
 ## Vaccinations Per Week
 
@@ -517,7 +517,7 @@ Format:
 - only the first non-comment, non-empty line is parsed as comma-separated floats
 - missing or empty files fail initialization with an error
 
-Loader: `readWeeklyRatesFile` in [smallTools.cpp](/home/ireguly/pansim/src/tools/smallTools.cpp) (called from [immunizationRuntime.cpp](/home/ireguly/pansim/src/runtime/immunizationRuntime.cpp))
+Loader: `readWeeklyRatesFile` in [smallTools.cpp](src/tools/smallTools.cpp) (called from [immunizationRuntime.cpp](src/runtime/immunizationRuntime.cpp))
 
 ## Boosters Per Week
 
@@ -533,7 +533,7 @@ Format:
 
 The number of rounds must match `--boosterStart`.
 
-Loader: `readBoosterScheduleFile` in [smallTools.cpp](/home/ireguly/pansim/src/tools/smallTools.cpp) (called from [immunizationRuntime.cpp](/home/ireguly/pansim/src/runtime/immunizationRuntime.cpp))
+Loader: `readBoosterScheduleFile` in [smallTools.cpp](src/tools/smallTools.cpp) (called from [immunizationRuntime.cpp](src/runtime/immunizationRuntime.cpp))
 
 ## File Relationships And Consistency Rules
 
@@ -574,4 +574,4 @@ When adding a new option or input field:
 2. update this document
 3. if it changes deterministic CPU behavior, update the reference tests and note the new expectation
 
-This file should be treated as the user-facing map of the simulator’s configuration surface, while [ARCHITECTURE.md](/home/ireguly/pansim/ARCHITECTURE.md#L1) describes the internal design.
+This file should be treated as the user-facing map of the simulator’s configuration surface, while [ARCHITECTURE.md](ARCHITECTURE.md#L1) describes the internal design.
