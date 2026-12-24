@@ -10,6 +10,7 @@
 #include "configRandomFormat.h"
 #include "progressionType.h"
 #include "cxxopts.hpp"
+#include "IO/population/population.h"
 
 #include "randomGenerator.h"
 #include <map>
@@ -18,9 +19,11 @@
 #include <utility>
 
 class DataProvider {
-    parser::Agents agents;
+    parser::Agents agents;// only while a random population is made
+    population::Agents flatAgents;
     parser::AgentTypes agentTypes;
-    parser::Locations locations;
+    parser::Locations locations;// as agents
+    population::Locations flatLocations;
     parser::LocationTypes locationTypes;
     parser::Parameters parameters;
     parser::ClosureRules rules;
@@ -38,9 +41,7 @@ class DataProvider {
     void readProgressionMatrices(const std::string& fileName);
     void readConfigRandom(const std::string& fileName);
     void readLocationTypes(const std::string& fileName);
-    void readLocations(const std::string& fileName, bool randomAgents);
     void readAgentTypes(const std::string& fileName);
-    void readAgents(const std::string& fileName);
     void readClosureRules(const std::string& fileName);
 
     template<typename Iter>
@@ -78,9 +79,9 @@ class DataProvider {
 public:
     explicit DataProvider(const cxxopts::ParseResult& result);
 
-    [[nodiscard]] parser::Agents& acquireAgents();
+    [[nodiscard]] population::Agents& acquireAgents();
     [[nodiscard]] parser::AgentTypes& acquireAgentTypes();
-    [[nodiscard]] parser::Locations& acquireLocations();
+    [[nodiscard]] population::Locations& acquireLocations();
     [[nodiscard]] parser::LocationTypes& acquireLocationTypes();
     [[nodiscard]] parser::Parameters& acquireParameters();
     [[nodiscard]] parser::ClosureRules& acquireClosureRules();

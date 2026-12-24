@@ -22,76 +22,39 @@ void LocationsList<SimulationType>::initializeArgs(const cxxopts::ParseResult& r
 }
 
 template<typename SimulationType>
-std::pair<unsigned, std::map<std::string, unsigned>> LocationsList<SimulationType>::initLocations(
-    const parser::Locations& inputData,
-    const parser::LocationTypes& locTypes) {
-    std::map<std::string, unsigned> IDMapping{};
+unsigned LocationsList<SimulationType>::initLocations(const population::Locations& inputData, const parser::LocationTypes& locTypes) {
+    const std::size_t n = inputData.size();
+    for (const auto& d : inputData.duplicates) {
+        if (inputData.type[d.first] != inputData.type[d.second]) {
+            printf("Location with ID %s already exists with mismatching type %d and %d\n",
+                inputData.names.name(d.first).c_str(),
+                inputData.type[d.first],
+                inputData.type[d.second]);
+        }
+    }
 
-    thrust::host_vector<TypeOfLocation> locType_h;
-    thrust::host_vector<PositionType> position_h;
-    thrust::host_vector<float> infectiousness_h;
-    thrust::host_vector<unsigned> areas_h;
-    thrust::host_vector<bool> states_h;
-    thrust::host_vector<unsigned> capacity_h;
-    thrust::host_vector<uint8_t> essential_h;
-    thrust::host_vector<unsigned> quarantineUntil_h;
-    auto s = inputData.places.size() + 1;
-    locType_h.reserve(s);
-    position_h.reserve(s);
-    infectiousness_h.reserve(s);
-    areas_h.reserve(s);
-    states_h.reserve(s);
-    capacity_h.reserve(s);
-    essential_h.reserve(s);
-    quarantineUntil_h.reserve(s);
+    thrust::host_vector<TypeOfLocation> locType_h(inputData.type.begin(), inputData.type.end());
+    thrust::host_vector<PositionType> position_h(n);
+    thrust::host_vector<float> infectiousness_h(inputData.infectious.begin(), inputData.infectious.end());
+    thrust::host_vector<unsigned> areas_h(inputData.area.begin(), inputData.area.end());
+    thrust::host_vector<bool> states_h(n);
+    thrust::host_vector<unsigned> capacity_h(inputData.capacity.begin(), inputData.capacity.end());
+    thrust::host_vector<uint8_t> essential_h(inputData.essential.begin(), inputData.essential.end());
+    thrust::host_vector<unsigned> quarantineUntil_h(n, 0u);
     thrust::host_vector<unsigned> schools_h;
-    thrust::host_vector<std::string> schoolIDs_h;
     thrust::host_vector<unsigned> classrooms_h;
-    thrust::host_vector<std::string> classroomsIDs_h;
     thrust::host_vector<unsigned> classroomOffsets_h;
 
-    reserve(s);
-    unsigned idx = 0;
-    for (unsigned i = 0; i < inputData.places.size(); i++) {
-        const auto& loc = inputData.places[i];
-        auto it = IDMapping.find(loc.ID);
-        if (it != IDMapping.end() && loc.type != locType_h[it->second]) {
-            printf(
-                "Location with ID %s already exists with mismatching type %d and %d\n",
-                loc.ID.c_str(),
-                loc.type,
-                locType_h[it->second]);
-        }
-        IDMapping.emplace(loc.ID, idx);
-        locType_h.push_back(loc.type);
-        position_h.push_back(PositionType{loc.coordinates[0], loc.coordinates[1]});
-        infectiousness_h.push_back(loc.infectious);
-        capacity_h.push_back(loc.capacity);
-        essential_h.push_back(loc.essential);
-        areas_h.push_back(loc.area);
-        quarantineUntil_h.push_back(0);
-        if (loc.type == locTypes.classroom) {
-            classrooms_h.push_back(idx);
-            classroomsIDs_h.push_back(loc.ID);
-        }
-        if (loc.type == locTypes.school) {
-            schools_h.push_back(idx);
-            schoolIDs_h.push_back(loc.ID);
-        }
-        std::string tmp = loc.state;
-        std::transform(tmp.begin(), tmp.end(), tmp.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
-        if (tmp == "ON" || tmp == "OPEN") {
-            states_h.push_back(true);
-        } else if (tmp == "OFF" || tmp == "CLOSED") {
-            states_h.push_back(false);
-        } else {
-            throw IOLocations::WrongState(loc.state);
-        }
-        idx++;
+    reserve(n + 1);
+    for (unsigned i = 0; i < n; i++) {
+        position_h[i] = PositionType{ inputData.lat[i], inputData.lon[i] };
+        states_h[i] = inputData.open[i] != 0;
+        if (locType_h[i] == locTypes.classroom) { classrooms_h.push_back(i); }
+        if (locType_h[i] == locTypes.school) { schools_h.push_back(i); }
     }
 
     locType_h.push_back(generalLocationTypes.rbegin()->first);
-    position_h.push_back(PositionType{0, 0});
+    position_h.push_back(PositionType{ 0, 0 });
     infectiousness_h.push_back(0.0f);
     areas_h.push_back(std::numeric_limits<unsigned>::max());
     states_h.push_back(true);
@@ -100,13 +63,13 @@ std::pair<unsigned, std::map<std::string, unsigned>> LocationsList<SimulationTyp
 
     thrust::host_vector<unsigned> schoolIdForClassroom(classrooms_h.size());
     for (unsigned i = 0; i < classrooms_h.size(); i++) {
-        const std::string& s = classroomsIDs_h[i];
-        size_t pos = s.find("_");
+        const std::string s = inputData.names.name(classrooms_h[i]);
+        size_t pos = s.find('_');
         if (pos != std::string::npos) {
             std::string schoolid = s.substr(pos + 1);
-            auto it = IDMapping.find(schoolid);
-            if (it != IDMapping.end()) {
-                schoolIdForClassroom[i] = it->second;
+            const unsigned school = inputData.names.find(schoolid);
+            if (school != population::kNone) {
+                schoolIdForClassroom[i] = school;
             } else {
                 throw CustomErrors(
                     "classroom id does not have class_school structure: " + s + " school ID not found " + schoolid);
@@ -117,8 +80,8 @@ std::pair<unsigned, std::map<std::string, unsigned>> LocationsList<SimulationTyp
     }
     thrust::stable_sort_by_key(schoolIdForClassroom.begin(), schoolIdForClassroom.end(), classrooms_h.begin());
     for (unsigned i = 0; i < schools_h.size(); i++) {
-        auto it = thrust::find(schoolIdForClassroom.begin(), schoolIdForClassroom.end(), schools_h[i]);
-        if (it != schoolIdForClassroom.end()) {
+        auto it = std::lower_bound(schoolIdForClassroom.begin(), schoolIdForClassroom.end(), schools_h[i]);// sorted just before
+        if (it != schoolIdForClassroom.end() && *it == schools_h[i]) {
             classroomOffsets_h.push_back(std::distance(schoolIdForClassroom.begin(), it));
         } else {
             if (classroomOffsets_h.size() == 0) {
@@ -143,7 +106,7 @@ std::pair<unsigned, std::map<std::string, unsigned>> LocationsList<SimulationTyp
     closedUntil.resize(capacity.size());
     thrust::fill(closedUntil.begin(), closedUntil.end(), 0);
 
-    return std::make_pair(locType.size() - 1, IDMapping);
+    return locType.size() - 1;
 }
 
 template<typename SimulationType>

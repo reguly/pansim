@@ -173,8 +173,8 @@ public:
                 continue;
             }
             seenData = true;
-            auto it = realThis->locationIdToIndex.find(id);
-            if (it == realThis->locationIdToIndex.end()) {
+            const unsigned location = realThis->locationIdToIndex.find(id);
+            if (location == population::kNone) {
                 if (unknownIds++ == 0) firstUnknown = id;
                 continue;
             }
@@ -183,7 +183,7 @@ public:
             while (std::getline(codes, code, ';')) {
                 for (std::size_t k = 0; k < scopeCodes.size(); k++)
                     if (scopeCodes[k] == code) {
-                        locationScope[it->second] |= uint64_t(1) << k;
+                        locationScope[location] |= uint64_t(1) << k;
                         codeUsed[k] = 1;
                     }
             }

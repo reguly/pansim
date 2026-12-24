@@ -95,7 +95,7 @@ public:
     unsigned dueWithCOVID;
     double currentMaskValue = 1.0;
     std::map<unsigned, unsigned> agentTypeIdToIndex;// agent type ID (agentTypes.json) -> internal index
-    std::map<std::string, unsigned> locationIdToIndex;// location ID (locations file) -> internal index
+    population::NameIndex locationIdToIndex;// location ID (locations file) -> internal index
     int diagnosticLevel;
     unsigned homeType;
 

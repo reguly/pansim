@@ -10,7 +10,7 @@
 #include "globalStates.h"
 #include "timeHandler.h"
 #include <iterator>
-#include "agentsFormat.h"
+#include "IO/population/population.h"
 #include "agentMeta.h"
 #include "agentStats.h"
 #include "agentStatOutput.h"
@@ -101,8 +101,8 @@ public:
 
     void initializeArgs(const cxxopts::ParseResult& result);
 
-    void initAgents(parser::Agents& inputData,
-        const std::map<std::string, unsigned>& locMap,
+    // moves the people to the device; the place lists of inputData are empty afterwards
+    void initAgents(population::Agents& inputData,
         const std::map<unsigned, unsigned>& typeMap,
         const std::map<unsigned, std::vector<unsigned>>& agentTypeLocType,
         const std::map<ProgressionType, std::pair<parser::TransitionFormat, unsigned>, std::less<>>& progressionMatrices,

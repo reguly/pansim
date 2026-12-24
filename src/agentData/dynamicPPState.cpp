@@ -242,6 +242,10 @@ DynamicPPState::DynamicPPState(const std::string& name, unsigned progressionID_p
     updateMeta();
 }
 
+bool DynamicPPState::isStartRandom(const std::string& name, unsigned progressionID_p) {
+    return getTransition(progressionID_p).isLengthRandom(detail::DynamicPPState::nameIndexMap.at(name));
+}
+
 void HD DynamicPPState::gotInfected(uint8_t v) {
 #ifdef __CUDA_ARCH__
     state = detail::DynamicPPState::firstInfectedState;

@@ -565,23 +565,25 @@ Simulation<PositionType,
             data.acquireProgressionMatrices(), data.acquireProgressionConfig(), infectiousnessMultiplier);
         agents->initAgentMeta(data.acquireParameters());
         locs->initLocationTypes(data.acquireLocationTypes());
-        auto tmp = locs->initLocations(data.acquireLocations(), data.acquireLocationTypes());
-        auto cemeteryID = tmp.first;
-        auto locationMapping = tmp.second;
-        for (const auto& kv : locationMapping) locationIdToIndex[kv.first] = kv.second;
+        BEGIN_PROFILING("initLocations");
+        auto cemeteryID = locs->initLocations(data.acquireLocations(), data.acquireLocationTypes());
+        locationIdToIndex = std::move(data.acquireLocations().names);
+        data.acquireLocations() = population::Locations();
+        END_PROFILING("initLocations");
         locs->initializeArgs(result);
         MovementPolicy<Simulation>::init(data.acquireLocationTypes(), cemeteryID);
         this->hospitalType = data.acquireLocationTypes().hospital;
         TestingPolicy<Simulation>::init(data.acquireLocationTypes());
         auto agentTypeMapping = agents->initAgentTypes(data.acquireAgentTypes());
         agentTypeIdToIndex = agentTypeMapping;
+        BEGIN_PROFILING("initAgents");
         agents->initAgents(
             data.acquireAgents(),
-            locationMapping,
             agentTypeMapping,
             data.getAgentTypeLocTypes(),
             data.acquireProgressionMatrices(),
             data.acquireLocationTypes());
+        END_PROFILING("initAgents");
         if (result["numagents"].as<int>() == -1) {
             // Compare the loaded population with the one the progression matrices were solved
             // against, band by band, using the record the generator writes into the config. The
@@ -595,22 +597,26 @@ Simulation<PositionType,
                                  "Re-run scripts/generate_grounded_transitions.py to add one.\n";
                 }
             } else if (!prov.bands.front().classShares.empty()) {
-                const bool skipTourists = result["disableTourists"].as<unsigned>() != 0;
                 const std::size_t numClasses = prov.bands.front().classShares.size();
                 std::vector<std::vector<std::size_t>> counts(prov.bands.size(), std::vector<std::size_t>(numClasses, 0));
                 std::vector<std::size_t> totals(prov.bands.size(), 0);
-                for (const auto& person : data.acquireAgents().people) {
-                    if (skipTourists && person.typeID == 9) { continue; }
+                const population::Agents& people = data.acquireAgents();// without tourists if these are disabled
+                std::vector<std::size_t> classOf;// the class of each precondition name; numClasses if it is not one
+                for (const auto& preCond : people.preCondNames) {
+                    char* parseEnd = nullptr;
+                    const long cls = std::strtol(preCond.c_str(), &parseEnd, 10);
+                    const bool known = parseEnd != preCond.c_str() && *parseEnd == '\0' && cls >= 0
+                                       && static_cast<std::size_t>(cls) < numClasses;
+                    classOf.push_back(known ? static_cast<std::size_t>(cls) : numClasses);
+                }
+                for (std::size_t i = 0; i < people.size(); ++i) {
+                    const int age = people.age[i];
                     for (std::size_t b = 0; b < prov.bands.size(); ++b) {
                         const auto& band = prov.bands[b];
-                        if (band.age.size() < 2 || person.age < band.age[0] || person.age > band.age[1]) { continue; }
+                        if (band.age.size() < 2 || age < band.age[0] || age > band.age[1]) { continue; }
                         ++totals[b];
-                        char* parseEnd = nullptr;
-                        const long cls = std::strtol(person.preCond.c_str(), &parseEnd, 10);
-                        if (parseEnd != person.preCond.c_str() && *parseEnd == '\0' && cls >= 0
-                            && static_cast<std::size_t>(cls) < numClasses) {
-                            ++counts[b][static_cast<std::size_t>(cls)];
-                        }
+                        const std::size_t cls = classOf[people.preCond[i]];
+                        if (cls < numClasses) { ++counts[b][cls]; }
                         break;
                     }
                 }

@@ -38,6 +38,8 @@ public:
 
     DynamicPPState();
     DynamicPPState(const std::string& name, unsigned progressionID_p);
+    // whether that constructor draws a random number (the days left in the state)
+    static bool isStartRandom(const std::string& name, unsigned progressionID_p);
     void HD gotInfected(uint8_t variant);
     bool HD update(float scalingSymptons,
         AgentStats& agentStats,

@@ -41,6 +41,12 @@ cxxopts::Options defineProgramParameters() {
         cxxopts::value<int>())(
         "diags", "level of diagnositcs to print", cxxopts::value<unsigned>()->default_value(std::to_string(unsigned(0))));
 
+    options.add_options()("population",
+        "Binary population file (from --savePopulation), read in place of the agents and locations files.",
+        cxxopts::value<std::string>()->default_value(""))("savePopulation",
+        "Write the agents and locations that were read to this binary file.",
+        cxxopts::value<std::string>()->default_value(""));
+
     options.add_options()("h,help", "Print usage");
     options.add_options()("version", "Print version");
 

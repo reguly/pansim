@@ -14,7 +14,7 @@
 #include <string>
 #include "locationTypesFormat.h"
 #include <map>
-#include "locationsFormat.h"
+#include "IO/population/population.h"
 #include "customExceptions.h"
 #include "timeHandler.h"
 #include <cxxopts.hpp>
@@ -80,9 +80,8 @@ public:
 
     void initializeArgs(const cxxopts::ParseResult& result);
 
-    [[nodiscard]] std::pair<unsigned, std::map<std::string, unsigned>> initLocations(
-        const parser::Locations& inputData,
-        const parser::LocationTypes& locTypes);
+    // returns the index of the cemetery
+    [[nodiscard]] unsigned initLocations(const population::Locations& inputData, const parser::LocationTypes& locTypes);
 
     void initialize();
 

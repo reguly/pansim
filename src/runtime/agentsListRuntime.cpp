@@ -3,6 +3,7 @@
 #include "simulation.h"
 #include "configTypes.h"
 
+#include <algorithm>
 #include <cmath>
 #include <set>
 #include <tuple>
@@ -72,161 +73,199 @@ void AgentList<PPState, AgentMeta, Location>::initializeArgs(const cxxopts::Pars
 
 template<typename PPState, typename AgentMeta, typename Location>
 void AgentList<PPState, AgentMeta, Location>::initAgents(
-    parser::Agents& inputData,
-    const std::map<std::string, unsigned>& locMap,
+    population::Agents& in,
     const std::map<unsigned, unsigned>& typeMap,
     const std::map<unsigned, std::vector<unsigned>>& agentTypeLocType,
     const std::map<ProgressionType, std::pair<parser::TransitionFormat, unsigned>, std::less<>>& progressionMatrices,
     const parser::LocationTypes& locationTypes) {
-    auto n = inputData.people.size();
+    if (disableTourists) {
+        population::removeType(in, population::kTouristType);
+    } else if (!in.unknownLocationOfTourist.empty()) {
+        throw IOAgents::InvalidLocationID(in.unknownLocationOfTourist);
+    }
+    if (!in.unknownLocation.empty()) {
+        throw IOAgents::InvalidLocationID(in.unknownLocation);
+    }
+    const auto n = in.size();
     reserve(n);
 
-    unsigned homeType = locationTypes.home;
-
-    thrust::host_vector<PPState> PPValues_h;
-    thrust::host_vector<AgentStats> agentStats_h;
-    thrust::host_vector<AgentMeta> agentMetaData_h;
-    thrust::host_vector<bool> diagnosed_h;
-    thrust::host_vector<bool> quarantined_h;
-    thrust::host_vector<bool> stayedHome_h;
-    thrust::host_vector<unsigned> location_h;
-    thrust::host_vector<unsigned> types_h;
-    thrust::host_vector<Agent<AgentList>> agents_h;
-
-    thrust::host_vector<unsigned long> locationOffset_h;
-    thrust::host_vector<unsigned> possibleLocations_h;
-    thrust::host_vector<unsigned> possibleTypes_h;
-
-    PPValues_h.reserve(n);
-    agentMetaData_h.reserve(n);
-    diagnosed_h.reserve(n);
-    quarantined_h.reserve(n);
-    location_h.reserve(n);
-    types_h.reserve(n);
-    agents_h.reserve(n);
-    locationOffset_h.reserve(n + 1);
-    locationOffset_h.push_back(0);
-    agentStats_h.reserve(n);
-
-    for (auto& person : inputData.people) {
-        if (disableTourists && person.typeID == 9) {
+    // People with the same age, sex, condition and state start with the same values: work them out once for each combination.
+    // Only states of random length differ: these people get their own, one after the other, as each draws a random number.
+    struct Start {
+        PPState ppState;
+        AgentStats stat;
+        AgentMeta meta;
+        unsigned progression;
+        bool random;
+    };
+    std::vector<std::pair<std::size_t, PPState>> own;
+    auto makeState = [](const std::string& state, unsigned progression, const AgentMeta& meta) {
+        PPState p(state, progression);
+        p.setAgeTransmissionMultiplier(meta.getAgeTransmission());
+        if (p.getStateIdx() == 0) {
+            float ageSusc = meta.getAgeSusceptibility();
+            for (uint8_t v = 0; v < MAX_STRAINS; ++v) {
+                p.setSusceptible(ageSusc, v);
+            }
+        }
+        return p;
+    };
+    std::vector<Start> starts;
+    const std::size_t nCond = in.preCondNames.size(), nState = in.stateNames.size();
+    constexpr unsigned kAges = 256;
+    std::vector<int> startOf(kAges * 2 * nCond * nState, -1);
+    auto slot = [&in, nCond, nState](std::size_t i) {
+        return ((std::size_t(in.age[i]) * 2 + (in.sex[i] == 'M')) * nCond + in.preCond[i]) * nState + in.state[i];
+    };
+    for (std::size_t i = 0; i < n; ++i) {
+        if (in.age[i] >= kAges) { throw IOAgents::NotDefinedAge(in.age[i]); }
+        if (in.sex[i] != 'M' && in.sex[i] != 'F') { throw IOAgents::InvalidGender(std::string(1, in.sex[i])); }
+        int& s = startOf[slot(i)];
+        if (s >= 0) {
+            if (starts[s].random) {
+                own.emplace_back(i, makeState(in.stateNames[in.state[i]], starts[s].progression, starts[s].meta));
+            }
             continue;
         }
-        auto tmp = std::make_pair(static_cast<unsigned>(person.age), static_cast<std::string>(person.preCond));
-        auto it = progressionMatrices.find(tmp);
+        s = static_cast<int>(starts.size());
+        const std::string& preCond = in.preCondNames[in.preCond[i]];
+        auto it = progressionMatrices.find(std::make_pair(static_cast<unsigned>(in.age[i]), preCond));
         if (it == progressionMatrices.end()) {
-            throw IOAgents::NotDefinedCondition(person.preCond);
+            throw IOAgents::NotDefinedCondition(preCond);
         }
-        PPValues_h.push_back(PPState(person.state, it->second.second));
-        AgentStats stat;
-        if (PPValues_h.back().isInfected() > 0) {
-            stat.infectedTimestamp = 0;
-            stat.infectedCount = 1;
-            stat.worstState = PPValues_h.back().getStateIdx();
-            stat.worstStateTimestamp = 0;
+        const std::string& state = in.stateNames[in.state[i]];
+        const unsigned progression = it->second.second;
+        const AgentMeta meta(in.sex[i], in.age[i], preCond);
+        Start x{ makeState(state, progression, meta), AgentStats(), meta, progression, PPState::isStartRandom(state, progression) };
+        if (x.ppState.isInfected() > 0) {
+            x.stat.infectedTimestamp = 0;
+            x.stat.infectedCount = 1;
+            x.stat.worstState = x.ppState.getStateIdx();
+            x.stat.worstStateTimestamp = 0;
         }
-        if (person.diagnosed) {
-            stat.diagnosedTimestamp = 1;
-            if (quarantinePolicy > 0) {
-                stat.quarantinedTimestamp = 0;
-                stat.quarantinedUntilTimestamp = quarantineLength * 24 * 60 / timeStep;
-                stat.daysInQuarantine = quarantineLength;
-            }
-        }
-        agentStats_h.push_back(stat);
+        starts.push_back(x);
+        if (x.random) { own.emplace_back(i, x.ppState); }
+    }
+    const Start any = starts.empty() ? Start{ PPState(), AgentStats(), AgentMeta(), 0, false } : starts.front();
 
-        if (person.sex.size() != 1) {
-            throw IOAgents::InvalidGender(person.sex);
-        }
-        agentMetaData_h.push_back(BasicAgentMeta(person.sex.front(), person.age, person.preCond));
-        PPValues_h.back().setAgeTransmissionMultiplier(agentMetaData_h.back().getAgeTransmission());
-        if (PPValues_h.back().getStateIdx() == 0) {
-            float ageSusc = agentMetaData_h.back().getAgeSusceptibility();
-            for (uint8_t v = 0; v < MAX_STRAINS; ++v) {
-                PPValues_h.back().setSusceptible(ageSusc, v);
-            }
-        }
-
-        diagnosed_h.push_back(person.diagnosed);
-        quarantined_h.push_back(person.diagnosed && quarantinePolicy > 0);
-        stayedHome_h.push_back(true);
-
-        agents_h.push_back(Agent<AgentList>{static_cast<unsigned>(agents.size())});
-
-        auto itType = typeMap.find(person.typeID);
-        if (itType == typeMap.end()) {
-            throw IOAgents::InvalidAgentType(person.typeID);
-        }
-        types_h.push_back(itType->second);
-
-        const auto& requestedLocs = agentTypeLocType.find(person.typeID)->second;
-        std::vector<bool> hasThatLocType(requestedLocs.size(), false);
-        std::vector<unsigned> locs;
-        std::vector<unsigned> ts;
-        locs.reserve(person.locations.size());
-        ts.reserve(person.locations.size());
-        std::sort(person.locations.begin(), person.locations.end(), [](const auto& lhs, const auto& rhs) {
-            return lhs.typeID < rhs.typeID;
-        });
-        for (const auto& l : person.locations) {
-            auto itLoc = locMap.find(l.locID);
-            if (itLoc == locMap.end()) {
-                throw IOAgents::InvalidLocationID(l.locID);
-            }
-            locs.push_back(itLoc->second);
-            ts.push_back(l.typeID);
-
-            auto itRequested = std::find(requestedLocs.begin(), requestedLocs.end(), l.typeID);
-            if (itRequested != requestedLocs.end()) {
-                hasThatLocType[std::distance(requestedLocs.begin(), itRequested)] = true;
-            }
-        }
-        // An agent whose schedule sends it to a location type it has no location for cannot be
-        // simulated: the movement code later looks that type up among the agent's locations and
-        // finds nothing. This used to be reported and then ignored, which segfaulted mid-run.
-        if (std::any_of(hasThatLocType.begin(), hasThatLocType.end(), [](bool v) { return !v; })) {
-            std::string missingTypes;
-            for (unsigned idx = 0; idx < hasThatLocType.size(); ++idx) {
-                if (!hasThatLocType[idx]) {
-                    missingTypes += std::to_string(requestedLocs[idx]) + ", ";
-                }
-            }
-            missingTypes.pop_back();
-            missingTypes.pop_back();
-            throw IOAgents::MissingLocationType(
-                agents_h.size() - 1, types_h[types_h.size() - 1] + 1, std::move(missingTypes));
-        }
-
-        possibleLocations_h.insert(possibleLocations_h.end(), locs.begin(), locs.end());
-        possibleTypes_h.insert(possibleTypes_h.end(), ts.begin(), ts.end());
-        locationOffset_h.push_back(locationOffset_h.back() + locs.size());
-
-        auto itHome = std::find(ts.begin(), ts.end(), homeType);
-        if (itHome == ts.end()) {
-            location_h.push_back(0);
-        } else {
-            location_h.push_back(locs[std::distance(ts.begin(), itHome)]);
-        }
+    // agent types, and the types of location that each needs
+    struct Type {
+        unsigned index = 0;
+        bool known = false;
+        std::vector<unsigned> needs;
+    };
+    std::vector<Type> typeOf(65536);
+    for (const auto& t : typeMap) {
+        if (t.first < typeOf.size()) { typeOf[t.first] = Type{ t.second, true, agentTypeLocType.find(t.first)->second }; }
+    }
+    thrust::host_vector<unsigned> types_h(n);
+    for (std::size_t i = 0; i < n; ++i) {
+        const Type& t = typeOf[in.typeID[i]];
+        if (!t.known) { throw IOAgents::InvalidAgentType(in.typeID[i]); }
+        types_h[i] = t.index;
     }
 
-    PPValues = PPValues_h;
-    agentMetaData = agentMetaData_h;
-    diagnosed = diagnosed_h;
-    quarantined = quarantined_h;
+    // the lists: where each starts, the home, and what is missing
+    thrust::host_vector<unsigned long> locationOffset_h(n + 1);
+    locationOffset_h[0] = 0;
+    for (std::size_t i = 0; i < n; ++i) { locationOffset_h[i + 1] = locationOffset_h[i] + in.places[i]; }
+    std::vector<std::size_t> firstPerson{ 0 };
+    for (const auto& c : in.lists) { firstPerson.push_back(firstPerson.back() + c.people); }
+    thrust::host_vector<unsigned> location_h(n);
+    // An agent whose schedule sends it to a location type it has no location for cannot be simulated: the movement code
+    // later looks that type up among the agent's locations and finds nothing. The first such agent is reported.
+    std::vector<std::pair<std::size_t, std::string>> missing(in.lists.size());
+    const unsigned homeType = locationTypes.home;
+#pragma omp parallel for schedule(dynamic)
+    for (long k = 0; k < static_cast<long>(in.lists.size()); ++k) {
+        const population::ListChunk& c = in.lists[k];
+        std::size_t e = 0;
+        for (std::size_t i = firstPerson[k]; i < firstPerson[k + 1]; ++i) {
+            const std::size_t end = e + in.places[i];
+            const uint8_t *from = c.type.data() + e, *to = c.type.data() + end;
+            const uint8_t* home = std::find(from, to, homeType);
+            location_h[i] = home == to ? 0 : c.location[e + (home - from)];
+            std::string missingTypes;
+            for (unsigned t : typeOf[in.typeID[i]].needs) {
+                if (std::find(from, to, t) == to) { missingTypes += (missingTypes.empty() ? "" : ", ") + std::to_string(t); }
+            }
+            if (!missingTypes.empty()) {
+                missing[k] = { i, std::move(missingTypes) };
+                break;
+            }
+            e = end;
+        }
+    }
+    for (auto& m : missing) {
+        if (!m.second.empty()) { throw IOAgents::MissingLocationType(m.first, types_h[m.first] + 1, std::move(m.second)); }
+    }
+
+    // people, in pieces, so that the host never holds the whole state
+    PPValues.resize(n, any.ppState);
+    agentStats.resize(n, any.stat);
+    agentMetaData.resize(n, any.meta);
+    diagnosed.resize(n);
+    quarantined.resize(n);
+    const std::size_t piece = std::min<std::size_t>(n, std::size_t(1) << 20);
+    {
+        thrust::host_vector<PPState> PPValues_h(piece, any.ppState);
+        thrust::host_vector<AgentStats> agentStats_h(piece, any.stat);
+        thrust::host_vector<AgentMeta> agentMetaData_h(piece, any.meta);
+        auto nextOwn = own.begin();
+        thrust::host_vector<bool> diagnosed_h(piece);
+        thrust::host_vector<bool> quarantined_h(piece);
+        for (std::size_t b = 0; b < n; b += piece) {
+            const std::size_t m = std::min(piece, n - b);
+#pragma omp parallel for
+            for (long k = 0; k < static_cast<long>(m); ++k) {
+                const std::size_t i = b + k;
+                const Start& x = starts[startOf[slot(i)]];
+                PPValues_h[k] = x.ppState;
+                agentMetaData_h[k] = x.meta;
+                AgentStats stat = x.stat;
+                const bool d = in.diagnosed[i] != 0;
+                if (d) {
+                    stat.diagnosedTimestamp = 1;
+                    if (quarantinePolicy > 0) {
+                        stat.quarantinedTimestamp = 0;
+                        stat.quarantinedUntilTimestamp = quarantineLength * 24 * 60 / timeStep;
+                        stat.daysInQuarantine = quarantineLength;
+                    }
+                }
+                agentStats_h[k] = stat;
+                diagnosed_h[k] = d;
+                quarantined_h[k] = d && quarantinePolicy > 0;
+            }
+            for (; nextOwn != own.end() && nextOwn->first < b + m; ++nextOwn) { PPValues_h[nextOwn->first - b] = nextOwn->second; }
+            thrust::copy(PPValues_h.begin(), PPValues_h.begin() + m, PPValues.begin() + b);
+            thrust::copy(agentStats_h.begin(), agentStats_h.begin() + m, agentStats.begin() + b);
+            thrust::copy(agentMetaData_h.begin(), agentMetaData_h.begin() + m, agentMetaData.begin() + b);
+            thrust::copy(diagnosed_h.begin(), diagnosed_h.begin() + m, diagnosed.begin() + b);
+            thrust::copy(quarantined_h.begin(), quarantined_h.begin() + m, quarantined.begin() + b);
+        }
+    }
+    stayedHome.resize(n);
+    thrust::fill(stayedHome.begin(), stayedHome.end(), true);
+    agents.resize(n, Agent<AgentList>(0));
     location = location_h;
     types = types_h;
-    agents = agents_h;
     locationOffset = locationOffset_h;
-    possibleLocations = possibleLocations_h;
-    possibleTypes = possibleTypes_h;
-    agentStats = agentStats_h;
-    stayedHome = stayedHome_h;
+    // the lists, each piece freed as soon as it is on the device
+    possibleLocations.resize(locationOffset_h[n]);
+    possibleTypes.resize(locationOffset_h[n]);
+    std::size_t e = 0;
+    for (auto& c : in.lists) {
+        thrust::copy(c.location.begin(), c.location.end(), possibleLocations.begin() + e);
+        thrust::host_vector<unsigned> t(c.type.begin(), c.type.end());
+        thrust::copy(t.begin(), t.end(), possibleTypes.begin() + e);
+        e += c.location.size();
+        c = population::ListChunk();
+    }
 }
 
 template<typename PPState, typename AgentMeta, typename Location>
 void AgentList<PPState, AgentMeta, Location>::printAgentStatJSON(const std::string& fileName) {
-    AgentStatOutput writer{agentStats};
-    writer.writeFile(fileName);
+    if (!fileName.empty()) { AgentStatOutput::write(fileName, agentStats); }
     if (diagnosticLevel > 0) {
         unsigned days = thrust::transform_reduce(
             thrust::make_zip_iterator(thrust::make_tuple(agentStats.begin(), agentMetaData.begin())),
