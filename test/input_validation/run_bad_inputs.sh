@@ -91,6 +91,12 @@ expect_accept "item_13_good_hmm_time" \
     -a "${FIXTURES}/agents_minimal.json" -l "${FIXTURES}/locations_lowercase_state.json" \
     -A "${FIXTURES}/agent_types_good_time.json"
 
+# An agent type whose schedule needs a location type the agent has no location for must be
+# rejected at load time: it used to be reported and ignored, then segfaulted mid-run.
+expect_reject "missing_location_type_rejected" "does not have the following location types: 10" \
+    --seed 1 --threads 1 -w 1 --totalHospitalizations /dev/null --closures inputConfigFiles/noRules.json \
+    -a "${FIXTURES}/agents_minimal.json" -l "${FIXTURES}/locations_lowercase_state.json"
+
 # Item 16: -P transition_config.json without a directory separator loads from '.'
 if (cd "${REPO_ROOT}/inputConfigFiles/progressions_grounded" && \
     "${BIN}" --seed 1 --threads 1 -w 1 -n 10 -N 5 \

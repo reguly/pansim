@@ -181,21 +181,20 @@ void AgentList<PPState, AgentMeta, Location>::initAgents(
                 hasThatLocType[std::distance(requestedLocs.begin(), itRequested)] = true;
             }
         }
-        try {
-            if (std::any_of(hasThatLocType.begin(), hasThatLocType.end(), [](bool v) { return !v; })) {
-                std::string missingTypes;
-                for (unsigned idx = 0; idx < hasThatLocType.size(); ++idx) {
-                    if (!hasThatLocType[idx]) {
-                        missingTypes += std::to_string(requestedLocs[idx]) + ", ";
-                    }
+        // An agent whose schedule sends it to a location type it has no location for cannot be
+        // simulated: the movement code later looks that type up among the agent's locations and
+        // finds nothing. This used to be reported and then ignored, which segfaulted mid-run.
+        if (std::any_of(hasThatLocType.begin(), hasThatLocType.end(), [](bool v) { return !v; })) {
+            std::string missingTypes;
+            for (unsigned idx = 0; idx < hasThatLocType.size(); ++idx) {
+                if (!hasThatLocType[idx]) {
+                    missingTypes += std::to_string(requestedLocs[idx]) + ", ";
                 }
-                missingTypes.pop_back();
-                missingTypes.pop_back();
-                throw IOAgents::MissingLocationType(
-                    agents_h.size() - 1, types_h[types_h.size() - 1] + 1, std::move(missingTypes));
             }
-        } catch (IOAgents::MissingLocationType& e) {
-            std::cout << e.what() << std::endl;
+            missingTypes.pop_back();
+            missingTypes.pop_back();
+            throw IOAgents::MissingLocationType(
+                agents_h.size() - 1, types_h[types_h.size() - 1] + 1, std::move(missingTypes));
         }
 
         possibleLocations_h.insert(possibleLocations_h.end(), locs.begin(), locs.end());
