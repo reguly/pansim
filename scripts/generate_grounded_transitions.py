@@ -206,6 +206,12 @@ def measure_population_weights(agents_path: Path, skip_tourists: bool = True):
         if band is None:
             out_of_band += 1
             continue
+        if "preCond" not in p or "sex" not in p:
+            missing = ", ".join(k for k in ("preCond", "sex") if k not in p)
+            raise SystemExit(
+                f"Error: {agents_path} has an agent (age {age}) without {missing}. "
+                "Every agent needs preCond and sex to be assigned to a comorbidity class."
+            )
         cond = str(p["preCond"])
         sex = str(p["sex"])
         if cond not in valid_classes:
@@ -251,6 +257,11 @@ def measure_population_weights(agents_path: Path, skip_tourists: bool = True):
                     f"Error: band {name} class shares sum to {total_weight:.6f}, not 1.0 "
                     f"(from {agents_path}). This should not happen after validation; please report it."
                 )
+    if all(n == 0 for n in residents.values()):
+        raise SystemExit(
+            f"Error: {agents_path} has no residents in any age band, so there is nothing to anchor "
+            "the healthy baselines to. Check the file, --disableTourists filtering and the agents' ages."
+        )
     if empty_bands:
         print(
             "Warning: age bands with no residents, assumed 100% healthy and 50% male: "
@@ -488,7 +499,7 @@ def main():
             f"Error: --agents {agents_path} does not exist. Pass an existing population, "
             "or --use-embedded-weights to anchor to the built-in Szeged weights on purpose."
         )
-    provenance_source = str(agents_path)
+    provenance_source = agents_path.name
     provenance_sha = ""
     if args.use_embedded_weights or not agents_path.exists():
         if not args.use_embedded_weights:
@@ -499,13 +510,14 @@ def main():
         residents = SZEGED_AGENTS1_RESIDENTS
         # The embedded weights were measured from exactly this file, so the record names the
         # population, not how it was read: both routes describe the same population identically.
-        provenance_source = DEFAULT_AGENTS
+        provenance_source = Path(DEFAULT_AGENTS).name
         provenance_sha = SZEGED_AGENTS1_SHA256
     else:
         weights, male_share, residents = measure_population_weights(agents_path, skip_tourists=True)
         provenance_sha = sha256_file(agents_path)
 
     transition_matrices_index = []
+    band_expectations = {}
     print(f"{'Band':<7} {'PopComorb':>9} {'TargetIHR':>10} {'AchievIHR':>10} {'TargetIFR':>10} {'AchievIFR':>10} {'HealthyH':>9} {'HealthyMu':>9}")
 
     for band_idx, (band_name, age_lo, age_hi) in enumerate(AGE_BANDS, start=1):
@@ -525,6 +537,11 @@ def main():
         # Verify achieved population-average IHR and IFR
         ach_ihr = 0.0
         ach_ifr = 0.0
+        # Per (class, sex) expected IHR/IFR of a single infected agent, recorded so PanSim can
+        # work out the expected burden of whatever population it loads without re-deriving the
+        # severity model. This is what a population mismatch actually changes.
+        cell_ihr = {"M": [], "F": []}
+        cell_ifr = {"M": [], "F": []}
         m = male_share[band_name]
         for c in range(NUM_PRECOND_CLASSES):
             ck = str(c)
@@ -550,7 +567,15 @@ def main():
                 ifr_cs = ihr_cs * xi_eff * mu_eff
                 ach_ihr += w * sex_w * ihr_cs
                 ach_ifr += w * sex_w * ifr_cs
+                cell_ihr[sex_label].append(round(ihr_cs, 9))
+                cell_ifr[sex_label].append(round(ifr_cs, 9))
 
+        band_expectations[band_name] = {
+            "expectedIhr": round(ach_ihr, 9),
+            "expectedIfr": round(ach_ifr, 9),
+            "cellIhrM": cell_ihr["M"], "cellIhrF": cell_ihr["F"],
+            "cellIfrM": cell_ifr["M"], "cellIfrF": cell_ifr["F"],
+        }
         tgt_ifr = tgt["IFR"]
         pop_comorb = 1.0 - weights[band_name]["0"]
         print(f"{band_name:<7} {pop_comorb*100:8.2f}% {tgt['IHR']:10.6f} {ach_ihr:10.6f} {tgt_ifr:10.6f} {ach_ifr:10.6f} {h0:9.5f} {mu0:9.5f}")
@@ -574,6 +599,7 @@ def main():
                     "residents": residents[band_name],
                     "maleShare": round(male_share[band_name], 6),
                     "classShares": [round(weights[band_name][str(c)], 6) for c in range(NUM_PRECOND_CLASSES)],
+                    **band_expectations[band_name],
                 }
                 for band_name, age_lo, age_hi in AGE_BANDS
             ],

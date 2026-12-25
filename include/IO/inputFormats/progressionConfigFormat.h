@@ -32,6 +32,15 @@ namespace parser {
             DECODABLE_MEMBER(int, residents);
             DECODABLE_MEMBER(float, maleShare);
             DECODABLE_MEMBER(std::vector<float>, classShares);
+            // Expected IHR/IFR per infected agent for the recorded population, and per
+            // (comorbidity class, sex) cell, so the burden of another population can be
+            // worked out without re-deriving the severity model here.
+            DECODABLE_OPTIONAL_MEMBER(float, expectedIhr, -1.0f);
+            DECODABLE_OPTIONAL_MEMBER(float, expectedIfr, -1.0f);
+            DECODABLE_OPTIONAL_MEMBER(std::vector<float>, cellIhrM, {});
+            DECODABLE_OPTIONAL_MEMBER(std::vector<float>, cellIhrF, {});
+            DECODABLE_OPTIONAL_MEMBER(std::vector<float>, cellIfrM, {});
+            DECODABLE_OPTIONAL_MEMBER(std::vector<float>, cellIfrF, {});
             END_MEMBER_DECLARATIONS();
         };
 
