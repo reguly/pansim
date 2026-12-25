@@ -32,3 +32,8 @@ std::vector<double> splitStringDouble(std::string probsString, char sep);
 std::vector<float> splitStringFloat(std::string probsString, char sep);
 std::vector<int> splitStringInt(std::string probsString, char sep);
 std::vector<std::string> splitStringString(std::string header, char sep);
+std::vector<float> readWeeklyRatesFile(const std::string& path);
+void readBoosterScheduleFile(const std::string& path,
+    unsigned boosterRounds,
+    std::vector<std::vector<float>>& boosterPerWeek,
+    std::vector<std::vector<float>>& boosterAgePercent);

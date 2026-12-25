@@ -5,6 +5,7 @@
 #include "progressionMatrixFormat.h"
 
 class MultiBadMatrix : public BasicLengthAbstract {
+public:
     class NextStates {
     public:
         unsigned neutralCount;
@@ -16,12 +17,23 @@ class MultiBadMatrix : public BasicLengthAbstract {
             unsigned _neutralCount,
             thrust::pair<unsigned, float>* _neutral);
 
-        [[nodiscard]] thrust::pair<unsigned, bool> HD selectNext(float scalingSypmtons) const;
+        // scalingSymptoms scales total bad-progression probability (agent/immunity RR).
+        // variantScaling scales baseline bad-progression probability linearly (default) or on the odds scale
+        // when oddsScaleVariant is true (preventing saturation at high baseline probabilities such as 80+ Delta).
+        // When badCount == 2 (e.g. I3/I4 -> {I5_h, I6_h}) and icuScaling != 1.0f,
+        // icuScaling scales the conditional share of the higher-index bad state (I6_h)
+        // among bad outcomes while preserving total hospitalization probability.
+        [[nodiscard]] thrust::pair<unsigned, bool> HD selectNext(
+            float scalingSypmtons,
+            float icuScaling = 1.0f,
+            float variantScaling = 1.0f,
+            bool oddsScaleVariant = false) const;
     };
 
+private:
     class NextStatesInit {
     public:
-        // pair<index of new state,  raw chance to get there>
+        // pair<index of new state, raw chance to get there>
         std::vector<std::pair<unsigned, float>> bad;
         std::vector<std::pair<unsigned, float>> neutral;
 
@@ -35,7 +47,6 @@ class MultiBadMatrix : public BasicLengthAbstract {
 public:
     NextStates* transitions;
 
-public:
     MultiBadMatrix() = default;
 
     explicit MultiBadMatrix(const parser::TransitionFormat& inputData);
@@ -45,5 +56,11 @@ public:
     MultiBadMatrix* upload() const;
 #endif
 
-    [[nodiscard]] thrust::tuple<unsigned, int, bool> HD calculateNextState(unsigned currentState, float scalingSymptons, int variant) const;
+    [[nodiscard]] thrust::tuple<unsigned, int, bool> HD calculateNextState(
+        unsigned currentState,
+        float scalingSymptons,
+        int variant,
+        float icuScaling = 1.0f,
+        float variantScaling = 1.0f,
+        bool oddsScaleVariant = false) const;
 };

@@ -154,7 +154,9 @@ main() {
     [[ -n "${KEEP}" ]] || trap 'rm -rf "${OUT_DIR}"' EXIT
 
     # Base arguments shared by every scenario: 20,000 random agents, 4,000 random locations, 30 weeks.
-    BASE_ARGS=(--seed 1234 -w 30 -n 20000 -N 4000 --diags 1)
+    # Pass --totalHospitalizations /dev/null so golden runs are independent of any untracked
+    # inputConfigFiles/dailyHospitalizationTargets.txt file in a developer's working tree.
+    BASE_ARGS=(--seed 1234 -w 30 -n 20000 -N 4000 --diags 1 --totalHospitalizations /dev/null)
     [[ "${BACKEND}" == cpu ]] && BASE_ARGS+=(--threads 1)
 
     [[ -x "${BIN}" ]] || { echo "Missing executable: ${BIN}" >&2; exit 2; }

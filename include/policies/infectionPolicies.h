@@ -2,7 +2,11 @@
 #include "locationList.h"
 #include "util.h"
 #include "timeHandler.h"
+#include <cmath>
+#include <cstdint>
 #include <iostream>
+#include <limits>
+#include <random>
 #include <string>
 
 template<class SimulationType>
@@ -14,7 +18,19 @@ private:
     std::vector<int> d_offset;
     int d_peak_offset;
     bool flagInfectionAtLocations = false;
+    bool traceInfections = false;
     std::string dumpDirectory = "";
+    std::string infectionTracePath = "";
+    std::string episodeTracePath = "";
+    std::ofstream episodeTraceStream;
+    double sheddingShape = 0.0;
+    double traitShape = 0.0;
+    std::string traitDist = "gamma";
+    double traitSusceptibilityExp = 0.0;
+    bool traitsInitialised = false;
+    bool initialSheddingDone = false;
+    thrust::device_vector<float> traitInfectiousness;
+    thrust::device_vector<float> traitSusceptibility;
     thrust::device_vector<unsigned> newInfectionsAtLocationsAccumulator;
     thrust::device_vector<bool> infectionFlagAtLocations;
     thrust::device_vector<unsigned> newlyInfectedAgents;
@@ -23,6 +39,13 @@ private:
 
     thrust::device_vector<float> infectionRatios;
     thrust::device_vector<float> fullInfectedCounts;
+
+    static HD std::uint64_t mixBits(std::uint64_t x) {
+        x += 0x9e3779b97f4a7c15ULL;
+        x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9ULL;
+        x = (x ^ (x >> 27)) * 0x94d049bb133111ebULL;
+        return x ^ (x >> 31);
+    }
 
     class DumpStore {
         std::vector<unsigned> timestamp;
@@ -102,13 +125,41 @@ public:
             cxxopts::value<int>()->default_value("0"))
             ("trunc",
             "seasonality truncation value for Omicron ",
-            cxxopts::value<double>()->default_value("0.5"))
+            cxxopts::value<double>()->default_value("0.58"))
             ("c0",
             "seasonality c0 value ",
-            cxxopts::value<double>()->default_value("3.08"));
+            cxxopts::value<double>()->default_value("3.08"))
+            ("sheddingShape",
+            "Gamma shape of a per-infection shedding multiplier with mean 1 (CV^2 = 1/shape). <=0 disables it",
+            cxxopts::value<double>()->default_value("0.3"))
+            ("traitShape",
+            "Shape of a persistent per-agent infectiousness trait with mean 1 (CV^2 = 1/shape). <=0 disables it",
+            cxxopts::value<double>()->default_value("0.0"))
+            ("traitDist",
+            "Distribution family for persistent trait: gamma or lognormal",
+            cxxopts::value<std::string>()->default_value("gamma"))
+            ("traitSusceptibilityExp",
+            "Exponent rho coupling persistent trait to susceptibility on hazard scale (trait^rho / mean). 0 disables it",
+            cxxopts::value<double>()->default_value("0.0"))
+            ("infectionTrace",
+            "Write per-agent infection trace TSV (infector, state, timing, shedding, outcomes) to this path",
+            cxxopts::value<std::string>()->default_value(""))
+            ("episodeTrace",
+            "Stream one row per infection episode at infection time to this TSV path",
+            cxxopts::value<std::string>()->default_value(""));
+    }
+
+    [[nodiscard]] double getSheddingShape() const { return sheddingShape; }
+    [[nodiscard]] const float* getTraitInfectiousnessPtr() const {
+        return traitInfectiousness.empty() ? nullptr : thrust::raw_pointer_cast(traitInfectiousness.data());
+    }
+    [[nodiscard]] const float* getTraitSusceptibilityPtr() const {
+        return traitSusceptibility.empty() ? nullptr : thrust::raw_pointer_cast(traitSusceptibility.data());
     }
 
     void finalize() {
+        writeInfectionTrace();
+        if (episodeTraceStream.is_open()) episodeTraceStream.close();
         if (flagInfectionAtLocations)
             dumpstore->write(dumpDirectory);
         delete dumpstore;
@@ -123,9 +174,250 @@ protected:
         d_peak_offset = result["d_peak_offset"].as<int>();
         c0_offset = result["c0"].as<double>();
         trunc = result["trunc"].as<double>();
-        flagInfectionAtLocations = (dumpDirectory == "") ? false : true;
+        sheddingShape = result["sheddingShape"].as<double>();
+        traitShape = result["traitShape"].as<double>();
+        traitDist = result["traitDist"].as<std::string>();
+        traitSusceptibilityExp = result["traitSusceptibilityExp"].as<double>();
+        infectionTracePath = result["infectionTrace"].as<std::string>();
+        episodeTracePath = result["episodeTrace"].as<std::string>();
+        if (traitShape > 0.0 && sheddingShape > 0.0) {
+            throw CustomErrors("--sheddingShape and --traitShape are mutually exclusive");
+        }
+        if (traitDist != "gamma" && traitDist != "lognormal") {
+            throw CustomErrors("--traitDist must be gamma or lognormal");
+        }
+        if (traitSusceptibilityExp != 0.0 && !(traitShape > 0.0)) {
+            throw CustomErrors("--traitSusceptibilityExp requires --traitShape > 0");
+        }
+        if (traitSusceptibilityExp < 0.0) {
+            throw CustomErrors("--traitSusceptibilityExp must not be negative");
+        }
+        flagInfectionAtLocations = !dumpDirectory.empty();
+        traceInfections = !infectionTracePath.empty() || !episodeTracePath.empty();
         if (flagInfectionAtLocations) dumpstore = new DumpStore();
-        if (dumpToFile || flagInfectionAtLocations) Util::needAgentsSortedByLocation = 1;
+        if (dumpToFile || flagInfectionAtLocations || traceInfections) Util::needAgentsSortedByLocation = 1;
+    }
+
+    void initialiseTraits() {
+        if (traitsInitialised) return;
+        traitsInitialised = true;
+        if (!(traitShape > 0.0)) return;
+        auto realThis = static_cast<SimulationType*>(this);
+        const std::size_t n = realThis->agents->PPValues.size();
+        std::vector<float> trait(n, 1.0f);
+        const std::uint64_t base = RandomGenerator::getBaseSeed();
+        const double cv2 = 1.0 / traitShape;
+        const double sigma2 = std::log(1.0 + cv2);
+        const double sigma = std::sqrt(sigma2);
+        const double mu = -0.5 * sigma2;
+        for (std::size_t i = 0; i < n; ++i) {
+            std::mt19937_64 rng(mixBits(base ^ 0x7472616974ULL) + mixBits(static_cast<std::uint64_t>(i) + 1ULL));
+            double val = 1.0;
+            if (traitDist == "gamma") {
+                std::gamma_distribution<double> gdist(traitShape, 1.0 / traitShape);
+                val = gdist(rng);
+            } else {
+                std::lognormal_distribution<double> ldist(mu, sigma);
+                val = ldist(rng);
+            }
+            if (!(val >= 0.0)) val = 0.0;
+            if (val > 1e4) val = 1e4;
+            trait[i] = static_cast<float>(val);
+        }
+        traitInfectiousness = trait;
+        if (traitSusceptibilityExp > 0.0) {
+            std::vector<float> weight(n, 1.0f);
+            double sumW = 0.0;
+            for (std::size_t i = 0; i < n; ++i) {
+                double w = std::pow(static_cast<double>(trait[i]), traitSusceptibilityExp);
+                weight[i] = static_cast<float>(w);
+                sumW += w;
+            }
+            double meanW = (n > 0 && sumW > 0.0) ? (sumW / static_cast<double>(n)) : 1.0;
+            for (std::size_t i = 0; i < n; ++i) {
+                weight[i] = static_cast<float>(static_cast<double>(weight[i]) / meanW);
+            }
+            traitSusceptibility = weight;
+        }
+    }
+
+public:
+    void ensureInitialShedding() {
+        if (initialSheddingDone) return;
+        initialSheddingDone = true;
+        initialiseTraits();
+        auto realThis = static_cast<SimulationType*>(this);
+        double shape = sheddingShape;
+        const float* traitPtr = getTraitInfectiousnessPtr();
+        const unsigned unknownTime = 0xffffffffu;
+        thrust::for_each(
+            thrust::make_zip_iterator(thrust::make_tuple(
+                realThis->agents->PPValues.begin(),
+                realThis->agents->agentStats.begin(),
+                realThis->agents->location.begin(),
+                thrust::make_counting_iterator<unsigned>(0))),
+            thrust::make_zip_iterator(thrust::make_tuple(
+                realThis->agents->PPValues.end(),
+                realThis->agents->agentStats.end(),
+                realThis->agents->location.end(),
+                thrust::make_counting_iterator<unsigned>(0) + realThis->agents->PPValues.size())),
+            [shape, unknownTime, traitPtr] HD(
+                thrust::tuple<typename SimulationType::PPState_t&, AgentStats&, unsigned&, unsigned> tup) {
+                auto& state = thrust::get<0>(tup);
+                auto& stat = thrust::get<1>(tup);
+                unsigned place = thrust::get<2>(tup);
+                unsigned agentID = thrust::get<3>(tup);
+                if (!state.isInfected()) return;
+                if (stat.infectedTimestamp == unknownTime) {
+                    stat.infectedTimestamp = 0;
+                    stat.infectedLocation = place;
+                }
+                float multiplier = 1.0f;
+                if (traitPtr != nullptr) {
+                    multiplier = traitPtr[agentID];
+                } else if (shape > 0.0) {
+                    multiplier = static_cast<float>(RandomGenerator::gammaMeanOne(shape));
+                } else {
+                    return;
+                }
+                state.setShedMultiplier(multiplier);
+                stat.shedMultiplier = multiplier;
+            });
+    }
+
+    void attributeInfectors(uint8_t variant, unsigned timestamp) {
+        auto realThis = static_cast<SimulationType*>(this);
+        unsigned* offsets = thrust::raw_pointer_cast(realThis->locs->locationListOffsets.data());
+        unsigned* people = thrust::raw_pointer_cast(realThis->locs->locationAgentList.data());
+        typename SimulationType::PPState_t* states = thrust::raw_pointer_cast(realThis->agents->PPValues.data());
+        AgentStats* stats = thrust::raw_pointer_cast(realThis->agents->agentStats.data());
+        unsigned* places = thrust::raw_pointer_cast(realThis->agents->location.data());
+        unsigned* newly = thrust::raw_pointer_cast(newlyInfectedAgents.data());
+        unsigned nAgents = static_cast<unsigned>(realThis->agents->PPValues.size());
+        const unsigned unknown = 0xffffffffu;
+        const std::uint64_t seedBase = RandomGenerator::getBaseSeed() ^ 0x617474726962ULL;
+        thrust::for_each(thrust::make_counting_iterator<unsigned>(0),
+            thrust::make_counting_iterator<unsigned>(nAgents),
+            [=] HD(unsigned agent) {
+                if (newly[agent] == 0u) return;
+                unsigned place = places[agent];
+                float total = 0.0f;
+                for (unsigned j = offsets[place]; j < offsets[place + 1]; ++j) {
+                    unsigned other = people[j];
+                    if (other == agent) continue;
+                    total += states[other].isInfectious(variant);
+                }
+                unsigned infector = unknown;
+                if (total > 0.0f) {
+                    // Stateless hash-based draw so enabling --infectionTrace/--episodeTrace
+                    // never consumes or perturbs the simulation's shared RNG stream.
+                    std::uint64_t key = seedBase
+                        ^ (static_cast<std::uint64_t>(agent) * 0x9e3779b97f4a7c15ULL)
+                        ^ (static_cast<std::uint64_t>(timestamp) * 0xbf58476d1ce4e5b9ULL)
+                        ^ (static_cast<std::uint64_t>(variant) * 0x94d049bb133111ebULL);
+                    std::uint64_t h = BasicInfection::mixBits(key);
+                    double u = static_cast<double>(h >> 11) * (1.0 / 9007199254740992.0);
+                    float draw = static_cast<float>(u) * total;
+                    float cumulative = 0.0f;
+                    for (unsigned j = offsets[place]; j < offsets[place + 1]; ++j) {
+                        unsigned other = people[j];
+                        if (other == agent) continue;
+                        cumulative += states[other].isInfectious(variant);
+                        if (cumulative >= draw) {
+                            infector = other;
+                            break;
+                        }
+                    }
+                    if (infector == unknown) {
+                        // Guard against float rounding when draw ~= total
+                        for (unsigned j = offsets[place + 1]; j > offsets[place]; --j) {
+                            unsigned other = people[j - 1];
+                            if (other != agent && states[other].isInfectious(variant) > 0.0f) {
+                                infector = other;
+                                break;
+                            }
+                        }
+                    }
+                }
+                stats[agent].infectorId = infector;
+                stats[agent].infectorState = (infector != unknown) ? static_cast<int8_t>(states[infector].getStateIdx()) : -1;
+                stats[agent].infectorShed = (infector != unknown) ? stats[infector].shedMultiplier : 1.0f;
+                stats[agent].infectorInfectedTimestamp = (infector != unknown) ? stats[infector].infectedTimestamp : unknown;
+                stats[agent].infectedOccupancy = offsets[place + 1] - offsets[place];
+                stats[agent].infectiousPresent = total;
+            });
+    }
+
+    void writeEpisodes(uint8_t variant) {
+        if (episodeTracePath.empty()) return;
+        auto realThis = static_cast<SimulationType*>(this);
+        const unsigned nAgents = static_cast<unsigned>(realThis->agents->PPValues.size());
+        thrust::device_vector<unsigned> ids(nAgents);
+        auto last = thrust::copy_if(thrust::make_counting_iterator<unsigned>(0),
+            thrust::make_counting_iterator<unsigned>(nAgents),
+            newlyInfectedAgents.begin(),
+            ids.begin(),
+            [] HD(unsigned flag) { return flag != 0u; });
+        const unsigned count = static_cast<unsigned>(last - ids.begin());
+        if (count == 0) return;
+        if (!episodeTraceStream.is_open()) {
+            episodeTraceStream.open(episodeTracePath.c_str());
+            episodeTraceStream << "agent\tepisode\tvariant\tinfector\tinfectorState\tinfectorTimestamp\tlocation\tlocType\t"
+                                  "timestamp\tshed\tbreakthroughInfMult\tinfectorShed\toccupancy\tinfectiousPresent\n";
+        }
+        thrust::host_vector<unsigned> hostIds(ids.begin(), ids.begin() + count);
+        for (unsigned i = 0; i < count; ++i) {
+            const unsigned agent = hostIds[i];
+            AgentStats stat = realThis->agents->agentStats[agent];
+            const unsigned place = stat.infectedLocation;
+            unsigned locType = 0u;
+            if (place < realThis->locs->locType.size()) locType = static_cast<unsigned>(realThis->locs->locType[place]);
+            episodeTraceStream << agent << '\t' << static_cast<unsigned>(stat.infectedCount) << '\t'
+                               << static_cast<unsigned>(variant) << '\t' << stat.infectorId << '\t'
+                               << static_cast<int>(stat.infectorState) << '\t' << stat.infectorInfectedTimestamp << '\t'
+                               << place << '\t' << locType << '\t' << stat.infectedTimestamp << '\t'
+                               << stat.shedMultiplier << '\t' << stat.breakthroughInfMultiplier << '\t'
+                               << stat.infectorShed << '\t' << stat.infectedOccupancy << '\t'
+                               << stat.infectiousPresent << '\n';
+        }
+    }
+
+    void writeInfectionTrace() {
+        if (infectionTracePath.empty()) return;
+        auto realThis = static_cast<SimulationType*>(this);
+        thrust::host_vector<AgentStats> stats = realThis->agents->agentStats;
+        thrust::host_vector<typename SimulationType::PPState_t> ppstates = realThis->agents->PPValues;
+        thrust::host_vector<typename SimulationType::AgentMeta_t> metas = realThis->agents->agentMetaData;
+        thrust::host_vector<typename SimulationType::TypeOfLocation_t> types = realThis->locs->locType;
+        std::ofstream out(infectionTracePath.c_str());
+        if (!out) {
+            std::cerr << "Could not write infection trace " << infectionTracePath << "\n";
+            return;
+        }
+        out << "agent\tinfector\tlocation\tlocType\ttimestamp\tvariant\tvariantMask\tshed\tdiagnosed\t"
+               "hospitalized\tinfectedCount\tworstState\toccupancy\tinfectiousPresent\tinfectorShed\tinfectorTimestamp\t"
+               "symptomOnset\tquarantinedFrom\tquarantinedUntil\tinfectorState\tbreakthroughInfMult\t"
+               "age\tsex\tpreCond\tworstStateTimestamp\tworstStateEndTimestamp\trecoveredTimestamp\n";
+        const unsigned unknownTime = std::numeric_limits<unsigned>::max();
+        for (unsigned agent = 0; agent < stats.size(); ++agent) {
+            const AgentStats& stat = stats[agent];
+            if (stat.infectedCount == 0 && stat.infectedTimestamp == unknownTime) continue;
+            unsigned place = stat.infectedLocation;
+            unsigned locType = place < types.size() ? static_cast<unsigned>(types[place]) : 0u;
+            const auto& m = metas[agent];
+            out << agent << '\t' << stat.infectorId << '\t' << place << '\t' << locType << '\t'
+                << stat.infectedTimestamp << '\t' << static_cast<unsigned>(ppstates[agent].getVariant()) << '\t'
+                << stat.variant << '\t' << stat.shedMultiplier << '\t'
+                << stat.diagnosedTimestamp << '\t' << stat.hospitalizedTimestamp << '\t'
+                << static_cast<unsigned>(stat.infectedCount) << '\t' << static_cast<int>(stat.worstState) << '\t'
+                << stat.infectedOccupancy << '\t' << stat.infectiousPresent << '\t' << stat.infectorShed << '\t'
+                << stat.infectorInfectedTimestamp << '\t' << stat.symptomOnsetTimestamp << '\t'
+                << stat.quarantinedTimestamp << '\t' << stat.quarantinedUntilTimestamp << '\t'
+                << static_cast<int>(stat.infectorState) << '\t' << stat.breakthroughInfMultiplier << '\t'
+                << static_cast<unsigned>(m.getAge()) << '\t' << (m.getSex() ? 'M' : 'F') << '\t'
+                << static_cast<unsigned>(m.getPrecondIdx()) << '\t' << stat.worstStateTimestamp << '\t'
+                << stat.worstStateEndTimestamp << '\t' << stat.recoveredTimestamp << '\n';
+        }
     }
 
 public:
@@ -456,12 +748,12 @@ public:
         double trunc_val = 0.5;
 
         if (simDay > 250 && simDay < 450) {
-            d += d_offset[0];
+            if (!d_offset.empty()) d += d_offset[0];
             d_peak += d_peak_offset;
             c0 = c0_offset;
         } else if (simDay > 600) {
             trunc_val = trunc;
-            if (d_offset.size()>0)
+            if (d_offset.size() > 1)
                 d += d_offset[1];
         }
         int d_mod = d % 366;
@@ -494,7 +786,9 @@ public:
         thrust::fill(infectionRatios.begin(), infectionRatios.end(), 0.0);
         thrust::fill(fullInfectedCounts.begin(), fullInfectedCounts.end(), 0.0f);
 
-        if (flagInfectionAtLocations) {
+        ensureInitialShedding();
+        const bool trackNew = flagInfectionAtLocations || traceInfections;
+        if (trackNew) {
             if (infectionFlagAtLocations.size() == 0) infectionFlagAtLocations.resize(infectiousness.size());
             thrust::fill(infectionFlagAtLocations.begin(), infectionFlagAtLocations.end(), false);
             if (newlyInfectedAgents.size() == 0) newlyInfectedAgents.resize(ppstates.size());
@@ -553,9 +847,16 @@ public:
             agentLocations,
             infectionFlagAtLocations,
             newlyInfectedAgents,
-            flagInfectionAtLocations,
+            trackNew,
             simTime,
-            variant);
+            variant,
+            sheddingShape,
+            getTraitInfectiousnessPtr(),
+            getTraitSusceptibilityPtr());
+        if (traceInfections) {
+            attributeInfectors(variant, simTime.getTimestamp());
+            writeEpisodes(variant);
+        }
         if (flagInfectionAtLocations) {
             thrust::device_vector<unsigned> fullInfectedCounts2(fullInfectedCounts.size(), 0);
             Util::reduce_by_location(locationListOffsets,

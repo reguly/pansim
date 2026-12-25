@@ -21,7 +21,7 @@ namespace parser {
             DECODABLE_MEMBER(int, typeID);
             DECODABLE_MEMBER(std::vector<Location>, locations);
             END_MEMBER_DECLARATIONS();
-            bool diagnosed;
+            bool diagnosed = false;
         };
 
         BEGIN_MEMBER_DECLARATIONS();

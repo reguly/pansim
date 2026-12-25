@@ -80,22 +80,22 @@ namespace RealMovementOps {
         unsigned locType,
         unsigned long* locationOffsetPtr,
         unsigned* possibleLocationsPtr,
-        unsigned* possibleTypesPtr,
+        uint8_t* possibleTypesPtr,
         unsigned homeType,
         unsigned schoolType,
         unsigned workType,
         int retry,
         bool* locationStatesPtr) {
         if (locType == homeType || locType == schoolType || locType == workType) {
-            for (unsigned i = locationOffsetPtr[agent]; i < locationOffsetPtr[agent + 1]; i++) {
+            for (unsigned long i = locationOffsetPtr[agent]; i < locationOffsetPtr[agent + 1]; i++) {
                 if (locType == possibleTypesPtr[i]) return possibleLocationsPtr[i];
             }
             return std::numeric_limits<unsigned>::max();
         }
         // count number of possible locations
         unsigned counter = 0;
-        unsigned pos = 0;
-        for (unsigned i = locationOffsetPtr[agent]; i < locationOffsetPtr[agent + 1]; i++) {
+        unsigned long pos = 0;
+        for (unsigned long i = locationOffsetPtr[agent]; i < locationOffsetPtr[agent + 1]; i++) {
             if (locType == possibleTypesPtr[i]) {
                 if (counter == 0) pos = i;
                 counter++;
@@ -110,7 +110,7 @@ namespace RealMovementOps {
             while (true) {
                 while (randIdx == counter2) randIdx = RandomGenerator::randomUnsigned(counter);
                 counter2 = 0;
-                for (unsigned i = pos; i < locationOffsetPtr[agent + 1]; i++) {
+                for (unsigned long i = pos; i < locationOffsetPtr[agent + 1]; i++) {
                     if (locType == possibleTypesPtr[i]) {
                         if (counter2 == randIdx) {
                             if (retry && locationStatesPtr[possibleLocationsPtr[i]] == false) {
@@ -146,7 +146,7 @@ namespace RealMovementOps {
         unsigned* agentLocationsPtr;
         unsigned long* locationOffsetPtr;
         unsigned* possibleLocationsPtr;
-        unsigned* possibleTypesPtr;
+        uint8_t* possibleTypesPtr;
         bool* locationStatesPtr;
         bool* stayedHomePtr;
         unsigned* closedUntilPtr;
@@ -1293,9 +1293,10 @@ namespace RealMovementOps {
             unsigned* closedUntilPtr,
             unsigned long* locationOffsetPtr,
             unsigned* possibleLocationsPtr,
-            unsigned* possibleTypesPtr,
+            uint8_t* possibleTypesPtr,
             unsigned home,
             unsigned school,
+            unsigned work,
             unsigned classroom,
             unsigned timestamp,
             unsigned schoolAgeRestriction) {
@@ -1303,14 +1304,14 @@ namespace RealMovementOps {
         if (quarantinedPtr[i]) {
             // If quarantined
             unsigned homeLocation = RealMovementOps::findActualLocationForType(
-                i, home, locationOffsetPtr, possibleLocationsPtr, possibleTypesPtr, home, school, classroom, 0, nullptr);
+                i, home, locationOffsetPtr, possibleLocationsPtr, possibleTypesPtr, home, school, work, 0, nullptr);
             if (homeLocation != std::numeric_limits<unsigned>::max()) noWorkPtr[homeLocation] = noWorkNeedsSelection;
         } else {
             // Check if school open/closed
             unsigned schoolLocation = RealMovementOps::findActualLocationForType(
-                i, school, locationOffsetPtr, possibleLocationsPtr, possibleTypesPtr, home, school, classroom, 0, nullptr);
+                i, school, locationOffsetPtr, possibleLocationsPtr, possibleTypesPtr, home, school, work, 0, nullptr);
             unsigned classroomLocation = RealMovementOps::findActualLocationForType(
-                i, classroom, locationOffsetPtr, possibleLocationsPtr, possibleTypesPtr, home, school, classroom, 0, nullptr);
+                i, classroom, locationOffsetPtr, possibleLocationsPtr, possibleTypesPtr, home, school, work, 0, nullptr);
             bool schoolAndTooOld = agentMetaDataPtr[i].getAge() >= schoolAgeRestriction;
             if (schoolAndTooOld
                 || (schoolLocation != std::numeric_limits<unsigned>::max()
@@ -1319,7 +1320,7 @@ namespace RealMovementOps {
                     && (locationStatesPtr[classroomLocation] == false
                         || closedUntilPtr[classroomLocation] > timestamp))) {// School closed
                 unsigned homeLocation = RealMovementOps::findActualLocationForType(
-                    i, home, locationOffsetPtr, possibleLocationsPtr, possibleTypesPtr, home, school, classroom, 0, nullptr);
+                    i, home, locationOffsetPtr, possibleLocationsPtr, possibleTypesPtr, home, school, work, 0, nullptr);
                 if (homeLocation != std::numeric_limits<unsigned>::max()) noWorkPtr[homeLocation] = noWorkNeedsSelection;
             }
         }
@@ -1335,9 +1336,10 @@ namespace RealMovementOps {
         unsigned* closedUntilPtr,
         unsigned long* locationOffsetPtr,
         unsigned* possibleLocationsPtr,
-        unsigned* possibleTypesPtr,
+        uint8_t* possibleTypesPtr,
         unsigned home,
         unsigned school,
+        unsigned work,
         unsigned classroom,
         unsigned timestamp,
         unsigned schoolAgeRestriction) {
@@ -1354,6 +1356,7 @@ namespace RealMovementOps {
                 possibleTypesPtr,
                 home,
                 school,
+                work,
                 classroom,
                 timestamp,
                 schoolAgeRestriction);
@@ -1371,7 +1374,7 @@ namespace RealMovementOps {
             AgentMeta* agentMetaDataPtr,
             unsigned long* locationOffsetPtr,
             unsigned* possibleLocationsPtr,
-            unsigned* possibleTypesPtr,
+            uint8_t* possibleTypesPtr,
             unsigned home) {
         if (agentMetaDataPtr[i].getAge() > 26 && agentMetaDataPtr[i].getAge() < 65) {
             unsigned homeLocation = RealMovementOps::findActualLocationForType(
@@ -1418,7 +1421,7 @@ namespace RealMovementOps {
         AgentMeta* agentMetaDataPtr,
         unsigned long* locationOffsetPtr,
         unsigned* possibleLocationsPtr,
-        unsigned* possibleTypesPtr,
+        uint8_t* possibleTypesPtr,
         unsigned home) {
         unsigned i = threadIdx.x + blockIdx.x * blockDim.x;
         if (i < numberOfAgents) {
@@ -1450,7 +1453,7 @@ namespace RealMovementOps {
             unsigned* locationQuarantineUntilPtr,
             unsigned long* locationOffsetPtr,
             unsigned* possibleLocationsPtr,
-            unsigned* possibleTypesPtr,
+            uint8_t* possibleTypesPtr,
             unsigned home,
             unsigned work,
             unsigned school,
@@ -1464,11 +1467,11 @@ namespace RealMovementOps {
         if (agentStatsPtr[i].diagnosedTimestamp > 0 && agentStatesPtr[i].isInfected() == false) return;
         // Get work/school/classroom ID
         unsigned workLocation = RealMovementOps::findActualLocationForType(
-            i, work, locationOffsetPtr, possibleLocationsPtr, possibleTypesPtr, home, school, classroom, 0, nullptr);
+            i, work, locationOffsetPtr, possibleLocationsPtr, possibleTypesPtr, home, school, work, 0, nullptr);
         unsigned schoolLocation = RealMovementOps::findActualLocationForType(
-            i, school, locationOffsetPtr, possibleLocationsPtr, possibleTypesPtr, home, school, classroom, 0, nullptr);
+            i, school, locationOffsetPtr, possibleLocationsPtr, possibleTypesPtr, home, school, work, 0, nullptr);
         unsigned classroomLocation = RealMovementOps::findActualLocationForType(
-            i, classroom, locationOffsetPtr, possibleLocationsPtr, possibleTypesPtr, home, school, classroom, 0, nullptr);
+            i, classroom, locationOffsetPtr, possibleLocationsPtr, possibleTypesPtr, home, school, work, 0, nullptr);
 
         // Check if school/classroom/work quarantined
         unsigned until = 0;
@@ -1506,7 +1509,7 @@ namespace RealMovementOps {
         unsigned* locationQuarantineUntilPtr,
         unsigned long* locationOffsetPtr,
         unsigned* possibleLocationsPtr,
-        unsigned* possibleTypesPtr,
+        uint8_t* possibleTypesPtr,
         unsigned home,
         unsigned work,
         unsigned school,
@@ -1765,8 +1768,8 @@ public:
         unsigned long* locationOffsetPtr = thrust::raw_pointer_cast(locationOffset.data());
         thrust::device_vector<unsigned>& possibleLocations = realThis->agents->possibleLocations;
         unsigned* possibleLocationsPtr = thrust::raw_pointer_cast(possibleLocations.data());
-        thrust::device_vector<unsigned>& possibleTypes = realThis->agents->possibleTypes;
-        unsigned* possibleTypesPtr = thrust::raw_pointer_cast(possibleTypes.data());
+        thrust::device_vector<uint8_t>& possibleTypes = realThis->agents->possibleTypes;
+        uint8_t* possibleTypesPtr = thrust::raw_pointer_cast(possibleTypes.data());
         thrust::device_vector<typename SimulationType::PPState_t>& agentStates = realThis->agents->PPValues;
         typename SimulationType::PPState_t* agentStatesPtr = thrust::raw_pointer_cast(agentStates.data());
         thrust::device_vector<AgentStats>& agentStats = realThis->agents->agentStats;
@@ -1874,6 +1877,7 @@ public:
                 possibleTypesPtr,
                 home,
                 school,
+                work,
                 classroom,
                 timestamp,
                 schoolAgeRestriction);
@@ -1890,6 +1894,7 @@ public:
             possibleTypesPtr,
             home,
             school,
+            work,
             classroom,
             timestamp,
             schoolAgeRestriction);
@@ -2018,7 +2023,7 @@ public:
         a.locationOffsetPtr = thrust::raw_pointer_cast(locationOffset.data());
         thrust::device_vector<unsigned>& possibleLocations = realThis->agents->possibleLocations;
         a.possibleLocationsPtr = thrust::raw_pointer_cast(possibleLocations.data());
-        thrust::device_vector<unsigned>& possibleTypes = realThis->agents->possibleTypes;
+        thrust::device_vector<uint8_t>& possibleTypes = realThis->agents->possibleTypes;
         a.possibleTypesPtr = thrust::raw_pointer_cast(possibleTypes.data());
 
         // Arrays storing movement behaviour with general locationTypes - for

@@ -1,5 +1,9 @@
 #include "simulation.h"
 #include "configTypes.h"
+#include <cmath>
+#include <cstdlib>
+#include <limits>
+#include <vector>
 
 template<typename PositionType,
     typename TypeOfLocation,
@@ -291,14 +295,39 @@ void Simulation<PositionType,
     unsigned tracked = locs->tracked;
     unsigned timeStepL = timeStep;
     float progressionScaling[MAX_STRAINS];
+    float hospAgeScaling[MAX_STRAINS * 7];
+    float symptScaling[MAX_STRAINS];
+    float icuScaling[MAX_STRAINS];
     float deathScaling[MAX_STRAINS];
     assert(diseaseProgressionScaling.size() <= MAX_STRAINS);
-    for (int i = 0; i < diseaseProgressionScaling.size(); i++) {
+    for (int i = 0; i < MAX_STRAINS; i++) {
+        progressionScaling[i] = 1.0f;
+        symptScaling[i] = 1.0f;
+        icuScaling[i] = 1.0f;
+        deathScaling[i] = 1.0f;
+        for (int b = 0; b < 7; b++) {
+            hospAgeScaling[i * 7 + b] = 1.0f;
+        }
+    }
+    for (std::size_t i = 0; i < diseaseProgressionScaling.size(); i++) {
         progressionScaling[i] = diseaseProgressionScaling[i];
     }
-    for (int i = 0; i < diseaseProgressionDeathScaling.size(); i++) {
+    for (std::size_t i = 0; i < variantHospAgeScaling.size() && i < MAX_STRAINS * 7; i++) {
+        hospAgeScaling[i] = variantHospAgeScaling[i];
+    }
+    for (std::size_t i = 0; i < diseaseProgressionSymptScaling.size(); i++) {
+        symptScaling[i] = diseaseProgressionSymptScaling[i];
+    }
+    for (std::size_t i = 0; i < diseaseProgressionICUScaling.size(); i++) {
+        icuScaling[i] = diseaseProgressionICUScaling[i];
+    }
+    for (std::size_t i = 0; i < diseaseProgressionDeathScaling.size(); i++) {
         deathScaling[i] = diseaseProgressionDeathScaling[i];
     }
+
+    const bool oddsScaleLocal = oddsScaleVariant;
+    const float postOnsetDecayLocal = postOnsetInfectiousDecay;
+    const unsigned stepsPerDayLocal = simTime.getStepsPerDay();
 
     thrust::for_each(
         thrust::make_zip_iterator(thrust::make_tuple(
@@ -313,29 +342,52 @@ void Simulation<PositionType,
             agentStats.end(),
             diagnosed.end(),
             thrust::make_counting_iterator<unsigned>(0) + ppstates.size())),
-        [timestamp, tracked, progressionScaling, deathScaling, timeStepL] HD(
+        [timestamp, tracked, progressionScaling, hospAgeScaling, symptScaling, icuScaling, deathScaling, timeStepL, oddsScaleLocal, postOnsetDecayLocal, stepsPerDayLocal] HD(
             thrust::tuple<PPState&, AgentMeta&, AgentStats&, bool&, unsigned> tup) {
             auto& ppstate = thrust::get<0>(tup);
             auto& meta = thrust::get<1>(tup);
             auto& agentStat = thrust::get<2>(tup);
             auto& diagnosed = thrust::get<3>(tup);
             unsigned agentID = thrust::get<4>(tup);
-            float progScaling;
-            if (ppstate.getStateIdx() == 7) {
-                progScaling = deathScaling[ppstate.getVariant()] / meta.getScalingSymptoms(ppstate.getVariant(), ppstate.getStateIdx());
-            } else {
-                progScaling = progressionScaling[ppstate.getVariant()];
+            const uint8_t var = ppstate.getVariant();
+            const char st = ppstate.getStateIdx();
+            float progScaling = 1.0f;
+            float icuMult = 1.0f;
+            if (st == 2) {
+                // I1 -> I2 / I3 / I4 (symptomatic share scaling)
+                progScaling = symptScaling[var];
+            } else if (st == 4 || st == 5) {
+                // I3/I4 -> I5_h / I6_h / R (single-step hospitalization scaling + optional age-band modifier + orthogonal ICU share scaling)
+                const uint8_t age = meta.getAge();
+                const uint8_t ageBand = (age < 5) ? 0 : (age < 15) ? 1 : (age < 30) ? 2 : (age < 60) ? 3 : (age < 70) ? 4 : (age < 80) ? 5 : 6;
+                progScaling = progressionScaling[var] * hospAgeScaling[var * 7 + ageBand];
+                icuMult = icuScaling[var] * meta.getSexIcuScaling();
+            } else if (st == 7) {
+                // I6_h -> D1 / R_h (death-given-ICU scaling; preserves immunity and sex scaling in meta slot 7)
+                progScaling = deathScaling[var];
             }
             bool recovered = ppstate.update(
-                meta.getScalingSymptoms(ppstate.getVariant(), ppstate.getStateIdx()) * progScaling,
+                meta.getScalingSymptoms(var, static_cast<uint8_t>(st)),
                 agentStat,
                 meta,
                 timestamp,
                 agentID,
                 tracked,
-                timeStepL);
+                timeStepL,
+                icuMult,
+                meta.getScalingSymptoms(var, 7),
+                progScaling,
+                deathScaling[var],
+                oddsScaleLocal);
             if (recovered) {
                 diagnosed = false;
+            } else if (postOnsetDecayLocal > 0.0f) {
+                const char curSt = ppstate.getStateIdx();
+                if ((curSt == 4 || curSt == 5) && agentStat.symptomOnsetTimestamp != 0xffffffffu && timestamp >= agentStat.symptomOnsetTimestamp) {
+                    const float daysSinceOnset = static_cast<float>(timestamp - agentStat.symptomOnsetTimestamp)
+                        / static_cast<float>(stepsPerDayLocal);
+                    ppstate.reduceInfectiousness(expf(-postOnsetDecayLocal * daysSinceOnset));
+                }
             }
         });
 }
@@ -370,7 +422,7 @@ void Simulation<PositionType,
     auto* possibleLocationsPtr = thrust::raw_pointer_cast(agents->possibleLocations.data());
     auto healthworker = [locationOffsetPtr, possibleTypesPtr, possibleLocationsPtr, locationTypePtr] HD(
                             unsigned id) -> bool {
-        for (unsigned idx = locationOffsetPtr[id]; idx < locationOffsetPtr[id + 1]; idx++) {
+        for (unsigned long idx = locationOffsetPtr[id]; idx < locationOffsetPtr[id + 1]; idx++) {
             if (possibleTypesPtr[idx] == 4 &&
                 (locationTypePtr[possibleLocationsPtr[idx]] == 12 || locationTypePtr[possibleLocationsPtr[idx]] == 14)) {
                 return true;
@@ -410,7 +462,15 @@ void Simulation<PositionType,
     ClosurePolicy>::setupHospitalizations(const cxxopts::ParseResult& result) {
     dueWithCOVID = result["dueWithCOVID"].as<unsigned>();
     std::string countStr = result["totalHospitalizations"].as<std::string>();
+    if (countStr.empty()) {
+        return;
+    }
     std::ifstream t(countStr.c_str());
+    if (!t.is_open()) {
+        std::cerr << "Warning: --totalHospitalizations file '" << countStr
+                  << "' not found; running without daily non-COVID hospitalization targets.\n";
+        return;
+    }
     std::string buffer;
 
     while (std::getline(t, buffer)) {
@@ -449,7 +509,41 @@ Simulation<PositionType,
     enableOtherDisease = result["otherDisease"].as<int>();
     infectiousnessMultiplier = splitStringFloat(result["infectiousnessMultiplier"].as<std::string>(), ',');
     diseaseProgressionScaling = splitStringFloat(result["diseaseProgressionScaling"].as<std::string>(), ',');
+    {
+        const std::string ageScaleStr = result["variantHospAgeScaling"].as<std::string>();
+        if (!ageScaleStr.empty() && ageScaleStr != "none") {
+            variantHospAgeScaling = splitStringFloat(ageScaleStr, ',');
+            const std::size_t expected = infectiousnessMultiplier.size() * 7;
+            if (variantHospAgeScaling.size() == MAX_STRAINS * 7 && infectiousnessMultiplier.size() < MAX_STRAINS) {
+                variantHospAgeScaling.resize(expected);
+            } else if (variantHospAgeScaling.size() != expected) {
+                throw CustomErrors("--variantHospAgeScaling must have numVariants * 7 entries (got "
+                    + std::to_string(variantHospAgeScaling.size()) + ")");
+            }
+            for (float v : variantHospAgeScaling) {
+                if (v < 0.0f) {
+                    throw CustomErrors("--variantHospAgeScaling entries must be non-negative");
+                }
+            }
+        }
+    }
+    diseaseProgressionSymptScaling = splitStringFloat(result["diseaseProgressionSymptScaling"].as<std::string>(), ',');
+    diseaseProgressionICUScaling = splitStringFloat(result["diseaseProgressionICUScaling"].as<std::string>(), ',');
     diseaseProgressionDeathScaling = splitStringFloat(result["diseaseProgressionDeathScaling"].as<std::string>(), ',');
+    {
+        const std::string sevMode = result["variantSeverityMode"].as<std::string>();
+        if (sevMode == "linear") {
+            oddsScaleVariant = false;
+        } else if (sevMode == "odds") {
+            oddsScaleVariant = true;
+        } else {
+            throw CustomErrors("Invalid --variantSeverityMode '" + sevMode + "' (expected 'linear' or 'odds')");
+        }
+    }
+    postOnsetInfectiousDecay = result["postOnsetInfectiousDecay"].as<float>();
+    if (postOnsetInfectiousDecay < 0.0f) {
+        throw CustomErrors("--postOnsetInfectiousDecay must be non-negative");
+    }
     diagnosticLevel = result["diags"].as<unsigned>();
     setupHospitalizations(result);
 #if THRUST_DEVICE_SYSTEM == THRUST_DEVICE_SYSTEM_OMP
@@ -472,23 +566,124 @@ Simulation<PositionType,
             data.acquireProgressionMatrices(), data.acquireProgressionConfig(), infectiousnessMultiplier);
         agents->initAgentMeta(data.acquireParameters());
         locs->initLocationTypes(data.acquireLocationTypes());
-        auto tmp = locs->initLocations(data.acquireLocations(), data.acquireLocationTypes());
-        auto cemeteryID = tmp.first;
-        auto locationMapping = tmp.second;
-        for (const auto& kv : locationMapping) locationIdToIndex[kv.first] = kv.second;
+        BEGIN_PROFILING("initLocations");
+        auto cemeteryID = locs->initLocations(data.acquireLocations(), data.acquireLocationTypes());
+        locationIdToIndex = std::move(data.acquireLocations().names);
+        data.acquireLocations() = population::Locations();
+        END_PROFILING("initLocations");
         locs->initializeArgs(result);
         MovementPolicy<Simulation>::init(data.acquireLocationTypes(), cemeteryID);
         this->hospitalType = data.acquireLocationTypes().hospital;
         TestingPolicy<Simulation>::init(data.acquireLocationTypes());
         auto agentTypeMapping = agents->initAgentTypes(data.acquireAgentTypes());
         agentTypeIdToIndex = agentTypeMapping;
+        BEGIN_PROFILING("initAgents");
         agents->initAgents(
             data.acquireAgents(),
-            locationMapping,
             agentTypeMapping,
             data.getAgentTypeLocTypes(),
             data.acquireProgressionMatrices(),
             data.acquireLocationTypes());
+        END_PROFILING("initAgents");
+        if (result["numagents"].as<int>() == -1) {
+            // Compare the loaded population with the one the progression matrices were solved
+            // against, using the record the generator writes into the config. What matters is the
+            // expected burden, not the class mix alone: a population with the same comorbidity
+            // classes but a different share of men carries a materially different mortality.
+            const auto& prov = data.acquireProgressionConfig().populationProvenance;
+            if (prov.bands.empty()) {
+                std::cerr << "Note: " << result["progression"].as<std::string>()
+                          << " has no populationProvenance record, so PanSim cannot check that the "
+                             "loaded population matches the one its healthy baselines were solved "
+                             "for. Re-run scripts/generate_grounded_transitions.py to add one.\n";
+            } else {
+                const std::size_t nBands = prov.bands.size();
+                std::vector<std::vector<std::size_t>> male(nBands), female(nBands);
+                std::vector<std::size_t> totals(nBands, 0);
+                for (std::size_t b = 0; b < nBands; ++b) {
+                    male[b].assign(prov.bands[b].classShares.size(), 0);
+                    female[b].assign(prov.bands[b].classShares.size(), 0);
+                }
+                const population::Agents& people = data.acquireAgents();// without tourists if these are disabled
+                // The class of each precondition name, or kNoClass when the name is not a plain class number.
+                constexpr std::size_t kNoClass = std::numeric_limits<std::size_t>::max();
+                std::vector<std::size_t> classOf;
+                classOf.reserve(people.preCondNames.size());
+                for (const auto& preCond : people.preCondNames) {
+                    char* parseEnd = nullptr;
+                    const long cls = std::strtol(preCond.c_str(), &parseEnd, 10);
+                    const bool known = parseEnd != preCond.c_str() && *parseEnd == '\0' && cls >= 0;
+                    classOf.push_back(known ? static_cast<std::size_t>(cls) : kNoClass);
+                }
+                for (std::size_t i = 0; i < people.size(); ++i) {
+                    const int age = people.age[i];
+                    for (std::size_t b = 0; b < nBands; ++b) {
+                        const auto& band = prov.bands[b];
+                        if (band.age.size() < 2 || age < band.age[0] || age > band.age[1]) { continue; }
+                        ++totals[b];
+                        const std::size_t cls = classOf[people.preCond[i]];
+                        if (cls < male[b].size()) { (people.sex[i] == 'M' ? male : female)[b][cls]++; }
+                        break;
+                    }
+                }
+                // Worst band by relative difference in expected deaths per infection.
+                constexpr double burdenTolerance = 0.02;
+                constexpr std::size_t minBandSize = 200;
+                double worstDiff = 0.0, worstLoaded = 0.0, worstRecorded = 0.0;
+                std::size_t worstBand = 0;
+                bool anyChecked = false, anyBurdenRecord = false;
+                for (std::size_t b = 0; b < nBands; ++b) {
+                    const auto& band = prov.bands[b];
+                    const std::size_t nClasses = band.classShares.size();
+                    if (totals[b] < minBandSize || nClasses == 0) { continue; }
+                    if (band.expectedIfr <= 0.0f || band.cellIfrM.size() != nClasses
+                        || band.cellIfrF.size() != nClasses) {
+                        continue;// older record without the expected-burden tables
+                    }
+                    anyBurdenRecord = true;
+                    anyChecked = true;
+                    double loadedIfr = 0.0;
+                    for (std::size_t c = 0; c < nClasses; ++c) {
+                        loadedIfr += static_cast<double>(male[b][c]) * static_cast<double>(band.cellIfrM[c]);
+                        loadedIfr += static_cast<double>(female[b][c]) * static_cast<double>(band.cellIfrF[c]);
+                    }
+                    loadedIfr /= static_cast<double>(totals[b]);
+                    const double recordedIfr = static_cast<double>(band.expectedIfr);
+                    const double diff = std::abs(loadedIfr - recordedIfr) / recordedIfr;
+                    if (diff > worstDiff) {
+                        worstDiff = diff;
+                        worstBand = b;
+                        worstLoaded = loadedIfr;
+                        worstRecorded = recordedIfr;
+                    }
+                }
+                if (anyChecked && anyBurdenRecord && worstDiff > burdenTolerance) {
+                    const auto& band = prov.bands[worstBand];
+                    const std::size_t nClasses = band.classShares.size();
+                    double loadedMale = 0.0, loadedComorb = 0.0;
+                    for (std::size_t c = 0; c < nClasses; ++c) {
+                        loadedMale += static_cast<double>(male[worstBand][c]);
+                        if (c > 0) { loadedComorb += static_cast<double>(male[worstBand][c] + female[worstBand][c]); }
+                    }
+                    loadedMale /= static_cast<double>(totals[worstBand]);
+                    loadedComorb /= static_cast<double>(totals[worstBand]);
+                    const double recordedComorb =
+                        band.classShares.empty() ? 0.0 : 1.0 - static_cast<double>(band.classShares[0]);
+                    std::cerr << "Warning: the loaded population does not match the one these progression "
+                                 "matrices were solved for (" << prov.source << ", sha256 " << prov.sha256
+                              << "). Largest difference in band " << band.band << ": expected deaths per "
+                                 "infection " << (worstLoaded * 100.0) << "% against " << (worstRecorded * 100.0)
+                              << "% in the record (" << (worstDiff * 100.0) << "%, tolerance "
+                              << (burdenTolerance * 100.0) << "%); that band is " << (loadedComorb * 100.0)
+                              << "% comorbid and " << (loadedMale * 100.0) << "% male, against "
+                              << (recordedComorb * 100.0) << "% and "
+                              << (static_cast<double>(band.maleShare) * 100.0)
+                              << "% in the record. Age-band IHR/IFR targets will not hold. Re-run "
+                                 "scripts/generate_grounded_transitions.py --agents <file> --out <dir> "
+                                 "and point -P at <dir>.\n";
+                }
+            }
+        }
         RandomGenerator::resize(agents->PPValues.size());
         statesHeader = header + "H\tT\tP1\tP2\tQ\tQT\tNQ\tMUT\tHOM\tVAC\tNI\tINF\tREINF\tBSTR\tIMM\tHCI\tHCE\tINFV\tINFH\tVNI";
         std::cout << statesHeader << '\n';
@@ -550,7 +745,12 @@ std::vector<unsigned> Simulation<PositionType,
             return false;
         });
 
-    unsigned stayedHome = thrust::count(agents->stayedHome.begin(), agents->stayedHome.end(), true);
+    unsigned stayedHome = thrust::count_if(
+        thrust::make_zip_iterator(thrust::make_tuple(agents->stayedHome.begin(), ppstates.begin())),
+        thrust::make_zip_iterator(thrust::make_tuple(agents->stayedHome.end(), ppstates.end())),
+        [] HD(thrust::tuple<bool, PPState> tup) {
+            return thrust::get<0>(tup) && thrust::get<1>(tup).getWBState() != states::WBStates::D;
+        });
     std::vector<unsigned> stats(result);
     stats.push_back(hospitalized);
     if (print) {
@@ -599,7 +799,6 @@ std::vector<unsigned> Simulation<PositionType,
         stats.push_back(unsigned(0));
     }
 
-    stayedHome = stayedHome - stats[10] - stats[11];
     if (print) {
         std::cout << stayedHome << "\t";
     }
@@ -650,18 +849,19 @@ std::vector<unsigned> Simulation<PositionType,
 
     std::string out;
     for (int variant = 0; variant < infectiousnessMultiplier.size(); variant++) {
-        float susceptib = thrust::transform_reduce(
+        double susceptib = thrust::transform_reduce(
             ppstates.begin(),
             ppstates.end(),
-            [variant] HD(PPState state) { return 1.0f - state.getSusceptible(variant); },
-            0.0f,
-            thrust::plus<float>());
+            [variant] HD(PPState state) { return 1.0 - static_cast<double>(state.getSusceptible(variant)); },
+            0.0,
+            thrust::plus<double>());
+        unsigned immRounded = static_cast<unsigned>(std::llround(susceptib));
         if (variant == 0) {
-            out = std::to_string(unsigned(susceptib));
+            out = std::to_string(immRounded);
         } else {
-            out += "," + std::to_string(unsigned(susceptib));
+            out += "," + std::to_string(immRounded);
         }
-        stats.push_back(unsigned(susceptib));
+        stats.push_back(immRounded);
     }
     if (print) {
         std::cout << out << "\t";
@@ -908,8 +1108,8 @@ void Simulation<PositionType, TypeOfLocation, PPState, AgentMeta, MovementPolicy
         return;
     }
     PROFILE_FUNCTION();
-    const Timehandler endOfSimulation(timeStep, lengthOfSimulationWeeks, Days::MONDAY);
-    while (simTime < endOfSimulation) {
+    const unsigned endStep = lengthOfSimulationWeeks * 7 * simTime.getStepsPerDay();
+    while (simTime.getTimestamp() < endStep) {
         if (simTime.isMidnight()) {
             BEGIN_PROFILING("midnight")
             if (simTime.getTimestamp() > 0) {

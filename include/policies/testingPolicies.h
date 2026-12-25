@@ -28,7 +28,7 @@ namespace DetailedTestingOps {
         AgentStats* agentStatsPtr;
         unsigned long* locationOffsetPtr;
         unsigned* possibleLocationsPtr;
-        unsigned* possibleTypesPtr;
+        uint8_t* possibleTypesPtr;
         unsigned* locationQuarantineUntilPtr;
         unsigned hospitalType;
         unsigned homeType;
@@ -424,7 +424,7 @@ public:
         a.locationOffsetPtr = thrust::raw_pointer_cast(locationOffset.data());
         thrust::device_vector<unsigned>& possibleLocations = realThis->agents->possibleLocations;
         a.possibleLocationsPtr = thrust::raw_pointer_cast(possibleLocations.data());
-        thrust::device_vector<unsigned>& possibleTypes = realThis->agents->possibleTypes;
+        thrust::device_vector<uint8_t>& possibleTypes = realThis->agents->possibleTypes;
         a.possibleTypesPtr = thrust::raw_pointer_cast(possibleTypes.data());
         thrust::device_vector<unsigned>& locationQuarantineUntil = realThis->locs->quarantineUntil;
         a.locationQuarantineUntilPtr = thrust::raw_pointer_cast(locationQuarantineUntil.data());

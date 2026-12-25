@@ -88,6 +88,22 @@ namespace {
         throw CustomErrors(ctx.where("conditionType") + ": Unknown closure type " + conditionType);
     }
 
+    void validateLegacyCurfewParameter(const std::string& param) {
+        auto isDigit = [](char c) { return std::isdigit(static_cast<unsigned char>(c)) != 0; };
+        if (param.size() != 9 || param[4] != '-'
+            || !isDigit(param[0]) || !isDigit(param[1]) || !isDigit(param[2]) || !isDigit(param[3])
+            || !isDigit(param[5]) || !isDigit(param[6]) || !isDigit(param[7]) || !isDigit(param[8])) {
+            throw CustomErrors("Curfew parameter must be HHMM-HHMM, got '" + param + "'");
+        }
+        unsigned bhours = static_cast<unsigned>((param[0] - '0') * 10 + (param[1] - '0'));
+        unsigned bminutes = static_cast<unsigned>((param[2] - '0') * 10 + (param[3] - '0'));
+        unsigned ehours = static_cast<unsigned>((param[5] - '0') * 10 + (param[6] - '0'));
+        unsigned eminutes = static_cast<unsigned>((param[7] - '0') * 10 + (param[8] - '0'));
+        if (bhours >= 24 || bminutes >= 60 || ehours >= 24 || eminutes >= 60) {
+            throw CustomErrors("Curfew parameter must be HHMM-HHMM, got '" + param + "'");
+        }
+    }
+
     // A rule without a "type" member: read the eight legacy members, dispatch on "name".
     npi::InterventionSpec readLegacyRule(const Value& obj, const RuleContext& ctxIn, bool& missingThreshold2) {
         RuleContext ctx = ctxIn;
@@ -112,6 +128,9 @@ namespace {
             missingThreshold2 = true;
         }
         if (const Value* p = findMember(obj, "parameter")) spec.parameter = legacyString(*p, ctx, "parameter");
+        if (spec.kind == npi::Kind::Curfew) {
+            validateLegacyCurfewParameter(spec.parameter);
+        }
         spec.trigger.closeAfter = legacyNumber<int>(requireMember(obj, "closeAfter", ctx), ctx, "closeAfter");
         spec.trigger.openAfter = legacyNumber<int>(requireMember(obj, "openAfter", ctx), ctx, "openAfter");
         if (const Value* types = findMember(obj, "locationTypesToClose")) {

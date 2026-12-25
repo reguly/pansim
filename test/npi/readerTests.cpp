@@ -129,7 +129,10 @@ namespace {
             { "closeLocations", npi::Kind::CloseLocations },
             { "masks", npi::Kind::CloseLocations },
             { "curfew", npi::Kind::CloseLocations } };
-        for (const auto& c : cases) check(one(legacy(c.name, "0")).kind == c.kind, std::string("legacy kind of ") + c.name, __LINE__);
+        for (const auto& c : cases) {
+            const std::string param = (c.kind == npi::Kind::Curfew) ? "\"2000-0500\"" : "0";
+            check(one(legacy(c.name, param)).kind == c.kind, std::string("legacy kind of ") + c.name, __LINE__);
+        }
     }
 
     void legacyErrors() {
@@ -145,6 +148,14 @@ namespace {
         CHECK_THROWS(parser::readClosureRulesString("{\"rule\": []}", "t.json"), "missing 'rules' array");
         CHECK_THROWS(parser::readClosureRulesString("[]", "t.json"), "top level");
         CHECK(read("").rules.empty());
+
+        // Port notes item 6: strict HHMM-HHMM validation on legacy Curfew parameter
+        CHECK(one(legacy("Curfew", "\"2000-0500\"")).parameter == "2000-0500");
+        CHECK(one(legacy("Curfew", "\"0000-0500\"")).parameter == "0000-0500");
+        CHECK_THROWS(one(legacy("Curfew", "\"\"")), "Curfew parameter must be HHMM-HHMM");
+        CHECK_THROWS(one(legacy("Curfew", "\"2200-06xx\"")), "Curfew parameter must be HHMM-HHMM");
+        CHECK_THROWS(one(legacy("Curfew", "\"2500-0500\"")), "Curfew parameter must be HHMM-HHMM");
+        CHECK_THROWS(one(legacy("Curfew", "\"22000500\"")), "Curfew parameter must be HHMM-HHMM");
     }
 
     void typedRules() {

@@ -4,6 +4,7 @@
 #include <set>
 #include <algorithm>
 #include "smallTools.h"
+#include "customExceptions.h"
 #include <list>
 
 void DataProvider::readParameters(const std::string& fileName) {
@@ -15,7 +16,8 @@ void DataProvider::readClosureRules(const std::string& fileName) { rules = parse
 std::map<ProgressionType, std::string> DataProvider::readProgressionConfig(const std::string& fileName) {
     progressionConfig = DECODE_JSON_FILE(fileName, parser::ProgressionDirectory);
     std::map<ProgressionType, std::string> progressions;
-    auto path = fileName.substr(0, fileName.find_last_of(separator()));
+    auto pos = fileName.find_last_of(separator());
+    auto path = (pos == std::string::npos) ? std::string(".") : fileName.substr(0, pos);
     for (const auto& f : progressionConfig.transitionMatrices) {
         progressions.emplace(std::make_pair(f, path + separator() + f.fileName));
     }
@@ -24,37 +26,10 @@ std::map<ProgressionType, std::string> DataProvider::readProgressionConfig(const
 
 void DataProvider::readProgressionMatrices(const std::string& fileName) {
     auto rawProgressions = readProgressionConfig(fileName);
-    std::list<std::pair<unsigned, unsigned>> ageInters;
+    unsigned index = 0;
     for (const auto& kv : rawProgressions) {
-        bool inserted = false;
-        for (auto it = ageInters.begin(); it != ageInters.end(); ++it) {
-            if (kv.first.ageEnd < it->first) {
-                ageInters.insert(it, std::make_pair(kv.first.ageBegin, kv.first.ageEnd));
-                inserted = true;
-                break;
-            } else if ((it->first == kv.first.ageBegin) && (it->second == kv.first.ageEnd)) {
-                inserted = true;
-                break;
-            }
-        }
-        if (!inserted) { ageInters.push_back(std::make_pair(kv.first.ageBegin, kv.first.ageEnd)); }
-    }
-    auto numberCond = parameters.preCondition.size();
-    for (const auto& kv : rawProgressions) {
-        auto currentAgeBegin = kv.first.ageBegin;
-        auto currentPreCond = kv.first.preCond;
-        auto ageIndex = std::distance(ageInters.begin(),
-            std::find_if(
-                ageInters.begin(), ageInters.end(), [currentAgeBegin](const auto& e) { return e.first == currentAgeBegin; }));
-
-        auto condIndex = std::distance(parameters.preCondition.begin(),
-            std::find_if(parameters.preCondition.begin(), parameters.preCondition.end(), [currentPreCond](const auto& e) {
-                return e.ID == currentPreCond;
-            }));
-        unsigned index = ageIndex * numberCond + condIndex;
-
         progressionDirectory.emplace(
-            std::make_pair(kv.first, std::make_pair(DECODE_JSON_FILE(kv.second, parser::TransitionFormat), index)));
+            std::make_pair(kv.first, std::make_pair(DECODE_JSON_FILE(kv.second, parser::TransitionFormat), index++)));
     }
 }
 
@@ -82,15 +57,6 @@ void DataProvider::readAgentTypes(const std::string& fileName) {
 void DataProvider::readLocationTypes(const std::string& fileName) {
     locationTypes = DECODE_JSON_FILE(fileName, decltype(locationTypes));
 }
-
-void DataProvider::readLocations(const std::string& fileName, bool randomAgents) {
-    locations = DECODE_JSON_FILE(fileName, decltype(locations));
-    if (randomAgents) {
-        for (const auto& l : locations.places) { typeToLocationMapping[l.type].push_back(l.ID); }
-    }
-}
-
-void DataProvider::readAgents(const std::string& fileName) { agents = DECODE_JSON_FILE(fileName, decltype(agents)); }
 
 std::pair<std::string, double> DataProvider::calculateSingleRandomState(unsigned age) const {
     auto it = std::find_if(configRandom.stateDistribution.begin(), configRandom.stateDistribution.end(), [age](const auto& e) {
@@ -185,10 +151,13 @@ void DataProvider::randomAgents(unsigned N) {
 }
 
 void DataProvider::randomStates() {
-    for (auto& a : agents.people) {
-        auto statediag = calculateSingleRandomState(a.age);
-        a.state = statediag.first;
-        a.diagnosed = RandomGenerator::randomUnit() < statediag.second;
+    std::vector<std::string>& names = flatAgents.stateNames;
+    for (std::size_t i = 0; i < flatAgents.size(); ++i) {
+        auto statediag = calculateSingleRandomState(flatAgents.age[i]);
+        auto it = std::find(names.begin(), names.end(), statediag.first);
+        if (it == names.end()) { it = names.insert(names.end(), statediag.first); }
+        flatAgents.state[i] = static_cast<uint8_t>(it - names.begin());
+        flatAgents.diagnosed[i] = RandomGenerator::randomUnit() < statediag.second;
     }
 }
 
@@ -204,23 +173,39 @@ DataProvider::DataProvider(const cxxopts::ParseResult& result) {
     }
     readLocationTypes(result["locationTypes"].as<std::string>());
     readAgentTypes(result["agentTypes"].as<std::string>());
-    if (numberOfLocations == -1) {
-        readLocations(result["locations"].as<std::string>(), numberOfAgents == -1);
+    const auto populationFile = result["population"].as<std::string>();
+    if (!populationFile.empty()) {
+        if (numberOfAgents != -1 || numberOfLocations != -1) { throw CustomErrors("--population cannot be combined with --numagents or --numlocs\n"); }
+        population::load(populationFile, flatLocations, flatAgents);
     } else {
-        randomLocations(numberOfLocations);
+        if (numberOfLocations != -1) {
+            randomLocations(numberOfLocations);
+            flatLocations = population::flatten(locations);
+        } else if (numberOfAgents != -1) {// random agents choose among the locations by name
+            locations = DECODE_JSON_FILE(result["locations"].as<std::string>(), decltype(locations));
+            flatLocations = population::flatten(locations);
+        } else {
+            flatLocations = population::readLocations(result["locations"].as<std::string>());
+        }
+        if (numberOfAgents != -1) {
+            randomAgents(numberOfAgents);
+            flatAgents = population::flatten(agents, flatLocations.names);
+        } else {
+            flatAgents = population::readAgents(result["agents"].as<std::string>(), flatLocations.names);
+        }
+        agents = parser::Agents();
+        locations = parser::Locations();
+        typeToLocationMapping.clear();
     }
-    if (numberOfAgents == -1) {
-        readAgents(result["agents"].as<std::string>());
-        if (result["randomStates"].as<bool>()) { randomStates(); }
-    } else {
-        randomAgents(numberOfAgents);
-    }
+    const auto saveTo = result["savePopulation"].as<std::string>();
+    if (!saveTo.empty()) { population::save(saveTo, flatLocations, flatAgents); }
+    if (numberOfAgents == -1 && result["randomStates"].as<bool>()) { randomStates(); }
 }
 
-[[nodiscard]] parser::Agents& DataProvider::acquireAgents() { return agents; }
+[[nodiscard]] population::Agents& DataProvider::acquireAgents() { return flatAgents; }
 [[nodiscard]] parser::AgentTypes& DataProvider::acquireAgentTypes() { return agentTypes; }
 
-[[nodiscard]] parser::Locations& DataProvider::acquireLocations() { return locations; }
+[[nodiscard]] population::Locations& DataProvider::acquireLocations() { return flatLocations; }
 
 [[nodiscard]] parser::LocationTypes& DataProvider::acquireLocationTypes() { return locationTypes; }
 

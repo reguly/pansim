@@ -1,0 +1,820 @@
+{
+  "stateInformation": {
+    "stateNames": [
+      "S",
+      "E",
+      "I1",
+      "I2",
+      "I3",
+      "I4",
+      "I5_h",
+      "I6_h",
+      "R_h",
+      "R",
+      "D1",
+      "D2"
+    ],
+    "firstInfectedState": "E",
+    "nonCOVIDDeadState": "D2",
+    "susceptibleStates": [
+      "S"
+    ],
+    "infectedStates": [
+      "E",
+      "I1",
+      "I2",
+      "I3",
+      "I4",
+      "I5_h",
+      "I6_h"
+    ]
+  },
+  "populationProvenance": {
+    "source": "agents1.json",
+    "sha256": "f8f976fe340d1478291c5eafd8138b945467ffeebc5b9d7128800959ba1dbb4f",
+    "residents": 178746,
+    "bands": [
+      {
+        "band": "0-4",
+        "age": [
+          0,
+          4
+        ],
+        "residents": 6832,
+        "maleShare": 0.496633,
+        "classShares": [
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "expectedIhr": 0.000821,
+        "expectedIfr": 4e-06,
+        "cellIhrM": [
+          0.000909621,
+          0.001318164,
+          0.001136649,
+          0.001363527,
+          0.001318164,
+          0.001816834
+        ],
+        "cellIhrF": [
+          0.000733565,
+          0.001063035,
+          0.000916652,
+          0.001099619,
+          0.001063035,
+          0.001465188
+        ],
+        "cellIfrM": [
+          4.99e-06,
+          1.2105e-05,
+          8.243e-06,
+          1.4106e-05,
+          1.1164e-05,
+          2.2052e-05
+        ],
+        "cellIfrF": [
+          3.023e-06,
+          7.334e-06,
+          4.994e-06,
+          8.547e-06,
+          6.764e-06,
+          1.3361e-05
+        ]
+      },
+      {
+        "band": "5-14",
+        "age": [
+          5,
+          14
+        ],
+        "residents": 14885,
+        "maleShare": 0.491905,
+        "classShares": [
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "expectedIhr": 0.001477,
+        "expectedIfr": 1e-05,
+        "cellIhrM": [
+          0.001638092,
+          0.002372685,
+          0.002046394,
+          0.002454209,
+          0.002372685,
+          0.003268384
+        ],
+        "cellIhrF": [
+          0.001321041,
+          0.001913455,
+          0.001650317,
+          0.001979201,
+          0.001913455,
+          0.002635793
+        ],
+        "cellIfrM": [
+          1.2504e-05,
+          3.0115e-05,
+          2.0584e-05,
+          3.5018e-05,
+          2.7811e-05,
+          5.4536e-05
+        ],
+        "cellIfrF": [
+          7.576e-06,
+          1.8247e-05,
+          1.2472e-05,
+          2.1217e-05,
+          1.6851e-05,
+          3.3044e-05
+        ]
+      },
+      {
+        "band": "15-29",
+        "age": [
+          15,
+          29
+        ],
+        "residents": 39406,
+        "maleShare": 0.498147,
+        "classShares": [
+          0.970284,
+          0.012638,
+          0.0017,
+          0.003781,
+          0.009745,
+          0.001853
+        ],
+        "expectedIhr": 0.003923,
+        "expectedIfr": 5.8e-05,
+        "cellIhrM": [
+          0.004284593,
+          0.006195801,
+          0.005347657,
+          0.006407517,
+          0.006195801,
+          0.008517681
+        ],
+        "cellIhrF": [
+          0.003455316,
+          0.004996612,
+          0.004312626,
+          0.005167351,
+          0.004996612,
+          0.006869096
+        ],
+        "cellIfrM": [
+          6.9409e-05,
+          0.000162391,
+          0.000112659,
+          0.000187221,
+          0.000150747,
+          0.00028737
+        ],
+        "cellIfrF": [
+          4.2055e-05,
+          9.8392e-05,
+          6.826e-05,
+          0.000113437,
+          9.1337e-05,
+          0.000174117
+        ]
+      },
+      {
+        "band": "30-59",
+        "age": [
+          30,
+          59
+        ],
+        "residents": 75421,
+        "maleShare": 0.500882,
+        "classShares": [
+          0.89076,
+          0.040334,
+          0.015964,
+          0.012119,
+          0.025086,
+          0.015738
+        ],
+        "expectedIhr": 0.024551,
+        "expectedIfr": 0.002386,
+        "cellIhrM": [
+          0.02582447,
+          0.036892287,
+          0.032013896,
+          0.038101891,
+          0.036892287,
+          0.049983398
+        ],
+        "cellIhrF": [
+          0.020826179,
+          0.029751836,
+          0.025817651,
+          0.030727323,
+          0.029751836,
+          0.04030918
+        ],
+        "cellIfrM": [
+          0.002663792,
+          0.005224271,
+          0.003951418,
+          0.005753061,
+          0.004991633,
+          0.008179337
+        ],
+        "cellIfrF": [
+          0.001613988,
+          0.003165378,
+          0.002394158,
+          0.00348577,
+          0.003024423,
+          0.004955848
+        ]
+      },
+      {
+        "band": "60-69",
+        "age": [
+          60,
+          69
+        ],
+        "residents": 20242,
+        "maleShare": 0.502371,
+        "classShares": [
+          0.687531,
+          0.124148,
+          0.067335,
+          0.016797,
+          0.03137,
+          0.072819
+        ],
+        "expectedIhr": 0.087829,
+        "expectedIfr": 0.015475,
+        "cellIhrM": [
+          0.085090779,
+          0.11814315,
+          0.103806371,
+          0.1216432,
+          0.11814315,
+          0.154917031
+        ],
+        "cellIhrF": [
+          0.068621576,
+          0.095276706,
+          0.083714791,
+          0.098099326,
+          0.095276706,
+          0.124933054
+        ],
+        "cellIfrM": [
+          0.014781331,
+          0.027267055,
+          0.021205252,
+          0.029701578,
+          0.026191207,
+          0.040568441
+        ],
+        "cellIfrF": [
+          0.008955985,
+          0.016521067,
+          0.012848229,
+          0.01799614,
+          0.015869212,
+          0.024580356
+        ]
+      },
+      {
+        "band": "70-79",
+        "age": [
+          70,
+          79
+        ],
+        "residents": 13314,
+        "maleShare": 0.495193,
+        "classShares": [
+          0.61717,
+          0.105002,
+          0.109809,
+          0.021782,
+          0.029067,
+          0.11717
+        ],
+        "expectedIhr": 0.170182,
+        "expectedIfr": 0.050174,
+        "cellIhrM": [
+          0.162827259,
+          0.218856404,
+          0.194998826,
+          0.224580747,
+          0.218856404,
+          0.277133193
+        ],
+        "cellIhrF": [
+          0.131312268,
+          0.176497049,
+          0.157257073,
+          0.181113453,
+          0.176497049,
+          0.223494446
+        ],
+        "cellIfrM": [
+          0.048279049,
+          0.080427417,
+          0.065468055,
+          0.085960967,
+          0.078090509,
+          0.111481281
+        ],
+        "cellIfrF": [
+          0.029252201,
+          0.048730848,
+          0.039666993,
+          0.052083617,
+          0.047314919,
+          0.067546336
+        ]
+      },
+      {
+        "band": "80+",
+        "age": [
+          80,
+          200
+        ],
+        "residents": 8646,
+        "maleShare": 0.501851,
+        "classShares": [
+          0.57969,
+          0.097964,
+          0.129193,
+          0.026024,
+          0.032616,
+          0.134513
+        ],
+        "expectedIhr": 0.303505,
+        "expectedIfr": 0.155033,
+        "cellIhrM": [
+          0.295490969,
+          0.377007733,
+          0.343331476,
+          0.384872499,
+          0.377007733,
+          0.453453969
+        ],
+        "cellIhrF": [
+          0.2382991,
+          0.304038406,
+          0.276880143,
+          0.310380958,
+          0.304038406,
+          0.365688579
+        ],
+        "cellIfrM": [
+          0.160386265,
+          0.227884021,
+          0.198612427,
+          0.23712871,
+          0.224692563,
+          0.285820302
+        ],
+        "cellIfrF": [
+          0.097177791,
+          0.138074577,
+          0.120338963,
+          0.143675919,
+          0.136140877,
+          0.17317808
+        ]
+      }
+    ]
+  },
+  "transitionMatrices": [
+    {
+      "fileName": "transition_illness0_1.json",
+      "age": [
+        0,
+        4
+      ],
+      "preCond": "0"
+    },
+    {
+      "fileName": "transition_illness1_1.json",
+      "age": [
+        0,
+        4
+      ],
+      "preCond": "1"
+    },
+    {
+      "fileName": "transition_illness2_1.json",
+      "age": [
+        0,
+        4
+      ],
+      "preCond": "2"
+    },
+    {
+      "fileName": "transition_illness3_1.json",
+      "age": [
+        0,
+        4
+      ],
+      "preCond": "3"
+    },
+    {
+      "fileName": "transition_illness4_1.json",
+      "age": [
+        0,
+        4
+      ],
+      "preCond": "4"
+    },
+    {
+      "fileName": "transition_illness5_1.json",
+      "age": [
+        0,
+        4
+      ],
+      "preCond": "5"
+    },
+    {
+      "fileName": "transition_illness0_2.json",
+      "age": [
+        5,
+        14
+      ],
+      "preCond": "0"
+    },
+    {
+      "fileName": "transition_illness1_2.json",
+      "age": [
+        5,
+        14
+      ],
+      "preCond": "1"
+    },
+    {
+      "fileName": "transition_illness2_2.json",
+      "age": [
+        5,
+        14
+      ],
+      "preCond": "2"
+    },
+    {
+      "fileName": "transition_illness3_2.json",
+      "age": [
+        5,
+        14
+      ],
+      "preCond": "3"
+    },
+    {
+      "fileName": "transition_illness4_2.json",
+      "age": [
+        5,
+        14
+      ],
+      "preCond": "4"
+    },
+    {
+      "fileName": "transition_illness5_2.json",
+      "age": [
+        5,
+        14
+      ],
+      "preCond": "5"
+    },
+    {
+      "fileName": "transition_illness0_3.json",
+      "age": [
+        15,
+        29
+      ],
+      "preCond": "0"
+    },
+    {
+      "fileName": "transition_illness1_3.json",
+      "age": [
+        15,
+        29
+      ],
+      "preCond": "1"
+    },
+    {
+      "fileName": "transition_illness2_3.json",
+      "age": [
+        15,
+        29
+      ],
+      "preCond": "2"
+    },
+    {
+      "fileName": "transition_illness3_3.json",
+      "age": [
+        15,
+        29
+      ],
+      "preCond": "3"
+    },
+    {
+      "fileName": "transition_illness4_3.json",
+      "age": [
+        15,
+        29
+      ],
+      "preCond": "4"
+    },
+    {
+      "fileName": "transition_illness5_3.json",
+      "age": [
+        15,
+        29
+      ],
+      "preCond": "5"
+    },
+    {
+      "fileName": "transition_illness0_4.json",
+      "age": [
+        30,
+        59
+      ],
+      "preCond": "0"
+    },
+    {
+      "fileName": "transition_illness1_4.json",
+      "age": [
+        30,
+        59
+      ],
+      "preCond": "1"
+    },
+    {
+      "fileName": "transition_illness2_4.json",
+      "age": [
+        30,
+        59
+      ],
+      "preCond": "2"
+    },
+    {
+      "fileName": "transition_illness3_4.json",
+      "age": [
+        30,
+        59
+      ],
+      "preCond": "3"
+    },
+    {
+      "fileName": "transition_illness4_4.json",
+      "age": [
+        30,
+        59
+      ],
+      "preCond": "4"
+    },
+    {
+      "fileName": "transition_illness5_4.json",
+      "age": [
+        30,
+        59
+      ],
+      "preCond": "5"
+    },
+    {
+      "fileName": "transition_illness0_5.json",
+      "age": [
+        60,
+        69
+      ],
+      "preCond": "0"
+    },
+    {
+      "fileName": "transition_illness1_5.json",
+      "age": [
+        60,
+        69
+      ],
+      "preCond": "1"
+    },
+    {
+      "fileName": "transition_illness2_5.json",
+      "age": [
+        60,
+        69
+      ],
+      "preCond": "2"
+    },
+    {
+      "fileName": "transition_illness3_5.json",
+      "age": [
+        60,
+        69
+      ],
+      "preCond": "3"
+    },
+    {
+      "fileName": "transition_illness4_5.json",
+      "age": [
+        60,
+        69
+      ],
+      "preCond": "4"
+    },
+    {
+      "fileName": "transition_illness5_5.json",
+      "age": [
+        60,
+        69
+      ],
+      "preCond": "5"
+    },
+    {
+      "fileName": "transition_illness0_6.json",
+      "age": [
+        70,
+        79
+      ],
+      "preCond": "0"
+    },
+    {
+      "fileName": "transition_illness1_6.json",
+      "age": [
+        70,
+        79
+      ],
+      "preCond": "1"
+    },
+    {
+      "fileName": "transition_illness2_6.json",
+      "age": [
+        70,
+        79
+      ],
+      "preCond": "2"
+    },
+    {
+      "fileName": "transition_illness3_6.json",
+      "age": [
+        70,
+        79
+      ],
+      "preCond": "3"
+    },
+    {
+      "fileName": "transition_illness4_6.json",
+      "age": [
+        70,
+        79
+      ],
+      "preCond": "4"
+    },
+    {
+      "fileName": "transition_illness5_6.json",
+      "age": [
+        70,
+        79
+      ],
+      "preCond": "5"
+    },
+    {
+      "fileName": "transition_illness0_7.json",
+      "age": [
+        80,
+        200
+      ],
+      "preCond": "0"
+    },
+    {
+      "fileName": "transition_illness1_7.json",
+      "age": [
+        80,
+        200
+      ],
+      "preCond": "1"
+    },
+    {
+      "fileName": "transition_illness2_7.json",
+      "age": [
+        80,
+        200
+      ],
+      "preCond": "2"
+    },
+    {
+      "fileName": "transition_illness3_7.json",
+      "age": [
+        80,
+        200
+      ],
+      "preCond": "3"
+    },
+    {
+      "fileName": "transition_illness4_7.json",
+      "age": [
+        80,
+        200
+      ],
+      "preCond": "4"
+    },
+    {
+      "fileName": "transition_illness5_7.json",
+      "age": [
+        80,
+        200
+      ],
+      "preCond": "5"
+    }
+  ],
+  "states": [
+    {
+      "stateName": "S",
+      "WB": "W",
+      "infectious": 0.0,
+      "accuracyPCR": 0.0,
+      "accuracyAntigen": 0.0
+    },
+    {
+      "stateName": "E",
+      "WB": "W",
+      "infectious": 0.0,
+      "accuracyPCR": 1.0,
+      "accuracyAntigen": 0.25
+    },
+    {
+      "stateName": "I1",
+      "WB": "W",
+      "infectious": 1.0,
+      "accuracyPCR": 1.0,
+      "accuracyAntigen": 0.5
+    },
+    {
+      "stateName": "I2",
+      "WB": "W",
+      "infectious": 0.45,
+      "accuracyPCR": 1.0,
+      "accuracyAntigen": 0.5
+    },
+    {
+      "stateName": "I3",
+      "WB": "N",
+      "infectious": 1.0,
+      "accuracyPCR": 1.0,
+      "accuracyAntigen": 0.5
+    },
+    {
+      "stateName": "I4",
+      "WB": "M",
+      "infectious": 1.0,
+      "accuracyPCR": 1.0,
+      "accuracyAntigen": 0.5
+    },
+    {
+      "stateName": "I5_h",
+      "WB": "S",
+      "infectious": 0.1,
+      "accuracyPCR": 1.0,
+      "accuracyAntigen": 0.1
+    },
+    {
+      "stateName": "I6_h",
+      "WB": "S",
+      "infectious": 0.1,
+      "accuracyPCR": 1.0,
+      "accuracyAntigen": 0.1
+    },
+    {
+      "stateName": "R_h",
+      "WB": "S",
+      "infectious": 0.0,
+      "accuracyPCR": 0.0,
+      "accuracyAntigen": 0.0
+    },
+    {
+      "stateName": "R",
+      "WB": "W",
+      "infectious": 0.0,
+      "accuracyPCR": 0.0,
+      "accuracyAntigen": 0.0
+    },
+    {
+      "stateName": "D1",
+      "WB": "D",
+      "infectious": 0.0,
+      "accuracyPCR": 0.0,
+      "accuracyAntigen": 0.0
+    },
+    {
+      "stateName": "D2",
+      "WB": "D",
+      "infectious": 0.0,
+      "accuracyPCR": 0.0,
+      "accuracyAntigen": 0.0
+    }
+  ]
+}
