@@ -213,7 +213,10 @@ void load(const std::string& fileName, Locations& l, Agents& a) {
             p = z + 1;
         }
     }
-    for (std::size_t i = 0; i < a.size(); ++i)
+    for (std::size_t i = 0; i < a.size(); ++i) {
         if (a.preCond[i] >= a.preCondNames.size() || a.state[i] >= a.stateNames.size()) throw bad("a state or condition without a name");
+        if (a.age[i] > kMaxAge) throw bad("an age PanSim cannot simulate");
+        if (a.sex[i] != 'M' && a.sex[i] != 'F') throw bad("a sex that is neither M nor F");
+    }
 }
 }// namespace population

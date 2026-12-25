@@ -93,6 +93,9 @@ struct Agents {
 };
 
 constexpr uint16_t kTouristType = 9;
+// BasicAgentMeta keeps the age in one byte, so anything above this cannot be simulated.
+// Refusing it here keeps --savePopulation from writing a file PanSim would later reject.
+constexpr int kMaxAge = 255;
 
 Locations readLocations(const std::string& fileName);// JSON, in parallel, in pieces
 Agents readAgents(const std::string& fileName, const NameIndex& names);

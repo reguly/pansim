@@ -97,6 +97,21 @@ expect_reject "missing_location_type_rejected" "does not have the following loca
     --seed 1 --threads 1 -w 1 --totalHospitalizations /dev/null --closures inputConfigFiles/noRules.json \
     -a "${FIXTURES}/agents_minimal.json" -l "${FIXTURES}/locations_lowercase_state.json"
 
+# An age the runtime cannot represent must be refused while reading, so that --savePopulation
+# never writes a binary file that PanSim would reject when it loads it back.
+expect_reject "age_above_255_rejected" "Age 256 was not defined" \
+    --seed 1 --threads 1 -w 1 --totalHospitalizations /dev/null --closures inputConfigFiles/noRules.json \
+    -a "${FIXTURES}/agents_age_too_high.json" -l "${FIXTURES}/locations_lowercase_state.json" \
+    -A "${FIXTURES}/agent_types_good_time.json" --savePopulation "${TMP_DIR}/age_too_high.bin"
+
+if [[ -e "${TMP_DIR}/age_too_high.bin" ]]; then
+    echo "FAIL age_above_255_writes_nothing: --savePopulation wrote a file for a population it rejected"
+    FAIL=$((FAIL + 1))
+else
+    echo "ok   age_above_255_writes_nothing"
+    PASS=$((PASS + 1))
+fi
+
 # Item 16: -P transition_config.json without a directory separator loads from '.'
 if (cd "${REPO_ROOT}/inputConfigFiles/progressions_grounded" && \
     "${BIN}" --seed 1 --threads 1 -w 1 -n 10 -N 5 \

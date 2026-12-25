@@ -48,7 +48,7 @@ The loader behavior matters:
 | `-A`, `--agentTypes` | `inputConfigFiles/agentTypes.json` | Agent-type/schedule JSON file. |
 | `-l`, `--locations` | `inputRealExample/locations.json` | Locations JSON file. |
 | `--savePopulation` | `""` | If non-empty, write the agents and locations that were read to this binary file. The simulation then runs as usual. |
-| `--population` | `""` | Binary population file from `--savePopulation`, read in place of `-a` and `-l`. It has checksums; a damaged file is refused. |
+| `--population` | `""` | Binary population file from `--savePopulation`, read in place of `-a` and `-l`. It has checksums; a damaged file is refused, as is one whose ages, sexes, states, conditions or place indices are out of range. |
 | `-L`, `--locationTypes` | `inputConfigFiles/locationTypes.json` | Location-types JSON file. |
 | `-p`, `--parameters` | `inputConfigFiles/parameters_grounded.json` | General parameter JSON file. |
 | `-c`, `--configRandom` | `inputConfigFiles/configRandom.json` | Random generation and state-randomization config. |
@@ -562,7 +562,7 @@ These are the main cross-file constraints:
 - every `agents.typeID` must exist in `agentTypes.types[].ID`
 - every `agents.locations[].locID` must exist in `locations.places[].ID`
 - every `agents.locations[].typeID` should satisfy the required location types implied by the agent type schedule
-- limits of the reader: age at most 255, agent type at most 65535, location type at most 255, at most 65535 locations and 64 MB of text per agent; beyond them loading stops with a message
+- limits of the reader: age at most 255, agent type at most 65535, location type at most 255, at most 65535 locations and 64 MB of text per agent; beyond them loading stops with a message. `--savePopulation` applies the same limits, so it never writes a binary file that `--population` would refuse
 - every progression config entry `(age range, preCond)` should match an actual precondition id from `parameters.preCondition[].ID`
 - every progression config matrix entry should point to an existing matrix file
 - school/classroom location ids must be compatible with the classroom-to-school pairing logic

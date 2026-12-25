@@ -425,7 +425,7 @@ struct AgentHandler : Handler<AgentHandler> {
         }
         if (depth > 0) return true;
         if ((seen & person) != person) return fail("a person without one of age, sex, preCond, state, typeID, locations");
-        if (age < 0 || age > 65535) throw IOAgents::NotDefinedAge(age);
+        if (age < 0 || age > kMaxAge) throw IOAgents::NotDefinedAge(age);
         if (typeID < 0 || typeID > 65535) throw IOAgents::InvalidAgentType(typeID);
         if (list.size() > 65535) return fail("more than 65535 places for one person");
         // std::sort does not keep the order of equal elements, but it always moves them in the same way for the same input

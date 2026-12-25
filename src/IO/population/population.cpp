@@ -79,7 +79,7 @@ Agents flatten(parser::Agents& in, const NameIndex& names) {
     Agents a;
     for (auto& p : in.people) {
         if (p.sex.size() != 1) throw IOAgents::InvalidGender(p.sex);
-        if (p.age < 0 || p.age > 65535) throw IOAgents::NotDefinedAge(p.age);
+        if (p.age < 0 || p.age > kMaxAge) throw IOAgents::NotDefinedAge(p.age);
         if (p.typeID < 0 || p.typeID > 65535) throw IOAgents::InvalidAgentType(p.typeID);
         if (a.lists.empty() || a.lists.back().people == 65536) a.lists.emplace_back();
         ListChunk& c = a.lists.back();
