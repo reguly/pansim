@@ -89,6 +89,25 @@ class Run:
             out[a["ID"]] = a["recoveredTimestamp"]
         return out
 
+    def column(self, name):
+        """A column of the daily statistics table, one number per day."""
+        out, header = [], None
+        for line in self.stdout.splitlines():
+            cols = line.split("\t")
+            if cols[0] == "S":
+                header = cols
+            elif header and len(cols) == len(header) and cols[0].isdigit():
+                out.append(int(cols[header.index(name)]))
+        return out
+
+    def agent_stat(self, name):
+        """Per agent: a member of --outAgentStat."""
+        stats = json.load(open(self.stats_file))["Statistics"]
+        out = np.zeros(len(stats), dtype=np.int64)
+        for a in stats:
+            out[a["ID"]] = a[name]
+        return out
+
     def infections(self):
         header, last = None, None
         for line in self.stdout.splitlines():
@@ -270,6 +289,42 @@ def t_close_work(binary, pop, wd, base):
         else:
             r.check(at_shop > 0, "enforceForWorkers false on [7]: shop workers still go")
     return r
+
+
+def changed_population(pop, wd, name, change=None):
+    """A copy of the fixture population with nobody ill, after change(people, places), which edits the two JSON lists.
+    Agents keep their indices; adding places changes those of locations, so use the returned Population."""
+    d = os.path.join(wd, "population_" + name)
+    os.makedirs(d, exist_ok=True)
+    people = json.load(open(os.path.join(pop.dir, "agents.json")))["people"]
+    places = json.load(open(os.path.join(pop.dir, "locations.json")))["places"]
+    for p in people:
+        p["state"] = "S"
+    if change:
+        change(people, places)
+    index = {p["ID"]: i for i, p in enumerate(places)}
+    meta = {"agents": [{"age": p["age"], "type": p["typeID"], "precond": int(p["preCond"]), "home": index[place_of(p, HOME)]} for p in people],
+            "locations": [{"type": p["type"], "essential": p["essential"]} for p in places]}
+    for file, content in (("agents", {"people": people}), ("locations", {"places": places}), ("meta", meta)):
+        with open(os.path.join(d, file + ".json"), "w") as f:
+            json.dump(content, f)
+    return Population(d)
+
+
+def place_of(person, role):
+    return next((l["locID"] for l in person["locations"] if l["typeID"] == role), None)
+
+
+def move(person, role, place_id):
+    next(l for l in person["locations"] if l["typeID"] == role)["locID"] = place_id
+
+
+def classes_by_school(places):
+    out = {p["ID"]: [] for p in places if p["type"] == SCHOOL}
+    for p in places:
+        if p["type"] == CLASSROOM:
+            out[p["ID"].split("_", 1)[1]].append(p["ID"])
+    return out
 
 
 def gap_population(wd):
@@ -672,9 +727,45 @@ def t_stayhome_unvaccinated(binary, pop, wd, base):
     return r
 
 
+def t_testing_class(binary, pop, wd, base):
+    r = Report("--testingProbabilities, school: pupils are tested after a case at their school or in their class, not otherwise")
+    extra = ["--quarantinePolicy", "0", "-k", "0", "--testingRepeatDelay", "0", "--testingProbabilities", "0,0,0,0.25,0,0"]
+    run = run_pansim(binary, changed_population(pop, wd, "healthy"), "testing_no_case", [], wd, weeks=1, extra=extra)
+    r.info("nobody infected: tests per day %s" % run.column("T"))
+    r.check(sum(run.column("T")) == 0, "nobody is tested when nobody was diagnosed")
+    # One school with one class, half of it ill. The day after the first diagnosis (at a doctor or hospital) its other
+    # members are tested with probability 0.25 (school) + 3 * 0.25 (class) = 1, and nobody else is.
+    members = []
+
+    def one_ill_class(people, places):
+        schools = classes_by_school(places)
+        ill_school, other = sorted(schools)[:2]
+        for i, p in enumerate(people):
+            if place_of(p, SCHOOL) != ill_school:
+                continue
+            if place_of(p, CLASSROOM) is None or len(members) == 40:
+                move(p, SCHOOL, other)
+                if place_of(p, CLASSROOM):
+                    move(p, CLASSROOM, schools[other][0])
+            else:
+                move(p, CLASSROOM, schools[ill_school][0])
+                p["state"] = "I3" if len(members) % 2 else "S"
+                members.append(i)
+    run = run_pansim(binary, changed_population(pop, wd, "ill_class", one_ill_class), "testing_case", [], wd, weeks=1, extra=extra)
+    tests, diagnosed = run.column("T"), run.agent_stat("diagnosisTime")[members]
+    first = next((d for d in range(1, len(tests)) if ((diagnosed > 0) & (diagnosed < d * STEPS_PER_DAY)).any()), None)
+    r.info("half of a class of %d ill: tests per day %s, day after the first diagnosis %s" % (len(members), tests, first))
+    r.check(first is not None and sum(tests[:first]) == 0, "nobody is tested before the first diagnosis")
+    if first is not None:
+        left = len(members) - ((diagnosed > 0) & (diagnosed < first * STEPS_PER_DAY)).sum()
+        r.check(tests[first] == left, "the day after it, all %d members of the class not yet diagnosed are tested and nobody else (%d)" % (left, tests[first]))
+    return r
+
+
 TESTS = [t_curfew_midnight, t_curfew_exempt, t_close_work, t_close_public, t_teleworking, t_stayhome_age, t_stayhome_target_and, t_certificate,
          t_certificate_recovered, t_capacity, t_masks, t_overlap_union, t_overlap_school, t_opening_hours, t_scope_close,
-         t_scope_stayhome_adherence, t_curfew_scope_adherence, t_regional_curfews, t_stayhome_unvaccinated]
+         t_scope_stayhome_adherence, t_curfew_scope_adherence, t_regional_curfews, t_stayhome_unvaccinated,
+         t_testing_class]
 
 
 def main():

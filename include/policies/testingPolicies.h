@@ -218,7 +218,7 @@ namespace DetailedTestingOps {
                 a.workType,
                 0,
                 nullptr);
-            if (classroom != std::numeric_limits<unsigned>::max()) classroomFlag = true;
+            if (classroom != std::numeric_limits<unsigned>::max()) classroomFlag = a.locationFlagsPtr[classroom];
         }
 
         double testingProbability = a.testingRandom;
