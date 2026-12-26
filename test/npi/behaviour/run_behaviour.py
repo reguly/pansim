@@ -894,10 +894,96 @@ def t_testing_contacts(binary, pop, wd, base):
     return r
 
 
+def hospital_rates(wd, name, people, short, long, days=((0, 1.0),)):
+    """A rates file (--otherDiseaseRates) with the same chance, mean stay and death for everybody: (chance per day, days, death)."""
+    kinds = [{"name": k, "locationType": role, **{field: {"M": [v], "F": [v]} for field, v in zip(("admissionsPerDay", "meanStayDays", "deathAtEnd"), values)}}
+             for k, role, values in (("short", HOSPITAL, short), ("long", LONG_STAY, long))]
+    path = os.path.join(wd, name + ".json")
+    with open(path, "w") as f:
+        json.dump({"referencePopulation": people, "ageFrom": [0], "kinds": kinds, "preCondFactors": [1.0] * 6,
+                   "dateFactors": [{"fromDay": d, "factor": x} for d, x in days]}, f)
+    return path
+
+
+LONG_STAY = 37
+
+
+def with_wards(people, places):
+    """Everybody can go to three wards for short stays and one for long stays. Nobody works there."""
+    for w in ("short0", "short1", "short2", "long0"):
+        places.append(dict(next(p for p in places if p["type"] == HOSPITAL), ID=w))
+    for p in people:
+        p["locations"] = [l for l in p["locations"] if l["typeID"] != HOSPITAL]
+        p["locations"] += [{"typeID": HOSPITAL, "locID": "short%d" % k} for k in range(3)] + [{"typeID": LONG_STAY, "locID": "long0"}]
+
+
+def t_hospital_wards(binary, pop, wd, base):
+    r = Report("--otherDisease 1: hospitals are full from the start, a patient stays in one ward, long stays have their own")
+    wards = changed_population(pop, wd, "wards", with_wards)
+    # patients at the start only: no admissions from day 1
+    rates = hospital_rates(wd, "wards_start", wards.n, (0.1, 5.0, 0.0), (0.05, 20.0, 0.0), ((0, 1.0), (1, 0.0)))
+    run = run_pansim(binary, wards, "wards", [], wd, extra=["-k", "0", "--otherDisease", "1", "--otherDiseaseRates", rates])
+    first_ward = len(json.load(open(os.path.join(wards.dir, "locations.json")))["places"]) - 4
+    in_ward = run.pos >= first_ward
+    in_ward &= run.pos < first_ward + 4
+    start = in_ward[0]
+    kind = run.pos[0] == first_ward + 3
+    for what, share, expected in (("short", (start & ~kind).mean(), 0.5 / 2.5), ("long", (start & kind).mean(), 1.0 / 2.5)):
+        r.info("%s stays at the start: %.3f of the people, expected %.3f" % (what, share, expected))
+        r.check(abs(share - expected) < 5 * (expected * (1 - expected) / wards.n) ** 0.5, "%s stays at the start as in balance" % what)
+    r.check(len(np.unique(run.pos[0][start & ~kind])) == 3, "all three wards for short stays are used")
+    days = in_ward.sum(0)[start]
+    same = (np.where(in_ward[:, start], run.pos[:, start], run.pos[0][start]) == run.pos[0][start]).all()
+    r.check(same, "nobody changes the ward during a stay")
+    r.check(all((np.diff(in_ward[:, i].astype(int)) == 1).sum() == 0 for i in np.flatnonzero(start)) and not in_ward[:, ~start].any(), "one stay each, no admission after the first day")
+    r.check((days % STEPS_PER_DAY == 0).all(), "stays are whole days")
+    for what, mask, mean in (("short", ~kind[start], 5.0), ("long", kind[start], 20.0)):
+        left = (days[mask] == STEPS_PER_DAY).mean()
+        r.check(abs(left - 1 / mean) < 5 * ((1 / mean) * (1 - 1 / mean) / mask.sum()) ** 0.5, "%s stays: %.3f leave after the first day, expected %.3f" % (what, left, 1 / mean))
+    return r
+
+
+def t_hospital_target(binary, pop, wd, base):
+    r = Report("--totalHospitalizations: the target of each day is reached, scaled to the population, over several lines of the file")
+    wards = changed_population(pop, wd, "wards_target", with_wards)
+    rates = hospital_rates(wd, "wards_rates", 2 * wards.n, (0.02, 4.0, 0.0), (0.004, 10.0, 0.0))
+    target = os.path.join(wd, "target.txt")
+    with open(target, "w") as f:
+        f.write("# people in hospital, population twice as large\n" + "600,600,600\n" + "600\n" * 4 + "900\n" * 7)
+    run = run_pansim(binary, wards, "target", [], wd, extra=["-k", "0", "--otherDisease", "1", "--otherDiseaseRates", rates, "--totalHospitalizations", target])
+    h = run.column("H")
+    r.info("patients per day %s" % h)
+    r.check(all(abs(x - 300) < 5 * 300 ** 0.5 for x in h[:7]) and all(abs(x - 450) < 5 * 450 ** 0.5 for x in h[7:]), "300, then 450 patients on every day")
+    return r
+
+
+def t_hospital_files(binary, pop, wd, base):
+    r = Report("--otherDiseaseRates: a missing or incomplete file stops the run with a message; --otherDisease 0 needs none")
+    good = json.load(open(hospital_rates(wd, "good", pop.n, (0.01, 5.0, 0.0), (0.001, 20.0, 0.0))))
+    broken = {"missing": None}
+    for name, change in (("age_missing", lambda x: x["kinds"][0]["deathAtEnd"]["F"].pop()), ("no_kind", lambda x: x.pop("kinds")), ("short_stay", lambda x: x["kinds"][1]["meanStayDays"].update(M=[0.5])), ("chance", lambda x: x["kinds"][0]["admissionsPerDay"].update(F=[1.5]))):
+        broken[name] = json.loads(json.dumps(good))
+        change(broken[name])
+    for name, content in broken.items():
+        path = os.path.join(wd, "rates_%s.json" % name)
+        if content is not None:
+            json.dump(content, open(path, "w"))
+        for enabled in ("1", "0"):
+            res = subprocess.run([binary, "--seed", "1", "--threads", "1", "-w", "1", "-n", "200", "-N", "50", "--otherDisease", enabled, "--otherDiseaseRates", path,
+                                  "--totalHospitalizations", "/dev/null", "--closures", "inputConfigFiles/noRules.json"], cwd=REPO, capture_output=True, text=True)
+            days = sum(line[:1].isdigit() for line in res.stdout.splitlines())
+            if enabled == "1":
+                r.check(days == 0 and bool(res.stderr.strip()), "%s: no day is simulated, message: %s" % (name, res.stderr.strip()[-150:]))
+            else:
+                r.check(days == 7, "%s: ignored with --otherDisease 0" % name)
+    return r
+
+
 TESTS = [t_curfew_midnight, t_curfew_exempt, t_close_work, t_close_public, t_teleworking, t_stayhome_age, t_stayhome_target_and, t_certificate,
          t_certificate_recovered, t_capacity, t_masks, t_overlap_union, t_overlap_school, t_opening_hours, t_scope_close,
          t_scope_stayhome_adherence, t_curfew_scope_adherence, t_regional_curfews, t_stayhome_unvaccinated,
-         t_testing_class, t_vaccination_levels, t_school_quarantine, t_school_quarantine_days, t_testing_contacts]
+         t_testing_class, t_vaccination_levels, t_school_quarantine, t_school_quarantine_days, t_testing_contacts,
+         t_hospital_wards, t_hospital_target, t_hospital_files]
 
 
 def main():

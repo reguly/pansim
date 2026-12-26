@@ -6,6 +6,7 @@
 #include "cxxopts.hpp"
 #include "operators.h"
 #include "locationTypesFormat.h"
+#include "hospitalStays.h"
 
 template<typename SimulationType>
 class NoMovement {
@@ -157,6 +158,7 @@ namespace RealMovementOps {
         unsigned quarantineLength;
         Days day;
         unsigned hospitalType;
+        unsigned hospitalKindType[HospitalStays::MAX_KINDS];// list entry of the ward for a short and a long stay
         unsigned homeType;
         unsigned publicPlaceType;
         unsigned doctorType;
@@ -181,6 +183,17 @@ namespace RealMovementOps {
         const uint64_t* locationScopePtr = nullptr;// region codes of each location (bits), when rules have a scope
         const uint64_t* agentScopePtr = nullptr;   // region codes of each agent's home
     };
+
+    // The place of a person's list for this kind of stay; without one, the ordinary hospital
+    template<typename PPState, typename AgentMeta, typename LocationType>
+    inline HD unsigned findHospital(unsigned i, MovementArguments<PPState, AgentMeta, LocationType>& a, unsigned type) {
+        unsigned found = findActualLocationForType(i, type, a.locationOffsetPtr, a.possibleLocationsPtr, a.possibleTypesPtr,
+            a.homeType, a.schoolType, a.workType, 0, nullptr);
+        if (found == std::numeric_limits<unsigned>::max() && type != a.hospitalType)
+            found = findActualLocationForType(i, a.hospitalType, a.locationOffsetPtr, a.possibleLocationsPtr, a.possibleTypesPtr,
+                a.homeType, a.schoolType, a.workType, 0, nullptr);
+        return found;
+    }
 
     template<typename PPState, typename AgentMeta, typename LocationType>
     inline HD uint64_t agentScope(unsigned i, MovementArguments<PPState, AgentMeta, LocationType>& a) {
@@ -570,16 +583,11 @@ namespace RealMovementOps {
 
             a.stepsUntilMovePtr[i] = MIN(
                 a.agentStatsPtr[i].hospitalizedUntilTimestamp - a.timestamp - 1, a.simTime.getStepsUntilMidnight(a.timeStep));
-            a.agentLocationsPtr[i] = RealMovementOps::findActualLocationForType(i,
-                a.hospitalType,
-                a.locationOffsetPtr,
-                a.possibleLocationsPtr,
-                a.possibleTypesPtr,
-                a.homeType,
-                a.schoolType,
-                a.workType,
-                0,
-                nullptr);
+            // the same ward for the whole stay
+            if (a.agentStatsPtr[i].hospitalLocation == std::numeric_limits<unsigned>::max())
+                a.agentStatsPtr[i].hospitalLocation =
+                    RealMovementOps::findHospital(i, a, a.hospitalKindType[a.agentStatsPtr[i].hospitalStayKind]);
+            a.agentLocationsPtr[i] = a.agentStatsPtr[i].hospitalLocation;
             //Diagnose with COVID if infected
             if (!a.diagnosedPtr[i] && a.agentStatesPtr[i].isInfectious()) {
                 a.diagnosedPtr[i] = true;
@@ -616,16 +624,12 @@ namespace RealMovementOps {
 
         if (wBState == states::WBStates::S) {// go to hospital if in serious condition
             a.stepsUntilMovePtr[i] = a.simTime.getStepsUntilMidnight(a.timeStep);
-            a.agentLocationsPtr[i] = RealMovementOps::findActualLocationForType(i,
-                a.hospitalType,
-                a.locationOffsetPtr,
-                a.possibleLocationsPtr,
-                a.possibleTypesPtr,
-                a.homeType,
-                a.schoolType,
-                a.workType,
-                0,
-                nullptr);
+            // the same ward for the whole stay; from a long-stay ward to a ward for short stays
+            if (a.agentStatsPtr[i].hospitalLocation == std::numeric_limits<unsigned>::max() || a.agentStatsPtr[i].hospitalStayKind != 0) {
+                a.agentStatsPtr[i].hospitalStayKind = 0;
+                a.agentStatsPtr[i].hospitalLocation = RealMovementOps::findHospital(i, a, a.hospitalType);
+            }
+            a.agentLocationsPtr[i] = a.agentStatsPtr[i].hospitalLocation;
             if (i == a.tracked) {
                 printf(
                     "Agent %d of type %d day %d at %d:%d WBState %d in "
@@ -653,6 +657,10 @@ namespace RealMovementOps {
             checkLarger(i, a);
             return;
         }
+
+        // Out of hospital: the next stay may be in another ward
+        if (a.agentStatsPtr[i].hospitalLocation != std::numeric_limits<unsigned>::max())
+            a.agentStatsPtr[i].hospitalLocation = std::numeric_limits<unsigned>::max();
 
         // Is agent currently in a place under quarantine
         if (a.quarantinePolicy > 1 && a.timestamp < a.locationQuarantineStartPtr[a.agentLocationsPtr[i]]
@@ -1956,6 +1964,8 @@ public:
         a.quarantineLength = quarantineLength;
         a.tracked = this->tracked;
         a.hospitalType = hospital;
+        for (unsigned k = 0; k < HospitalStays::MAX_KINDS; k++)
+            a.hospitalKindType[k] = k < realThis->hospitalStays.kinds ? realThis->hospitalStays.locationType[k] : hospital;
         a.homeType = home;
         a.publicPlaceType = publicSpace;
         a.doctorType = doctor;

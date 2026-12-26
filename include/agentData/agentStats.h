@@ -23,6 +23,7 @@ public:
     unsigned daysInQuarantine = 0;
     unsigned hospitalizedTimestamp = 0;
     unsigned hospitalizedUntilTimestamp = 0;
+    unsigned hospitalLocation = std::numeric_limits<unsigned>::max();// ward of the present stay in hospital, max: none
     unsigned immunizationTimestamp = 0;
     unsigned recoveredTimestamp = std::numeric_limits<unsigned>::max();
     unsigned variant = 0;
@@ -31,5 +32,6 @@ public:
     int8_t infectorState = -1;
     uint8_t infectedCount = 0;
     char worstState = 0;
+    uint8_t hospitalStayKind = 0;// 0 short, 1 long (HospitalStays); COVID counts as short
     friend std::ostream& operator<<(std::ostream& os, const AgentStats& s);
 };

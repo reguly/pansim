@@ -66,7 +66,8 @@ The loader behavior matters:
 
 | Option | Default | Meaning |
 |---|---:|---|
-| `--otherDisease` | `1` | Enable non-COVID hospitalization/sudden-death logic. |
+| `--otherDisease` | `1` | Hospital stays for causes other than COVID: `1` on, `0` off. |
+| `--otherDiseaseRates` | `inputConfigFiles/otherHospitalStays_HU2019.json` | Chances, lengths and deaths of these stays (see "Other Hospital Stays"). Needed with `--otherDisease 1`; the run stops if the file is missing or incomplete. |
 | `--infectiousnessMultiplier` | `1.0,1.5,1.9,2.0,2.5,3.0,3.0` | Per-strain infectiousness multipliers (`WT, Alpha, Delta, BA.1, BA.2, BA.5, XBB/JN.1`). First value is baseline strain. |
 | `--diseaseProgressionScaling` | `1.0,1.48,2.50,0.65,0.60,0.72,0.72` | Per-strain hospitalization scaling applied once at `I3/I4 -> I5_h/I6_h` (no longer squared at `I1`; to reproduce legacy squared scaling pass the same vector to `--diseaseProgressionSymptScaling`). |
 | `--variantHospAgeScaling` | grounded `7×7` (see code) | Row-major `numVariants × 7` multipliers on hospitalization scaling across age bands `[0-4, 5-14, 15-29, 30-59, 60-69, 70-79, 80+]` (default enables Nyberg 2022 Omicron age-dependent admission scaling `[3.8,2.2,1.2,1.0,0.9,0.95,1.0]`; pass `none` or `""` for uniform `1.0`). |
@@ -77,7 +78,7 @@ The loader behavior matters:
 | `--postOnsetInfectiousDecay` | `0.0` | Optional daily exponential decay rate (`per day`) applied to outpatient symptomatic (`I3/I4`) infectiousness as `exp(-rate * daysSinceOnset)` (Puhach 2022); `0.0` keeps the flat step default. |
 | `--startDay` | `2` | Day-of-week index for simulation start. Monday is `0`. |
 | `--startDate` | `267` | Day-of-year index for simulation start. January 1 is `0`. |
-| `--totalHospitalizations` | `inputConfigFiles/dailyHospitalizationTargets.txt` | Plain-text daily non-COVID hospitalization targets. |
+| `--totalHospitalizations` | `inputConfigFiles/dailyHospitalizationTargets.txt` | People in hospital on every day, with and without COVID, in the reference population of `--otherDiseaseRates` (see "Daily Hospitalization Targets"). |
 | `--dueWithCOVID` | `0` | Whether total hospitalization target includes unrelated + due-to-COVID (`0`) or unrelated + with-COVID (`1`). |
 
 ## Movement And Quarantine
@@ -517,15 +518,45 @@ Notes:
 
 ## Daily Hospitalization Targets
 
-Used by `--totalHospitalizations`.
+Used by `--totalHospitalizations` together with `--otherDisease 1`.
 
-Format:
+- comma-separated integers, one per day, on one line or on several; empty lines and lines beginning with `#` are ignored
+- each number is the number of people in hospital on that day for any reason; every patient counts once, also with COVID
+- the number is scaled by the size of the population against `referencePopulation` of the rates file
+- admissions of the day are chosen so that the target is reached. Patients are never sent home early, so the number falls no faster than stays end
+- after the last day of the file the ordinary rates apply
 
-- one line per day
-- empty lines and lines beginning with `#` are ignored
-- each data line is parsed as comma-separated integers
+Loader: `setupHospitalizations` in [simulationOrchestration.cpp](src/runtime/simulationOrchestration.cpp)
 
-Loader: [simulationOrchestration.cpp](src/runtime/simulationOrchestration.cpp#L410)
+## Other Hospital Stays
+
+Used by `--otherDiseaseRates`. Format: [hospitalStaysFormat.h](include/IO/inputFormats/hospitalStaysFormat.h), checks: [hospitalStays.h](include/hospitalStays.h).
+
+```json
+{
+  "referencePopulation": 9603634,
+  "ageFrom": [0, 15, 60],
+  "kinds": [
+    { "name": "short", "locationType": 12,
+      "admissionsPerDay": { "M": [0.0002, 0.0002, 0.0008], "F": [0.0002, 0.0004, 0.0008] },
+      "meanStayDays":     { "M": [4.0, 4.5, 6.0],          "F": [4.0, 4.3, 7.0] },
+      "deathAtEnd":       { "M": [0.002, 0.02, 0.08],      "F": [0.002, 0.01, 0.07] } },
+    { "name": "long", "locationType": 37, "admissionsPerDay": {}, "meanStayDays": {}, "deathAtEnd": {} }
+  ],
+  "preCondFactors": [1, 1, 1, 1, 1, 1],
+  "dateFactors": [ { "fromDay": 0, "factor": 1.0 } ]
+}
+```
+
+(The second kind is shortened here; it needs the same three members.)
+
+- **One or two kinds of stay.** `locationType` is the entry of a person's place list with the ward for this kind. People without such an entry go to their `hospital` (12). COVID patients (state `S`) always go to 12.
+- `admissionsPerDay`: chance per day of a person who is not in hospital. Lengths are whole days from 1 (geometric) with the given mean. `deathAtEnd`: chance to die at the end of the stay (state `D2`).
+- `preCondFactors`: factor on admissions by position in `parameters.preCondition[]`.
+- `dateFactors`: factor on admissions from a day of the simulation on; for example fewer planned admissions during an epidemic.
+- **Hospitals are full from the first day:** at the start everybody is a patient with the chance that they would be on an average day.
+- **A patient keeps the same ward for the whole stay,** also when the list has several places of that type.
+- `otherHospitalStays_HU2019.json` holds Hungarian stays of 2019 (Eurostat, NEAK, KSH; made by HUPOP-S10B in `population_generator`).
 
 ## Vaccinations Per Week
 

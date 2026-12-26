@@ -122,6 +122,7 @@ if (cd "${REPO_ROOT}/inputConfigFiles/progressions_grounded" && \
         -c "${REPO_ROOT}/inputConfigFiles/configRandom.json" \
         --closures "${REPO_ROOT}/inputConfigFiles/noRules.json" \
         --immunizationsPerWeek 0 --boostersPerWeek 0 \
+        --otherDiseaseRates "${REPO_ROOT}/inputConfigFiles/otherHospitalStays_HU2019.json" \
         --totalHospitalizations /dev/null >"${TMP_DIR}/item16.out" 2>"${TMP_DIR}/item16.err"); then
     echo "ok   item_16_progression_no_slash"
     PASS=$((PASS + 1))

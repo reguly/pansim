@@ -33,7 +33,8 @@ Details about the format and contents in input json files are discussed [here](i
 |    | --seed                    | Base RNG seed used for deterministic random streams
 |    | --threads                 | Override the OpenMP thread count before simulation setup
 |    | --diags                   | level of diagnositcs to print (default: 0)
-|    | --otherDisease            | Enable (1) or disable (0) non-COVID related hospitalization and sudden death  (default: 1)
+|    | --otherDisease            | Enable (1) or disable (0) hospital stays for causes other than COVID (default: 1)
+|    | --otherDiseaseRates       | JSON file with these stays by age and sex (default: inputConfigFiles/otherHospitalStays_HU2019.json)
 |    | --infectiousnessMultiplier      | infectiousness multiplier for different strains of tje virus (default: 1.0)
 |  -k| --infectionCoefficient    | Infection: >0 :infectiousness coefficient (default: 0.000374395)
 |    | --dumpLocationInfections  | Dump per-location statistics every N timestep  (default: 0)

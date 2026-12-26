@@ -14,6 +14,7 @@
 #include "dataProvider.h"
 #include "immunization.h"
 #include "smallTools.h"
+#include "hospitalStays.h"
 
 template<typename PositionType,
     typename TypeOfLocation,
@@ -92,6 +93,9 @@ public:
     thrust::device_vector<bool> healthcareWorker;
     unsigned healthcareWorkerCount;
     std::vector<int> totalHospitalizations;
+    HospitalStays hospitalStays;
+    std::vector<double> hospitalStaysFactorByDay;
+    double hospitalStaysReferencePopulation = 0.0;
     unsigned dueWithCOVID;
     double currentMaskValue = 1.0;
     std::map<unsigned, unsigned> agentTypeIdToIndex;// agent type ID (agentTypes.json) -> internal index
@@ -146,8 +150,11 @@ public:
             "days into the year the simulation starts with (Jan 1 is 0) ",
             cxxopts::value<unsigned>()->default_value("267"))
             ("totalHospitalizations",
-            "number of agents hospitalized every day for any reason",
+            "people in hospital for any reason on every day, in the reference population of --otherDiseaseRates",
             cxxopts::value<std::string>()->default_value("inputConfigFiles/dailyHospitalizationTargets.txt"))
+            ("otherDiseaseRates",
+            "JSON file with the hospital stays for causes other than COVID (used with --otherDisease 1)",
+            cxxopts::value<std::string>()->default_value("inputConfigFiles/otherHospitalStays_HU2019.json"))
             ("dueWithCOVID",
             "total hospitalization target should be reached with 0 - unrelated+due to COVID, or 1 - unrelated+with COVID",
             cxxopts::value<unsigned>()->default_value("0"));
