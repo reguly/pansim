@@ -87,7 +87,7 @@ Defined by the configured movement policy in [movementPolicies.h](include/polici
 | Option | Default | Meaning |
 |---|---:|---|
 | `--trace` | `max unsigned` | Track a single agent id for diagnostic movement/event prints. |
-| `--quarantinePolicy` | `3` | `0` none, `1` agent only, `2` agent + household, `3` + classroom/work, `4` + school. |
+| `--quarantinePolicy` | `3` | `0` none, `1` agent only, `2` agent + household, `3` + classroom/work, `4` + school, once more than one of its classrooms is quarantined. |
 | `--quarantineLength` | `10` | Quarantine length in days. |
 | `--dumpLocationAgentList` | `""` | If non-empty, dump per-location agent lists each iteration. |
 | `--dumpLoctypeStat` | `""` | If non-empty, append per-location-type occupancy snapshots. |

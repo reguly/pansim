@@ -1548,16 +1548,20 @@ namespace RealMovementOps {
             unsigned* classroomsPtr,
             unsigned* classroomOffsetsPtr,
             unsigned* locationQuarantineUntilPtr,
+            const unsigned* closedUntilPtr,
             unsigned timestamp) {
         unsigned schoolIdx = schoolsPtr[i];
-        if (locationQuarantineUntilPtr[schoolIdx] > timestamp) return;
+        // The flags of earlier days have moved to closedUntil: a school that is closed already needs nothing, and classrooms
+        // still closed because of earlier cases count together with those of the last day.
+        if (MAX(locationQuarantineUntilPtr[schoolIdx], closedUntilPtr[schoolIdx]) > timestamp) return;
         unsigned counter = 0;
         unsigned max = 0;
         for (unsigned classOffset = classroomOffsetsPtr[i]; classOffset < classroomOffsetsPtr[i + 1]; classOffset++) {
             unsigned classIdx = classroomsPtr[classOffset];
-            if (locationQuarantineUntilPtr[classIdx] > timestamp) {
+            const unsigned until = MAX(locationQuarantineUntilPtr[classIdx], closedUntilPtr[classIdx]);
+            if (until > timestamp) {
                 counter++;
-                max = max > locationQuarantineUntilPtr[classIdx] ? max : locationQuarantineUntilPtr[classIdx];
+                max = MAX(max, until);
             }
         }
         if (counter > 1) {
@@ -1576,11 +1580,12 @@ namespace RealMovementOps {
         unsigned* classroomsPtr,
         unsigned* classroomOffsetsPtr,
         unsigned* locationQuarantineUntilPtr,
+        const unsigned* closedUntilPtr,
         unsigned timestamp) {
         unsigned i = threadIdx.x + blockIdx.x * blockDim.x;
         if (i < numSchools) {
             RealMovementOps::checkSchoolQuarantine(
-                i, schoolsPtr, classroomsPtr, classroomOffsetsPtr, locationQuarantineUntilPtr, timestamp);
+                i, schoolsPtr, classroomsPtr, classroomOffsetsPtr, locationQuarantineUntilPtr, closedUntilPtr, timestamp);
         }
     }
 #endif
@@ -1778,8 +1783,8 @@ public:
         thrust::device_vector<unsigned>& locationQuarantineUntil = realThis->locs->quarantineUntil;
         unsigned* locationQuarantineUntilPtr = thrust::raw_pointer_cast(locationQuarantineUntil.data());
 
-        // if quarantinePolicy >3, check if more than 1 classrrom in a school is quarantined, if so, quarantine the schooland
-        // all classrooms
+        // if quarantinePolicy >3, check if more than 1 classroom in a school is quarantined (new or still closed), if so,
+        // quarantine the school and all classrooms
         if (quarantinePolicy > 3) {
             thrust::device_vector<unsigned>& schools = realThis->locs->schools;
             unsigned* schoolsPtr = thrust::raw_pointer_cast(schools.data());
@@ -1793,11 +1798,11 @@ public:
 #pragma omp parallel for
             for (unsigned i = 0; i < numSchools; i++) {
                 RealMovementOps::checkSchoolQuarantine(
-                    i, schoolsPtr, classroomsPtr, classroomOffsetsPtr, locationQuarantineUntilPtr, timestamp);
+                    i, schoolsPtr, classroomsPtr, classroomOffsetsPtr, locationQuarantineUntilPtr, closedUntilPtr, timestamp);
             }
 #elif THRUST_DEVICE_SYSTEM == THRUST_DEVICE_SYSTEM_CUDA
             RealMovementOps::checkSchoolQuarantineDriver<<<(numSchools - 1) / 256 + 1, 256>>>(
-                numSchools, schoolsPtr, classroomsPtr, classroomOffsetsPtr, locationQuarantineUntilPtr, timestamp);
+                numSchools, schoolsPtr, classroomsPtr, classroomOffsetsPtr, locationQuarantineUntilPtr, closedUntilPtr, timestamp);
             cudaDeviceSynchronize();
 #endif
         }

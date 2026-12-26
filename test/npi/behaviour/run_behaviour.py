@@ -831,6 +831,41 @@ def t_school_quarantine(binary, pop, wd, base):
     return r
 
 
+def t_school_quarantine_days(binary, pop, wd, base):
+    r = Report("--quarantinePolicy 4: a class that is still closed counts when a second class is quarantined on a later day")
+    classes = []
+
+    def two_cases(people, places):
+        schools = classes_by_school(places)
+        classes.extend(schools[sorted(schools)[0]])
+        for p in people:
+            p["state"] = {classes[0]: "I3", classes[1]: "E"}.get(place_of(p, CLASSROOM), "S")
+    spop = changed_population(pop, wd, "school_days", two_cases)
+    people = json.load(open(os.path.join(spop.dir, "agents.json")))["people"]
+    in_class = [np.array([place_of(p, CLASSROOM) == c for p in people]) for c in classes]
+    school = np.array([place_of(p, SCHOOL) == classes[0].split("_", 1)[1] for p in people])
+    healthy = school & ~in_class[0] & ~in_class[1]
+    # One class is ill at the start and is soon found by a doctor. The other is only exposed then; it is found by tests of
+    # everybody, which begin two days later. Nobody else gets infected.
+    length = 10
+    tests = {"type": "testingProbabilities", "trigger": date_range(2, 14), "random": 1, "home": 0, "work": 0, "school": 0, "hospital": 0, "nursingHome": 0}
+    run = run_pansim(binary, spop, "school_quarantine_days", [tests], wd, extra=["--quarantinePolicy", "4", "--quarantineLength", str(length),
+                     "-k", "0", "--testingRepeatDelay", "0", "--testingProbabilities", "0,0,0,0,0,0"])
+    diagnosed = run.agent_stat("diagnosisTime")
+    found = [int(diagnosed[c][diagnosed[c] > 0].min()) for c in in_class[:2]]
+    first, second = (t // STEPS_PER_DAY for t in found)
+    end = found[1] // STEPS_PER_DAY + length  # the day on which the quarantine for the second case ends
+    there = [np.isin(spop.loc_type[run.pos[active_steps(d, d + 1)][:, healthy]], [SCHOOL, CLASSROOM]).any(axis=0).mean() for d in range(14)]
+    r.info("cases found on days %d and %d; share of the pupils of the other classes at school, days 0-13: %s"
+           % (first, second, " ".join("%.2f" % x for x in there)))
+    r.check(first < second, "the two classes are quarantined on different days")
+    before = [there[d] for d in range(first + 1, second + 1) if d not in (3, 4, 10, 11)]  # without weekends
+    r.check(all(x > 0.8 for x in before), "the other classes stay open while one class is closed (%d school days)" % len(before))
+    r.check(sum(there[second + 1:end]) == 0, "the whole school is closed from day %d, the day after the second case, to day %d" % (second + 1, end - 1))
+    r.check(there[13] > 0.8, "it is open again on day 13")
+    return r
+
+
 def t_testing_contacts(binary, pop, wd, base):
     r = Report("--testingProbabilities, home: a case found by a test leads to tests in the household, as one found by a doctor does")
 
@@ -861,7 +896,7 @@ def t_testing_contacts(binary, pop, wd, base):
 TESTS = [t_curfew_midnight, t_curfew_exempt, t_close_work, t_close_public, t_teleworking, t_stayhome_age, t_stayhome_target_and, t_certificate,
          t_certificate_recovered, t_capacity, t_masks, t_overlap_union, t_overlap_school, t_opening_hours, t_scope_close,
          t_scope_stayhome_adherence, t_curfew_scope_adherence, t_regional_curfews, t_stayhome_unvaccinated,
-         t_testing_class, t_vaccination_levels, t_school_quarantine, t_testing_contacts]
+         t_testing_class, t_vaccination_levels, t_school_quarantine, t_school_quarantine_days, t_testing_contacts]
 
 
 def main():
