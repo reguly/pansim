@@ -831,10 +831,37 @@ def t_school_quarantine(binary, pop, wd, base):
     return r
 
 
+def t_testing_contacts(binary, pop, wd, base):
+    r = Report("--testingProbabilities, home: a case found by a test leads to tests in the household, as one found by a doctor does")
+
+    def infected(people, places):
+        for p in people[::20]:
+            p["state"] = "I2"  # no symptoms yet: hardly anybody sees a doctor
+    ipop = changed_population(pop, wd, "contacts", infected)
+    rule = {"type": "testingProbabilities", "work": 0, "school": 0, "hospital": 0, "nursingHome": 0}
+    for home in (1, 0.3):
+        # Everybody is tested on day 1; from day 2 on only members of the households of new cases.
+        run = run_pansim(binary, ipop, "testing_contacts_%g" % home, [
+            dict(rule, trigger=date_range(0, 1), random=1, home=0), dict(rule, trigger=date_range(1, 14), random=0, home=home)], wd, weeks=1,
+            extra=["--quarantinePolicy", "0", "-k", "0", "--testingRepeatDelay", "0", "--testingProbabilities", "1,0,0,0,0,0"])
+        tests, diagnosed = run.column("T"), run.agent_stat("diagnosisTime")
+        first = max(d for d in range(len(tests)) if tests[d] > pop.n // 2)
+        now = (first + 1) * STEPS_PER_DAY
+        new = (diagnosed < now) & (diagnosed >= now - STEPS_PER_DAY)
+        positive = (diagnosed > 0) & (diagnosed < now) & (run.recovered_timestamp() >= now)  # not tested again before they recover
+        by_test = diagnosed == first * STEPS_PER_DAY
+        contacts = (np.isin(ipop.home, ipop.home[new]) & ~positive).sum()
+        r.info("home probability %g: tests per day %s; on day %d tests found %d cases, whose households have %d members to test"
+               % (home, tests, first, by_test.sum(), contacts))
+        r.check(by_test.sum() > 20 and abs(tests[first + 1] - home * contacts) <= (0 if home == 1 else 0.1 * contacts),
+                "day %d: %d tests, %g of the %d members of these households" % (first + 1, tests[first + 1], home, contacts))
+    return r
+
+
 TESTS = [t_curfew_midnight, t_curfew_exempt, t_close_work, t_close_public, t_teleworking, t_stayhome_age, t_stayhome_target_and, t_certificate,
          t_certificate_recovered, t_capacity, t_masks, t_overlap_union, t_overlap_school, t_opening_hours, t_scope_close,
          t_scope_stayhome_adherence, t_curfew_scope_adherence, t_regional_curfews, t_stayhome_unvaccinated,
-         t_testing_class, t_vaccination_levels, t_school_quarantine]
+         t_testing_class, t_vaccination_levels, t_school_quarantine, t_testing_contacts]
 
 
 def main():
