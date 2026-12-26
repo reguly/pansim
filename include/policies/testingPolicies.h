@@ -62,8 +62,10 @@ namespace DetailedTestingOps {
 #endif
         void
         flagLocations(unsigned i, TestingArguments<PPState, LocationType>& a) {
-        // If diagnosed in the last 24 hours
-        if (a.agentStatsPtr[i].diagnosedTimestamp > a.timestamp - 24 * 60 / a.timeStep) {
+        // If diagnosed in the last 24 hours, by a doctor or hospital or by the tests of last midnight (exactly 24 hours ago).
+        // 0 means never diagnosed.
+        const unsigned diagnosed = a.agentStatsPtr[i].diagnosedTimestamp;
+        if (diagnosed > 0 && diagnosed >= a.timestamp - 24 * 60 / a.timeStep) {
             // Mark home
             unsigned home = RealMovementOps::findActualLocationForType(i,
                 a.homeType,
@@ -218,7 +220,7 @@ namespace DetailedTestingOps {
                 a.workType,
                 0,
                 nullptr);
-            if (classroom != std::numeric_limits<unsigned>::max()) classroomFlag = true;
+            if (classroom != std::numeric_limits<unsigned>::max()) classroomFlag = a.locationFlagsPtr[classroom];
         }
 
         double testingProbability = a.testingRandom;
