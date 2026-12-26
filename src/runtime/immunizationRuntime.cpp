@@ -280,7 +280,9 @@ void Immunization<Simulation>::initCategories() {
     auto cat_school = [locationOffsetPtr, possibleTypesPtr, locationTypePtr, possibleLocationsPtr, cat6_lvl] HD(
                           unsigned id) -> thrust::pair<bool, float> {
         for (unsigned long idx = locationOffsetPtr[id]; idx < locationOffsetPtr[id + 1]; idx++) {
-            if (possibleTypesPtr[idx] == 4 && locationTypePtr[possibleLocationsPtr[idx]] == 3) {
+            // A teacher's workplace is the school or, with a class of their own, the classroom.
+            if (possibleTypesPtr[idx] == 4 &&
+                (locationTypePtr[possibleLocationsPtr[idx]] == 3 || locationTypePtr[possibleLocationsPtr[idx]] == 33)) {
                 return thrust::make_pair(true, cat6_lvl);
             }
         }

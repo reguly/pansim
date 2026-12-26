@@ -769,8 +769,9 @@ def t_vaccination_levels(binary, pop, wd, base):
         # The fixture has nobody who works in a hospital, a nursing home or a school.
         workers = [p for p in people if place_of(p, WORK)]
         places.append(dict(places[0], ID="nursinghome", type=22, essential=1))
-        ids = {t: next(p["ID"] for p in places if p["type"] == t) for t in (HOSPITAL, 22, SCHOOL)}
-        for k, t in enumerate((HOSPITAL, 22, SCHOOL)):
+        types = (HOSPITAL, 22, SCHOOL, CLASSROOM)
+        ids = {t: next(p["ID"] for p in places if p["type"] == t) for t in types}
+        for k, t in enumerate(types):
             for p in workers[40 * k:40 * k + 40]:
                 move(p, WORK, ids[t])
     vpop = changed_population(pop, wd, "vaccination", add_workers)
@@ -779,7 +780,7 @@ def t_vaccination_levels(binary, pop, wd, base):
     groups = [("health workers", np.isin(work_type, [HOSPITAL, DOCTOR])), ("nursing home", work_type == 22), ("60+", age >= 60),
               ("18-59 with a condition", (age >= 18) & (age < 60) & ill),
               ("essential workers", (vpop.work >= 0) & (vpop.loc_essential[vpop.work] == 1)), ("18-59", (age >= 18) & (age < 60)),
-              ("60+ with a condition", (age >= 60) & ill), ("school teachers", work_type == SCHOOL),
+              ("60+ with a condition", (age >= 60) & ill), ("school teachers", np.isin(work_type, [SCHOOL, CLASSROOM])),
               ("12-17", (age >= 12) & (age < 18)), ("5-11", (age >= 5) & (age < 12))]
     for k, (label, group) in enumerate(groups):
         only = ",".join("1" if i == k else "0" for i in range(len(groups)))
