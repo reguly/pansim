@@ -792,10 +792,49 @@ def t_vaccination_levels(binary, pop, wd, base):
     return r
 
 
+def t_school_quarantine(binary, pop, wd, base):
+    r = Report("--quarantinePolicy 4 with schools without classrooms in the file: the school with the cases closes, no other")
+    closed, half_ill = [], []
+
+    def add_schools(people, places):
+        schools = classes_by_school(places)
+        closed.append(sorted(schools)[0])
+        half_ill.extend(schools[closed[0]][:2])
+        seen = {c: 0 for c in half_ill}
+        for p in people:
+            c = place_of(p, CLASSROOM)
+            if c in seen:
+                p["state"] = "I3" if seen[c] % 2 else "S"
+                seen[c] += 1
+        at = next(i for i, p in enumerate(places) if p["ID"] == closed[0])
+        places.insert(at + 1, dict(places[at], ID="nursery_next"))
+        places.insert(0, dict(places[at], ID="nursery_first"))
+    spop = changed_population(pop, wd, "schools", add_schools)
+    people = json.load(open(os.path.join(spop.dir, "agents.json")))["people"]
+    building, room = (np.array([spop.loc_ids.index(place_of(p, t)) if place_of(p, t) else -1 for p in people]) for t in (SCHOOL, CLASSROOM))
+    at_school = building == spop.loc_ids.index(closed[0])
+    healthy = at_school & ~np.isin(room, [spop.loc_ids.index(c) for c in half_ill])
+    groups = {"pupils of its healthy classes": healthy & (room >= 0), "its children without a classroom": healthy & (room < 0),
+              "other schools": (building >= 0) & ~at_school}
+    days = active_steps(5, 10)  # weekdays
+    share = {}
+    for level in (3, 4):
+        # Everybody is tested every day and nobody gets infected, so only the two classes have cases.
+        run = run_pansim(binary, spop, "school_quarantine_%d" % level, [], wd, extra=["--quarantinePolicy", str(level), "-k", "0",
+                         "--testingRepeatDelay", "0", "--testingProbabilities", "1,0,0,0,0,0"])
+        there = ((run.pos[days] == building) | (run.pos[days] == room)).any(axis=0)
+        share[level] = [there[g].mean() for g in groups.values()]
+        r.info("level %d, at school on days 5-9: %s" % (level, ", ".join("%s %.2f of %d" % (k, x, g.sum()) for (k, g), x in zip(groups.items(), share[level]))))
+    r.check(min(share[3]) > 0.95, "level 3: only the two classes are closed")
+    r.check(share[4][0] == 0 and share[4][1] == 0, "level 4: the whole school with two quarantined classes is closed")
+    r.check(share[4][2] > 0.95, "level 4: other schools stay open")
+    return r
+
+
 TESTS = [t_curfew_midnight, t_curfew_exempt, t_close_work, t_close_public, t_teleworking, t_stayhome_age, t_stayhome_target_and, t_certificate,
          t_certificate_recovered, t_capacity, t_masks, t_overlap_union, t_overlap_school, t_opening_hours, t_scope_close,
          t_scope_stayhome_adherence, t_curfew_scope_adherence, t_regional_curfews, t_stayhome_unvaccinated,
-         t_testing_class, t_vaccination_levels]
+         t_testing_class, t_vaccination_levels, t_school_quarantine]
 
 
 def main():

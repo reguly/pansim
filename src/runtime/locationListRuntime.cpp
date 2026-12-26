@@ -81,14 +81,7 @@ unsigned LocationsList<SimulationType>::initLocations(const population::Location
     thrust::stable_sort_by_key(schoolIdForClassroom.begin(), schoolIdForClassroom.end(), classrooms_h.begin());
     for (unsigned i = 0; i < schools_h.size(); i++) {
         auto it = std::lower_bound(schoolIdForClassroom.begin(), schoolIdForClassroom.end(), schools_h[i]);// sorted just before
-        if (it != schoolIdForClassroom.end() && *it == schools_h[i]) {
-            classroomOffsets_h.push_back(std::distance(schoolIdForClassroom.begin(), it));
-        } else {
-            if (classroomOffsets_h.size() == 0) {
-                classroomOffsets_h.push_back(0);
-            }
-            classroomOffsets_h.push_back(classroomOffsets_h[classroomOffsets_h.size() - 1]);
-        }
+        classroomOffsets_h.push_back(std::distance(schoolIdForClassroom.begin(), it));
     }
     classroomOffsets_h.push_back(schoolIdForClassroom.size());
     schools = schools_h;
