@@ -762,10 +762,40 @@ def t_testing_class(binary, pop, wd, base):
     return r
 
 
+def t_vaccination_levels(binary, pop, wd, base):
+    r = Report("--vaccinationGroupLevel follows the order of --immunizationOrder: each group gets its own level")
+
+    def add_workers(people, places):
+        # The fixture has nobody who works in a hospital, a nursing home or a school.
+        workers = [p for p in people if place_of(p, WORK)]
+        places.append(dict(places[0], ID="nursinghome", type=22, essential=1))
+        ids = {t: next(p["ID"] for p in places if p["type"] == t) for t in (HOSPITAL, 22, SCHOOL)}
+        for k, t in enumerate((HOSPITAL, 22, SCHOOL)):
+            for p in workers[40 * k:40 * k + 40]:
+                move(p, WORK, ids[t])
+    vpop = changed_population(pop, wd, "vaccination", add_workers)
+    age, ill = vpop.age, vpop.precond > 0
+    work_type = np.where(vpop.work >= 0, vpop.loc_type[vpop.work], -1)
+    groups = [("health workers", np.isin(work_type, [HOSPITAL, DOCTOR])), ("nursing home", work_type == 22), ("60+", age >= 60),
+              ("18-59 with a condition", (age >= 18) & (age < 60) & ill),
+              ("essential workers", (vpop.work >= 0) & (vpop.loc_essential[vpop.work] == 1)), ("18-59", (age >= 18) & (age < 60)),
+              ("60+ with a condition", (age >= 60) & ill), ("school teachers", work_type == SCHOOL),
+              ("12-17", (age >= 12) & (age < 18)), ("5-11", (age >= 5) & (age < 12))]
+    for k, (label, group) in enumerate(groups):
+        only = ",".join("1" if i == k else "0" for i in range(len(groups)))
+        run = run_pansim(binary, vpop, "vaccination_%d" % k, [], wd, weeks=1,
+                         extra=["-k", "0", "--immunizationStart", "0", "--immunizationsPerWeek", "1000000", "--immunizationOrder", only,
+                                "--vaccinationGroupLevel", only])
+        vaccinated = run.agent_stat("immunizationCount") > 0
+        r.check(group.sum() > 0 and np.array_equal(vaccinated, group),
+                "only %s, level 1 at position %d: %d vaccinated, %d of the %d in the group" % (label, k, vaccinated.sum(), (vaccinated & group).sum(), group.sum()))
+    return r
+
+
 TESTS = [t_curfew_midnight, t_curfew_exempt, t_close_work, t_close_public, t_teleworking, t_stayhome_age, t_stayhome_target_and, t_certificate,
          t_certificate_recovered, t_capacity, t_masks, t_overlap_union, t_overlap_school, t_opening_hours, t_scope_close,
          t_scope_stayhome_adherence, t_curfew_scope_adherence, t_regional_curfews, t_stayhome_unvaccinated,
-         t_testing_class]
+         t_testing_class, t_vaccination_levels]
 
 
 def main():

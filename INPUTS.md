@@ -149,7 +149,7 @@ Defined by [immunization.h](include/immunization.h#L91).
 | `--immunizationsPerWeek` | `inputConfigFiles/vaccPerWeek.txt` | Either a number or a file with comma-separated weekly values. |
 | `--boostersPerWeek` | `inputConfigFiles/boosterPerWeek.txt` | Either a number or a file describing booster rounds. |
 | `--immunizationOrder` | `1,2,3,4,5,6,0,0,7,8` | Priority ordering of 10 vaccination categories. `0` disables a category. |
-| `--vaccinationGroupLevel` | `0.9,0.85,0.9,0.82,0.8,0.75,0.8,0.67,0.4,0.2` | Acceptance/coverage level for each vaccination category. |
+| `--vaccinationGroupLevel` | `0.9,0.85,0.9,0.82,0.8,0.75,0.8,0.67,0.4,0.2` | Acceptance/coverage level for each vaccination category, in the order of the categories in `--immunizationOrder`. |
 | `--protectionInfection` | see code | Infection protection values for prior infection / doses / combinations. |
 | `--protectionInfectionWaning` | see code | Weekly waning rates corresponding to `protectionInfection`. |
 | `--protectionSymptomatic` | see code | Symptomatic-disease protection values. |

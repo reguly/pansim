@@ -240,7 +240,7 @@ void Immunization<Simulation>::initCategories() {
         return thrust::make_pair(false, 0.0f);
     };
 
-    float cat2_lvl = vaccinationGroupLevel[2];
+    float cat2_lvl = vaccinationGroupLevel[6];
     auto cat_elderly_underlying = [agentMetaDataPtr, cat2_lvl] HD(unsigned id) -> thrust::pair<bool, float> {
         if (agentMetaDataPtr[id].getPrecondIdx() > 0 && agentMetaDataPtr[id].getAge() >= 60) {
             return thrust::make_pair(true, cat2_lvl);
@@ -248,7 +248,7 @@ void Immunization<Simulation>::initCategories() {
         return thrust::make_pair(false, 0.0f);
     };
 
-    float cat3_lvl = vaccinationGroupLevel[3];
+    float cat3_lvl = vaccinationGroupLevel[2];
     auto cat_elderly = [agentMetaDataPtr, cat3_lvl] HD(unsigned id) -> thrust::pair<bool, float> {
         if (agentMetaDataPtr[id].getAge() >= 60) {
             return thrust::make_pair(true, cat3_lvl);
@@ -256,7 +256,7 @@ void Immunization<Simulation>::initCategories() {
         return thrust::make_pair(false, 0.0f);
     };
 
-    float cat4_lvl = vaccinationGroupLevel[4];
+    float cat4_lvl = vaccinationGroupLevel[3];
     auto cat_underlying = [agentMetaDataPtr, cat4_lvl] HD(unsigned id) -> thrust::pair<bool, float> {
         if (agentMetaDataPtr[id].getPrecondIdx() > 0 && agentMetaDataPtr[id].getAge() >= 18 &&
             agentMetaDataPtr[id].getAge() < 60) {
@@ -265,7 +265,7 @@ void Immunization<Simulation>::initCategories() {
         return thrust::make_pair(false, 0.0f);
     };
 
-    float cat5_lvl = vaccinationGroupLevel[5];
+    float cat5_lvl = vaccinationGroupLevel[4];
     auto cat_essential = [locationOffsetPtr, possibleTypesPtr, essentialPtr, possibleLocationsPtr, cat5_lvl] HD(
                              unsigned id) -> thrust::pair<bool, float> {
         for (unsigned long idx = locationOffsetPtr[id]; idx < locationOffsetPtr[id + 1]; idx++) {
@@ -276,7 +276,7 @@ void Immunization<Simulation>::initCategories() {
         return thrust::make_pair(false, 0.0f);
     };
 
-    float cat6_lvl = vaccinationGroupLevel[6];
+    float cat6_lvl = vaccinationGroupLevel[7];
     auto cat_school = [locationOffsetPtr, possibleTypesPtr, locationTypePtr, possibleLocationsPtr, cat6_lvl] HD(
                           unsigned id) -> thrust::pair<bool, float> {
         for (unsigned long idx = locationOffsetPtr[id]; idx < locationOffsetPtr[id + 1]; idx++) {
@@ -287,7 +287,7 @@ void Immunization<Simulation>::initCategories() {
         return thrust::make_pair(false, 0.0f);
     };
 
-    float cat7_lvl = vaccinationGroupLevel[7];
+    float cat7_lvl = vaccinationGroupLevel[5];
     auto cat_adult = [agentMetaDataPtr, cat7_lvl] HD(unsigned id) -> thrust::pair<bool, float> {
         if (agentMetaDataPtr[id].getAge() > 17 && agentMetaDataPtr[id].getAge() < 60) {
             return thrust::make_pair(true, cat7_lvl);
