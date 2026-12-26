@@ -114,6 +114,7 @@ void Simulation<PositionType,
                 agentStat.hospitalizedUntilTimestamp = timestamp + days * stepsPerDay;
                 agentStat.hospitalStayKind = k;
                 agentStat.hospitalLocation = std::numeric_limits<unsigned>::max();
+                agentStat.hospitalForCovid = false;
                 if (thrust::get<3>(tup) == tracked)
                     printf("Agent %d (%s, age %d) hospitalized for non-COVID disease, kind %d, timestamp %d-%d\n",
                         tracked, man ? "M" : "F", (int)meta.getAge(), k, timestamp, agentStat.hospitalizedUntilTimestamp);

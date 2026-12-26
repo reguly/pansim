@@ -33,5 +33,6 @@ public:
     uint8_t infectedCount = 0;
     char worstState = 0;
     uint8_t hospitalStayKind = 0;// 0 short, 1 long (HospitalStays); COVID counts as short
+    bool hospitalForCovid = false;// the present stay is for COVID
     friend std::ostream& operator<<(std::ostream& os, const AgentStats& s);
 };

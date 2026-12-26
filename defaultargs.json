@@ -27,6 +27,7 @@
     "--outAgentStat": "",
     "--diags": 0,
     "--otherDisease": 1,
+    "--covidHospitalType": 0,
     "--otherDiseaseRates": "inputConfigFiles/otherHospitalStays_HU2019.json",
     "--infectiousnessMultiplier": "1.0,1.5,1.9,2.0,2.5,3.0,3.0",
     "--variantSeverityMode": "odds",

@@ -159,6 +159,7 @@ namespace RealMovementOps {
         Days day;
         unsigned hospitalType;
         unsigned hospitalKindType[HospitalStays::MAX_KINDS];// list entry of the ward for a short and a long stay
+        unsigned hospitalCovidType;                         // list entry of the ward for COVID patients; the same as hospitalType if they have none of their own
         unsigned homeType;
         unsigned publicPlaceType;
         unsigned doctorType;
@@ -193,6 +194,24 @@ namespace RealMovementOps {
             found = findActualLocationForType(i, a.hospitalType, a.locationOffsetPtr, a.possibleLocationsPtr, a.possibleTypesPtr,
                 a.homeType, a.schoolType, a.workType, 0, nullptr);
         return found;
+    }
+
+    // People with several workplaces (several entries of the work type, the first one is the main one): one of them at random for
+    // each time at work. Who is already at one of them stays there.
+    template<typename PPState, typename AgentMeta, typename LocationType>
+    inline HD unsigned pickWorkplace(unsigned i, MovementArguments<PPState, AgentMeta, LocationType>& a, unsigned first) {
+        unsigned count = 0;
+        for (unsigned long k = a.locationOffsetPtr[i]; k < a.locationOffsetPtr[i + 1]; k++) {
+            if (a.possibleTypesPtr[k] != a.workType) continue;
+            if (a.possibleLocationsPtr[k] == a.agentLocationsPtr[i]) return a.agentLocationsPtr[i];
+            count++;
+        }
+        if (count < 2) return first;
+        unsigned pick = RandomGenerator::randomUnsigned(count);
+        if (pick >= count) pick = count - 1;
+        for (unsigned long k = a.locationOffsetPtr[i]; k < a.locationOffsetPtr[i + 1]; k++)
+            if (a.possibleTypesPtr[k] == a.workType && pick-- == 0) return a.possibleLocationsPtr[k];
+        return first;
     }
 
     template<typename PPState, typename AgentMeta, typename LocationType>
@@ -624,10 +643,13 @@ namespace RealMovementOps {
 
         if (wBState == states::WBStates::S) {// go to hospital if in serious condition
             a.stepsUntilMovePtr[i] = a.simTime.getStepsUntilMidnight(a.timeStep);
-            // the same ward for the whole stay; from a long-stay ward to a ward for short stays
-            if (a.agentStatsPtr[i].hospitalLocation == std::numeric_limits<unsigned>::max() || a.agentStatsPtr[i].hospitalStayKind != 0) {
+            // the same ward for the whole stay; patients of another ward move if COVID patients have wards of their own, or from a long stay
+            const bool ownWards = a.hospitalCovidType != a.hospitalType;
+            if (a.agentStatsPtr[i].hospitalLocation == std::numeric_limits<unsigned>::max() || a.agentStatsPtr[i].hospitalStayKind != 0
+                || (ownWards && !a.agentStatsPtr[i].hospitalForCovid)) {
                 a.agentStatsPtr[i].hospitalStayKind = 0;
-                a.agentStatsPtr[i].hospitalLocation = RealMovementOps::findHospital(i, a, a.hospitalType);
+                a.agentStatsPtr[i].hospitalForCovid = true;
+                a.agentStatsPtr[i].hospitalLocation = RealMovementOps::findHospital(i, a, a.hospitalCovidType);
             }
             a.agentLocationsPtr[i] = a.agentStatsPtr[i].hospitalLocation;
             if (i == a.tracked) {
@@ -661,6 +683,7 @@ namespace RealMovementOps {
         // Out of hospital: the next stay may be in another ward
         if (a.agentStatsPtr[i].hospitalLocation != std::numeric_limits<unsigned>::max())
             a.agentStatsPtr[i].hospitalLocation = std::numeric_limits<unsigned>::max();
+        a.agentStatsPtr[i].hospitalForCovid = false;
 
         // Is agent currently in a place under quarantine
         if (a.quarantinePolicy > 1 && a.timestamp < a.locationQuarantineStartPtr[a.agentLocationsPtr[i]]
@@ -920,6 +943,7 @@ namespace RealMovementOps {
                 a.workType,
                 numPotentialEvents == 1,
                 a.locationStatesPtr);
+            if (newLocationType == a.workType) newLocation = RealMovementOps::pickWorkplace(i, a, newLocation);
             // Check if location is open/closed. If closed, go home instead
             unsigned wasClosed = std::numeric_limits<unsigned>::max();
             bool schoolAndTooOld = (newLocationType == a.schoolType || newLocationType == a.classroomType)
@@ -1624,6 +1648,7 @@ class RealMovement {
     unsigned doctor;
     unsigned tracked;
     unsigned quarantineLength;
+    unsigned covidHospitalType = 0;
     unsigned school;
     unsigned classroom;
     unsigned work;
@@ -1674,6 +1699,9 @@ public:
             cxxopts::value<unsigned>()->default_value(std::to_string(unsigned(3))))("quarantineLength",
             "Length of quarantine in days",
             cxxopts::value<unsigned>()->default_value(std::to_string(unsigned(10))))
+            ("covidHospitalType",
+            "Type of the list entry with the ward for COVID patients (0: they go to the ordinary hospital)",
+            cxxopts::value<unsigned>()->default_value("0"))
             ("dumpLocationAgentList",
             "Dump per-location list of agents at each iteration (directory)",
             cxxopts::value<std::string>()->default_value(""))
@@ -1686,6 +1714,7 @@ public:
         tracked = result["trace"].as<unsigned>();
         quarantinePolicy = result["quarantinePolicy"].as<unsigned>();
         quarantineLength = result["quarantineLength"].as<unsigned>();
+        covidHospitalType = result["covidHospitalType"].as<unsigned>();
         dumpLocationAgentList = result["dumpLocationAgentList"].as<std::string>();
         dumpLoctypeStat = result["dumpLoctypeStat"].as<std::string>();
         if (dumpLocationAgentList.length()>0) Util::needAgentsSortedByLocation = 1;
@@ -1964,6 +1993,7 @@ public:
         a.quarantineLength = quarantineLength;
         a.tracked = this->tracked;
         a.hospitalType = hospital;
+        a.hospitalCovidType = covidHospitalType == 0 ? hospital : covidHospitalType;
         for (unsigned k = 0; k < HospitalStays::MAX_KINDS; k++)
             a.hospitalKindType[k] = k < realThis->hospitalStays.kinds ? realThis->hospitalStays.locationType[k] : hospital;
         a.homeType = home;

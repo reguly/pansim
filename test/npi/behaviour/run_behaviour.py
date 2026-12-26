@@ -979,11 +979,79 @@ def t_hospital_files(binary, pop, wd, base):
     return r
 
 
+COVID_WARD = 38
+
+
+def t_hospital_covid_wards(binary, pop, wd, base):
+    r = Report("--covidHospitalType: COVID patients lie in wards of their own, others do not")
+
+    def change(people, places):
+        with_wards(people, places)
+        places.append(dict(next(p for p in places if p["type"] == HOSPITAL), ID="covid0"))
+        for i, p in enumerate(people):
+            p["locations"].append({"typeID": COVID_WARD, "locID": "covid0"})
+            p["state"] = "I5_h" if i % 10 == 0 else "S"
+    wards = changed_population(pop, wd, "wards_covid", change)
+    rates = hospital_rates(wd, "wards_covid_rates", wards.n, (0.02, 5.0, 0.0), (0.005, 20.0, 0.0))
+    first = len(json.load(open(os.path.join(wards.dir, "locations.json")))["places"]) - 5
+    ill = np.arange(wards.n) % 10 == 0
+    for own in (True, False):
+        run = run_pansim(binary, wards, "covid_wards_%s" % own, [], wd, weeks=1, extra=["-k", "0", "--otherDisease", "1", "--otherDiseaseRates", rates] + (["--covidHospitalType", str(COVID_WARD)] if own else []))
+        day = run.pos[72]
+        in_covid = day == first + 4
+        in_other = (day >= first) & (day < first + 4)
+        r.info("own wards %s: %d ill people, %d in the COVID ward, %d of the others in other wards" % (own, ill.sum(), in_covid.sum(), (in_other & ~ill).sum()))
+        r.check((in_covid == (ill & own)).all(), "the COVID ward holds the ill and nobody else" if own else "nobody is in the COVID ward")
+        r.check((in_other & ~ill).sum() > 0 and (own or in_other[ill].all()), "other patients lie in the other wards" if own else "COVID patients lie in the ordinary wards")
+        start = run.pos[0]
+        stay = run.pos[:, ill]
+        gone = np.maximum.accumulate(stay != start[ill], axis=0)
+        r.check(not own or ((stay != first + 4) == gone).all(), "a COVID patient keeps the ward until the end of the stay")
+    return r
+
+
+def t_several_workplaces(binary, pop, wd, base):
+    r = Report("several workplaces: one of them for each time at work, all alike often; people with one workplace as before")
+    movers = []
+
+    def change(people, places):
+        work = [p["ID"] for p in places if p["type"] == WORK]
+        for i, p in enumerate(people):
+            if p["typeID"] == 6 and i % 3 == 0:
+                own = place_of(p, WORK)
+                extra = [w for w in work if w != own][i % 7:][:2]
+                p["locations"] += [{"typeID": WORK, "locID": w} for w in extra]
+                movers.append((i, [own] + extra))
+    several = changed_population(pop, wd, "workplaces", change)
+    index = {p["ID"]: i for i, p in enumerate(json.load(open(os.path.join(several.dir, "locations.json")))["places"])}
+    run = run_pansim(binary, several, "workplaces", [], wd, extra=["-k", "0", "--otherDisease", "0"])
+    counts, changes = np.zeros(3), 0
+    for i, places in movers:
+        ids = [index[p] for p in places]
+        at = run.pos[:, i]
+        work = np.isin(at, ids)
+        for d in range(14):
+            day = at[d * STEPS_PER_DAY:(d + 1) * STEPS_PER_DAY][work[d * STEPS_PER_DAY:(d + 1) * STEPS_PER_DAY]]
+            if len(day):
+                counts[ids.index(day[0])] += 1
+        changes += (work[1:] & work[:-1] & (at[1:] != at[:-1])).sum()
+    r.info("days at the main workplace and the two others: %s" % counts.astype(int).tolist())
+    r.check((abs(counts - counts.sum() / 3) < 5 * (counts.sum() * 2 / 9) ** 0.5).all(), "each workplace as often as the others")
+    r.check(changes == 0, "nobody goes from one workplace straight to another")
+    one = [i for i, a in enumerate(json.load(open(os.path.join(several.dir, "agents.json")))["people"]) if a["typeID"] == 6 and i % 3]
+    mine = np.array([index[place_of(json.load(open(os.path.join(several.dir, "agents.json")))["people"][i], WORK)] for i in one[:50]])
+    types = np.array([p["type"] for p in json.load(open(os.path.join(several.dir, "locations.json")))["places"]])
+    seen = run.pos[:, one[:50]]
+    r.check((seen[types[seen] == WORK] == np.broadcast_to(mine, seen.shape)[types[seen] == WORK]).all(), "people with one workplace are only there")
+    return r
+
+
 TESTS = [t_curfew_midnight, t_curfew_exempt, t_close_work, t_close_public, t_teleworking, t_stayhome_age, t_stayhome_target_and, t_certificate,
          t_certificate_recovered, t_capacity, t_masks, t_overlap_union, t_overlap_school, t_opening_hours, t_scope_close,
          t_scope_stayhome_adherence, t_curfew_scope_adherence, t_regional_curfews, t_stayhome_unvaccinated,
          t_testing_class, t_vaccination_levels, t_school_quarantine, t_school_quarantine_days, t_testing_contacts,
-         t_hospital_wards, t_hospital_target, t_hospital_files]
+         t_hospital_wards, t_hospital_target, t_hospital_files,
+         t_hospital_covid_wards, t_several_workplaces]
 
 
 def main():

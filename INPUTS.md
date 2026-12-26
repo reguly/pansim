@@ -67,6 +67,7 @@ The loader behavior matters:
 | Option | Default | Meaning |
 |---|---:|---|
 | `--otherDisease` | `1` | Hospital stays for causes other than COVID: `1` on, `0` off. |
+| `--covidHospitalType` | `0` | Entry of a person's place list with the ward for COVID patients (state `S`). `0`: they go to the ordinary `hospital` (12). People without such an entry also go there. |
 | `--otherDiseaseRates` | `inputConfigFiles/otherHospitalStays_HU2019.json` | Chances, lengths and deaths of these stays (see "Other Hospital Stays"). Needed with `--otherDisease 1`; the run stops if the file is missing or incomplete. |
 | `--infectiousnessMultiplier` | `1.0,1.5,1.9,2.0,2.5,3.0,3.0` | Per-strain infectiousness multipliers (`WT, Alpha, Delta, BA.1, BA.2, BA.5, XBB/JN.1`). First value is baseline strain. |
 | `--diseaseProgressionScaling` | `1.0,1.48,2.50,0.65,0.60,0.72,0.72` | Per-strain hospitalization scaling applied once at `I3/I4 -> I5_h/I6_h` (no longer squared at `I1`; to reproduce legacy squared scaling pass the same vector to `--diseaseProgressionSymptScaling`). |
@@ -420,6 +421,7 @@ Notes:
 
 - `typeID` must exist in `agentTypes.json`.
 - every `locations[].locID` must exist in `locations.json`
+- a person can have several workplaces: several entries of the work type (4). The first is the main one, which testing, quarantine and vaccination look at. For each time at work one of them is chosen at random
 - every agent must provide a location for each location type its `typeID` implies, including the public space (type 1), home, hospital and doctor, even when its schedule never names them: the movement code sends agents to their public place for short gaps between activities. Initialization stops with a missing-location-type error in [agentsListRuntime.cpp](src/runtime/agentsListRuntime.cpp#L145); before PanSim v2.0.0 this was only printed and the run then crashed part-way through
 - the current formal decoded schema does not declare a JSON `diagnosed` field even though runtime agent initialization uses `person.diagnosed`; if you rely on diagnosed-at-start behavior, verify against your current input files and runtime expectations
 
@@ -550,7 +552,7 @@ Used by `--otherDiseaseRates`. Format: [hospitalStaysFormat.h](include/IO/inputF
 
 (The second kind is shortened here; it needs the same three members.)
 
-- **One or two kinds of stay.** `locationType` is the entry of a person's place list with the ward for this kind. People without such an entry go to their `hospital` (12). COVID patients (state `S`) always go to 12.
+- **One or two kinds of stay.** `locationType` is the entry of a person's place list with the ward for this kind. People without such an entry go to their `hospital` (12). COVID patients (state `S`) go to 12, or to the entry named by `--covidHospitalType`.
 - `admissionsPerDay`: chance per day of a person who is not in hospital. Lengths are whole days from 1 (geometric) with the given mean. `deathAtEnd`: chance to die at the end of the stay (state `D2`).
 - `preCondFactors`: factor on admissions by position in `parameters.preCondition[]`.
 - `dateFactors`: factor on admissions from a day of the simulation on; for example fewer planned admissions during an epidemic.
