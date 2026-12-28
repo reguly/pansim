@@ -1029,7 +1029,8 @@ def t_staff_return(binary, pop, wd, base):
         all_found = all_missed = 0
         for kind, (_, may_return) in kinds.items():
             place = spop.loc_ids.index(kind)
-            pairs = np.array([p for p in homes[kind] if diagnosed[p[1]] == 2 * STEPS_PER_DAY and quarantined[p[1]] > 0])
+            # Cases with one quarantine: if the illness outlasts it, the whole household is quarantined again.
+            pairs = np.array([p for p in homes[kind] if diagnosed[p[1]] == 2 * STEPS_PER_DAY and quarantined[p[1]] == 10])
             healthy = np.array([w for w, _ in pairs if w in {p[0] for p in homes[kind][:each // 2]}], dtype=int)
             infected = np.array([w for w, _ in pairs if w not in healthy and diagnosed[w] != 2 * STEPS_PER_DAY], dtype=int)
 

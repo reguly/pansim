@@ -139,7 +139,7 @@ Defined by [testingPolicies.h](include/policies/testingPolicies.h#L318).
 | `--testingProbabilities` | `0.00005,0.01,0.0005,0.0005,0.005,0.05` | Random/home/work/school/hospital/nursery-home testing probabilities. |
 | `--testingRepeatDelay` | `5` | Minimum days between tests. |
 | `--testingMethod` | `PCR` | `PCR` or `antigen`. Uses accuracy values from progression state metadata. |
-| `--staffReturnTests` | `""` | Days of quarantine, for example `4,6,10`: staff of care homes, hospitals and wards who are in quarantine as contacts are tested on the first two and go back to work the same day after two negative results. On the third day (it can be left out) they are tested once more, back at work or not. Always PCR, with the accuracy of the progression settings; those in this repository have a PCR test that finds every infected person, so nobody infected is missed. A new case at home starts a new quarantine. Empty: nobody returns early. |
+| `--staffReturnTests` | `""` | Days of quarantine, for example `4,6,10`: staff of care homes, hospitals and wards who are in quarantine as contacts are tested on the first two and go back to work the same day after two negative results. On the third day (it can be left out) they are tested once more, back at work or not. Always PCR, with the accuracy of the progression settings; those in this repository have a PCR test that finds every infected person, so nobody infected is missed. A new case at home starts a new quarantine, and so does a case at home that is still ill when its own quarantine ends (then the whole household is quarantined again, as without this option). Empty: nobody returns early. |
 
 ## Infection
 
