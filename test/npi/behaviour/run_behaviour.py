@@ -870,7 +870,7 @@ def presence(run, groups, days):
 def t_quarantine_places(binary, pop, wd, base):
     r = Report("--quarantinePolicy 2 and 3: who stays away from work after one case, for every kind of place")
     qpop, groups = quarantine_population(pop, wd, "quarantine_sites", QUARANTINE_SITES)
-    # Everybody is tested once, at the start of day 2: somebody in quarantine who tests negative later would be released.
+    # Everybody is tested once, at the start of day 2.
     tests = {"type": "testingProbabilities", "trigger": date_range(1, 2), "random": 1, "home": 0, "work": 0, "school": 0, "hospital": 0, "nursingHome": 0}
     days = active_steps(5, 10)  # Monday to Friday, within the 10 days of quarantine
     # Without hospital stays for other causes: they also keep people from work.
@@ -1080,7 +1080,7 @@ def t_staff_return_new_case(binary, pop, wd, base):
     spop = changed_population(pop, wd, "staff_return_new_case", change)
     # The hospital's staff is tested at the start of day 2, so all healthy ones are contacts from day 3. Everybody not
     # tested in the last 4 days is tested at the start of day 5: that finds the ill housemates, whose household has to stay at home until
-    # day 15. The contacts at work are not among them, because one negative test there would end their quarantine.
+    # day 15. The contacts at work are not among them.
     nobody = {"random": 0, "home": 0, "work": 0, "school": 0, "hospital": 0, "nursingHome": 0}
     rules = [dict(nobody, type="testingProbabilities", trigger=date_range(1, 2), hospital=1), dict(nobody, type="testingProbabilities", trigger=date_range(4, 5), random=1)]
     extra = ["-k", "0", "--testingRepeatDelay", "4", "--testingProbabilities", "0,0,0,0,0,0", "--otherDisease", "0", "--quarantinePolicy", "3",
@@ -1378,10 +1378,88 @@ def t_several_workplaces(binary, pop, wd, base):
     return r
 
 
+def t_tests_in_quarantine(binary, pop, wd, base):
+    r = Report("tests of people who are in quarantine as contacts at work: a negative one changes nothing, a positive one puts the household into quarantine")
+    each, homes = 100, {"healthy": [], "infected": []}
+
+    def change(people, places):
+        for p in people:
+            p["state"] = "S"
+        worker = next(p for p in people if p["typeID"] == 6)
+        template = dict(places[0])
+        places.append(dict(template, ID="the_hospital", type=HOSPITAL, essential=1))
+        places.append(dict(template, ID="the_office", type=WORK, essential=0))
+        for kind, state in (("healthy", "S"), ("infected", "E"), ("infected", "I2")):
+            for k in range(each):
+                home = "%s home %d %s" % (kind, k, state)
+                places.append(dict(template, ID=home, type=HOME, essential=0))
+                pair = []
+                for site, st in (("the_hospital", state), ("the_office", "S")):
+                    p = dict(worker, locations=[dict(l) for l in worker["locations"]], state=st)
+                    move(p, HOME, home)
+                    move(p, WORK, site)
+                    pair.append(len(people))
+                    people.append(p)
+                homes[kind].append(pair)
+    qpop = changed_population(pop, wd, "tests_in_quarantine", change)
+    # A PCR test that misses half of the infected. The hospital's staff is tested at the start of day 2, which finds half of the infected; all
+    # others are contacts at work from day 3 to day 12. The second test, at the start of day 5, is negative for the healthy ones and finds
+    # another part of the infected: their households have to stay at home until day 14.
+    settings = os.path.join(wd, "half_accuracy_contacts")
+    shutil.copytree(os.path.join(REPO, "inputConfigFiles", "progressions"), settings)
+    path = os.path.join(settings, "transition_config.json")
+    half = re.sub(r'("accuracyPCR"\s*:\s*)1(\.0)?\b', r'\g<1>0.5', open(path).read())
+    with open(path, "w") as f:
+        f.write(half)
+    nobody = {"type": "testingProbabilities", "random": 0, "home": 0, "work": 0, "school": 0, "hospital": 1, "nursingHome": 0}
+    # Only the cases of the first test have contacts at work: later ones, found by a doctor, would start further quarantines.
+    contacts = {"type": "workContacts", "trigger": date_range(1, 5), "contactsPerCase": 1000, "days": 10, "otherWorkplaces": True}
+    run = run_pansim(binary, qpop, "tests_in_quarantine", [dict(nobody, trigger=date_range(1, 2)), dict(nobody, trigger=date_range(4, 5)), contacts], wd, weeks=3,
+                     extra=["-k", "0", "--testingRepeatDelay", "0", "--testingProbabilities", "0,0,0,0,0,0", "--otherDisease", "0", "--quarantinePolicy", "3",
+                            "--workContacts", "0", "-P", path])
+    diagnosed, quarantined = run.agent_stat("diagnosisTime"), run.agent_stat("daysInQuarantine")
+    hospital, office = qpop.loc_ids.index("the_hospital"), qpop.loc_ids.index("the_office")
+
+    def at_work(agents, place, first, last):  # the run begins on a Wednesday: Monday to Friday are days 5-9 and 12-16
+        return np.array([(run.pos[active_steps(d, d + 1)][:, agents] == place).any(axis=0) for d in range(first, last)])
+    healthy, infected = np.array(homes["healthy"]), np.array(homes["infected"])
+    early, back = at_work(healthy[:, 0], hospital, 3, 13), at_work(healthy[:, 0], hospital, 13, 17)
+    r.check(not early.any() and back.all(), "%d healthy contacts with a negative test on day 5: %.2f work on days 3-12, %.2f on days 13-16 (expected 0 and 1)" % (each, early.mean(), back.mean()))
+    r.check(set(quarantined[healthy[:, 0]]) == {10}, "their days in quarantine: %s, expected 10" % sorted(int(x) for x in set(quarantined[healthy[:, 0]])))
+    r.check(at_work(healthy[:, 1], office, 5, 10).all(), "the people they live with go to work")
+    # Who recovers at the midnight of the test is not quarantined for it, like everybody else found on the day of the recovery.
+    ill = ~(run.recovered_timestamp() <= 5 * STEPS_PER_DAY)
+    found = infected[(diagnosed[infected[:, 0]] == 5 * STEPS_PER_DAY)]
+    r.info("found ill on day 5: %d, of whom %d recovered at the same time" % (len(found), (~ill[found[:, 0]]).sum()))
+    found = found[ill[found[:, 0]]]
+    away = at_work(found[:, 1], office, 6, 10), at_work(found[:, 1], office, 12, 15)
+    r.check(len(found) > 5 and not away[0].any() and not away[1].any(),
+            "%d contacts found ill on day 5: %.2f and %.2f of the people they live with work on days 6-9 and 12-14 (expected 0)" % (len(found), away[0].mean(), away[1].mean()))
+    own = quarantined[found[:, 0]]
+    r.check((own >= 12).all() and (own == 12).any(), "their own days in quarantine, 3 to 14 or longer with a long illness: %s" % sorted(int(x) for x in set(own)))
+    missed = infected[(diagnosed[infected[:, 0]] == 0)]
+    r.check(len(missed) > 5 and not at_work(missed[:, 0], hospital, 3, 13).any(), "%d infected contacts missed twice stay at home until day 12" % len(missed))
+    return r
+
+
+def t_testing_care_homes(binary, pop, wd, base):
+    r = Report("--testingProbabilities, last value: the staff of care homes is tested, nobody else")
+    kinds = {"care home": (NURSING_HOME, 1, None), "hospital": (HOSPITAL, 1, None), "ordinary workplace": (WORK, 0, None)}
+    qpop, groups = quarantine_population(pop, wd, "care_home_tests", kinds)
+    staff = sum(len(s[2]) for s in groups["care home"])
+    for share in (0, 0.3, 1):
+        run = run_pansim(binary, qpop, "care_home_tests_%g" % share, [], wd, weeks=1, extra=["-k", "0", "--testingRepeatDelay", "0", "--otherDisease", "0", "--quarantinePolicy", "0",
+                         "--testingProbabilities", "0,0,0,0,0,%g" % share])
+        tests = np.array(run.column("T"))[1:]
+        spread = 4 * np.sqrt(share * (1 - share) * staff * len(tests))
+        r.check(abs(tests.sum() - share * staff * len(tests)) <= spread, "probability %g: tests per day %s, staff of care homes %d" % (share, tests.tolist(), staff))
+    return r
+
+
 TESTS = [t_curfew_midnight, t_curfew_exempt, t_close_work, t_close_public, t_teleworking, t_stayhome_age, t_stayhome_target_and, t_certificate,
          t_certificate_recovered, t_capacity, t_masks, t_overlap_union, t_overlap_school, t_opening_hours, t_scope_close,
          t_scope_stayhome_adherence, t_curfew_scope_adherence, t_regional_curfews, t_stayhome_unvaccinated,
-         t_testing_class, t_vaccination_levels, t_vaccination_day_90, t_quarantine_places, t_work_contacts, t_staff_return, t_staff_return_new_case, t_school_quarantine, t_school_quarantine_days, t_testing_contacts,
+         t_testing_class, t_vaccination_levels, t_vaccination_day_90, t_quarantine_places, t_work_contacts, t_staff_return, t_staff_return_new_case, t_school_quarantine, t_school_quarantine_days, t_testing_contacts, t_tests_in_quarantine, t_testing_care_homes,
          t_hospital_wards, t_hospital_target, t_hospital_files, t_other_death,
          t_hospital_covid_wards, t_several_workplaces]
 

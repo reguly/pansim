@@ -723,6 +723,22 @@ namespace RealMovementOps {
             a.agentStatsPtr[i].hospitalLocation = std::numeric_limits<unsigned>::max();
         a.agentStatsPtr[i].hospitalForCovid = false;
 
+        // Found ill by a test while in quarantine as a contact: from the day of the test a quarantine for the own disease holds, with the
+        // household, as for everybody else who is found ill. Whoever is found ill by a doctor at midnight is quarantined one step
+        // before the time of the diagnosis (see below) and is not meant here.
+        if (a.quarantinePolicy > 0 && a.quarantinedPtr[i] && a.diagnosedPtr[i] && a.agentStatesPtr[i].isInfected()) {
+            AgentStats& stat = a.agentStatsPtr[i];
+            const unsigned stepsPerDay = 24 * 60 / a.timeStep;
+            const unsigned until = stat.diagnosedTimestamp + a.quarantineLength * stepsPerDay;
+            const bool byDoctor = stat.diagnosedTimestamp % stepsPerDay == 1 && stat.quarantinedTimestamp + 1 == stat.diagnosedTimestamp;
+            if (stat.quarantinedTimestamp < stat.diagnosedTimestamp && !byDoctor && until > a.timestamp) {
+                // the rest of the quarantine as a contact is not counted twice
+                if (stat.quarantinedUntilTimestamp > a.timestamp)
+                    stat.daysInQuarantine -= MIN(stat.daysInQuarantine, (stat.quarantinedUntilTimestamp - a.timestamp) / stepsPerDay);
+                RealMovementOps::quarantineAgent(i, a, until, a.quarantineImmuneActive);
+            }
+        }
+
         // Is agent currently in a place under quarantine
         if (a.quarantinePolicy > 1 && a.timestamp < a.locationQuarantineStartPtr[a.agentLocationsPtr[i]]
             && !RealMovementOps::homeQuarantineLifted(i, a.agentLocationsPtr[i], agentHome, a)
