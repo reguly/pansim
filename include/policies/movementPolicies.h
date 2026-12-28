@@ -156,6 +156,7 @@ namespace RealMovementOps {
         const unsigned* locationQuarantineStartPtr;// the same values at the start of the step: read these
         unsigned quarantinePolicy;
         unsigned quarantineLength;
+        bool residentsApart;// --workQuarantine contacts: a case among the residents of a care home or prison confines the residents, not the staff
         Days day;
         unsigned hospitalType;
         unsigned hospitalKindType[HospitalStays::MAX_KINDS];// list entry of the ward for a short and a long stay
@@ -688,6 +689,7 @@ namespace RealMovementOps {
         // Is agent currently in a place under quarantine
         if (a.quarantinePolicy > 1 && a.timestamp < a.locationQuarantineStartPtr[a.agentLocationsPtr[i]]
             && (a.locationTypePtr[a.agentLocationsPtr[i]] == a.homeType
+                || (a.residentsApart && a.agentLocationsPtr[i] == agentHome)// residents of care homes and prisons
                 || a.locationTypePtr[a.agentLocationsPtr[i]] == a.schoolType// Only send agent to quarantine if this
                                                                             // is home, work or school
                 || a.locationTypePtr[a.agentLocationsPtr[i]] == a.classroomType
@@ -1186,6 +1188,7 @@ namespace RealMovementOps {
         // Has agent just gone someplace currently under quarantine
         if (a.quarantinePolicy > 1 && a.timestamp < a.locationQuarantineStartPtr[a.agentLocationsPtr[i]]
             && (a.locationTypePtr[a.agentLocationsPtr[i]] == a.homeType
+                || (a.residentsApart && a.agentLocationsPtr[i] == agentHome)// residents of care homes and prisons
                 || a.locationTypePtr[a.agentLocationsPtr[i]] == a.schoolType// Only send agent to quarantine if this
                                                                             // is home, work or school
                 || a.locationTypePtr[a.agentLocationsPtr[i]] == a.classroomType
@@ -1473,7 +1476,7 @@ namespace RealMovementOps {
         if (i < numberOfLocations) { RealMovementOps::finalizeNoWorkToday(i, numberOfAgents, noWorkLocPtr, noWorkAgentPtr); }
     }
 #endif
-    template<typename PPValues>
+    template<typename PPValues, typename LocationType>
 #if THRUST_DEVICE_SYSTEM == THRUST_DEVICE_SYSTEM_CUDA
     __device__
 #endif
@@ -1490,6 +1493,8 @@ namespace RealMovementOps {
             unsigned work,
             unsigned school,
             unsigned classroom,
+            const LocationType* locationTypePtr,
+            bool residentsApart,
             unsigned timestamp,
             unsigned timeStep,
             unsigned tracked) {
@@ -1512,7 +1517,10 @@ namespace RealMovementOps {
         else if (classroomLocation != std::numeric_limits<unsigned>::max()
                  && locationQuarantineUntilPtr[classroomLocation] > timestamp)
             until = locationQuarantineUntilPtr[classroomLocation];
-        else if (workLocation != std::numeric_limits<unsigned>::max() && locationQuarantineUntilPtr[workLocation] > timestamp)
+        else if (workLocation != std::numeric_limits<unsigned>::max() && locationQuarantineUntilPtr[workLocation] > timestamp
+                 // Another type of place is flagged only as the home of a diagnosed resident (care home, prison): the staff go on working
+                 && (!residentsApart || locationTypePtr[workLocation] == work || locationTypePtr[workLocation] == school
+                     || locationTypePtr[workLocation] == classroom))
             until = locationQuarantineUntilPtr[workLocation];
 
         // If so, quarantine agent
@@ -1533,7 +1541,7 @@ namespace RealMovementOps {
     }
 
 #if THRUST_DEVICE_SYSTEM == THRUST_DEVICE_SYSTEM_CUDA
-    template<typename PPValues>
+    template<typename PPValues, typename LocationType>
     __global__ void checkSchoolWorkQuarantineDriver(unsigned numberOfAgents,
         AgentStats* agentStatsPtr,
         PPValues* agentStatesPtr,
@@ -1546,6 +1554,8 @@ namespace RealMovementOps {
         unsigned work,
         unsigned school,
         unsigned classroom,
+        const LocationType* locationTypePtr,
+        bool residentsApart,
         unsigned timestamp,
         unsigned timeStep,
         unsigned tracked) {
@@ -1563,6 +1573,8 @@ namespace RealMovementOps {
                 work,
                 school,
                 classroom,
+                locationTypePtr,
+                residentsApart,
                 timestamp,
                 timeStep,
                 tracked);
@@ -1649,6 +1661,7 @@ class RealMovement {
     unsigned tracked;
     unsigned quarantineLength;
     unsigned covidHospitalType = 0;
+    bool residentsApart = true;
     unsigned school;
     unsigned classroom;
     unsigned work;
@@ -1699,6 +1712,10 @@ public:
             cxxopts::value<unsigned>()->default_value(std::to_string(unsigned(3))))("quarantineLength",
             "Length of quarantine in days",
             cxxopts::value<unsigned>()->default_value(std::to_string(unsigned(10))))
+            ("workQuarantine",
+            "contacts: a diagnosed resident of a care home or prison confines the residents, and the staff go on working; "
+            "site: as before December 2026, the staff are sent home and the other residents are not confined",
+            cxxopts::value<std::string>()->default_value("contacts"))
             ("covidHospitalType",
             "Type of the list entry with the ward for COVID patients (0: they go to the ordinary hospital)",
             cxxopts::value<unsigned>()->default_value("0"))
@@ -1715,6 +1732,9 @@ public:
         quarantinePolicy = result["quarantinePolicy"].as<unsigned>();
         quarantineLength = result["quarantineLength"].as<unsigned>();
         covidHospitalType = result["covidHospitalType"].as<unsigned>();
+        const std::string workQuarantine = result["workQuarantine"].as<std::string>();
+        if (workQuarantine != "contacts" && workQuarantine != "site") throw CustomErrors("--workQuarantine must be contacts or site");
+        residentsApart = workQuarantine == "contacts";
         dumpLocationAgentList = result["dumpLocationAgentList"].as<std::string>();
         dumpLoctypeStat = result["dumpLoctypeStat"].as<std::string>();
         if (dumpLocationAgentList.length()>0) Util::needAgentsSortedByLocation = 1;
@@ -1862,6 +1882,8 @@ public:
                     work,
                     school,
                     classroom,
+                    thrust::raw_pointer_cast(locationTypes.data()),
+                    residentsApart,
                     timestamp,
                     timeStep,
                     tracked);
@@ -1879,6 +1901,8 @@ public:
                 work,
                 school,
                 classroom,
+                thrust::raw_pointer_cast(locationTypes.data()),
+                residentsApart,
                 timestamp,
                 timeStep,
                 tracked);
@@ -1993,6 +2017,7 @@ public:
         a.quarantineLength = quarantineLength;
         a.tracked = this->tracked;
         a.hospitalType = hospital;
+        a.residentsApart = residentsApart;
         a.hospitalCovidType = covidHospitalType == 0 ? hospital : covidHospitalType;
         for (unsigned k = 0; k < HospitalStays::MAX_KINDS; k++)
             a.hospitalKindType[k] = k < realThis->hospitalStays.kinds ? realThis->hospitalStays.locationType[k] : hospital;

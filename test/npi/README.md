@@ -2,7 +2,7 @@
 
 ## Golden-output regression (`run_golden.sh`)
 
-Runs every scenario in `scenarios.tsv` with a fixed seed and compares the result with the references in `reference/<backend>/`:
+Runs every scenario in `scenarios.tsv` with a fixed seed (and `--workQuarantine site`, the behaviour at the time of the references) and compares the result with the references in `reference/<backend>/`:
 
 - stdout, byte for byte, after removing the profiling timer lines (`... seconds`), which change from run to run. Runs use `--diags 1`, so stdout also records every rule switching on and off.
 - the SHA-256 of the `--outAgentStat` JSON (12 MB per run, too large to store).
@@ -90,6 +90,7 @@ The CPU references were first produced by the unmodified `origin/main` binary at
 | `stayHome` `vaccinated: false`, vaccination on | never-vaccinated agents stay home; vaccinated agents go out |
 | `--testingProbabilities` with a school value only | no tests while nobody was diagnosed; after a first case all other members of the class are tested, nobody else |
 | `--immunizationOrder` / `--vaccinationGroupLevel`, one of the ten groups at a time | exactly the members of that group are vaccinated |
+| `--quarantinePolicy` 2 and 3, one case at 14 kinds of place, with `--workQuarantine` `site` and `contacts` | who stays away: care homes, prisons, hospitals, wards, GPs, shops, shift work, ordinary and essential workplaces; a case among staff, residents or patients |
 | `--quarantinePolicy` 3 and 4, schools without classrooms in the file | level 3: two classes close; level 4: their whole school closes, others stay open |
 | `--quarantinePolicy` 4, cases in two classes on different days | one class closed: the other classes stay open; from the day after the second case the whole school is closed |
 | `--testingProbabilities` with a home value | the day after a test finds cases, the given share of the members of their households is tested, nobody else |

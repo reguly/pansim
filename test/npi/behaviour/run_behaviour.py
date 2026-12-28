@@ -33,6 +33,7 @@ STEPS_PER_DAY = 144
 ACTIVE = (3, 10)  # days [3, 10)
 SEED = 11
 HOME, PUBLIC, SCHOOL, WORK, HOSPITAL, DOCTOR, CLASSROOM = 2, 1, 3, 4, 12, 14, 33
+COVID_WARD = 38
 GPU = False
 
 
@@ -793,6 +794,105 @@ def t_vaccination_levels(binary, pop, wd, base):
     return r
 
 
+NURSING_HOME, PRISON, SHOP, SHIFT_WORK = 22, 11, 7, 13
+STAFF = 6  # per site, with the ill one
+COPIES = 4  # sites of each kind: some cases recover before they are found
+# (type of the place, essential, who is ill at the start)
+QUARANTINE_SITES = {
+    "care home, worker": (NURSING_HOME, 1, "worker"), "care home, resident": (NURSING_HOME, 1, "resident"),
+    "prison, worker": (PRISON, 1, "worker"), "prison, resident": (PRISON, 1, "resident"),
+    "hospital, worker": (HOSPITAL, 1, "worker"), "hospital, patient": (HOSPITAL, 1, "patient"),
+    "ward, worker": (COVID_WARD, 1, "worker"), "ward, patient": (COVID_WARD, 1, "patient"),
+    "GP, worker": (DOCTOR, 1, "worker"), "shift work, worker": (SHIFT_WORK, 0, "worker"), "shop, worker": (SHOP, 1, "worker"),
+    "ordinary workplace, worker": (WORK, 0, "worker"), "essential workplace of type 4, worker": (WORK, 1, "worker"),
+    "ordinary workplace, nobody ill": (WORK, 0, None)}
+
+
+def quarantine_population(pop, wd, name, kinds, state="I2", copies=COPIES):
+    """The fixture with several places for every entry of kinds. All staff live alone, everybody else is healthy.
+    Returns the population and, per kind, a list of (location, ill person, other staff, other residents)."""
+    groups = {k: [] for k in kinds}
+
+    def change(people, places):
+        for p in people:
+            p["state"] = "S"
+        workers = [i for i, p in enumerate(people) if p["typeID"] == 6]  # day work
+        at_home = [i for i, p in enumerate(people) if p["typeID"] == 8]  # no work
+        template = dict(places[0])
+        for kind, (place_type, essential, ill) in kinds.items():
+            for copy in range(copies):
+                site, index = "%s %d" % (kind, copy), len(places)
+                places.append(dict(template, ID=site, type=place_type, essential=essential))
+                staff = [workers.pop() for _ in range(STAFF)]
+                for i in staff:
+                    places.append(dict(template, ID="home_of_%d" % i, type=HOME, essential=0))
+                    move(people[i], HOME, "home_of_%d" % i)
+                    move(people[i], WORK, site)
+                residents = [at_home.pop() for _ in range(5)] if place_type in (NURSING_HOME, PRISON) else []
+                for i in residents:
+                    move(people[i], HOME, site)
+                case = {"worker": staff, "resident": residents, "patient": at_home, None: [None]}[ill].pop()
+                if ill == "patient":
+                    people[case]["locations"] = [x for x in people[case]["locations"] if x["typeID"] != HOSPITAL] + [{"typeID": HOSPITAL, "locID": site}]
+                if case is not None:
+                    people[case]["state"] = "I5_h" if ill == "patient" else state
+                groups[kind].append((index, case, np.array(staff), np.array(residents, dtype=int)))
+    return changed_population(pop, wd, name, change), groups
+
+
+def presence(run, groups, days):
+    """Per kind, over the sites whose case was found: number of sites, share of the healthy staff who come to work, share of the
+    healthy residents who go out (None if nobody lives there)."""
+    stats = {a["ID"]: a for a in json.load(open(run.stats_file))["Statistics"]}
+    out = {}
+    for kind, sites in groups.items():
+        found = [s for s in sites if s[1] is None or stats[s[1]]["daysInQuarantine"] > 0 or stats[s[1]]["diagnosisTime"] == 1]
+        staff = [(run.pos[days][:, w] == site).any(axis=0).mean() for site, _, w, _ in found]
+        away = [(run.pos[days][:, res] != site).any(axis=0).mean() for site, _, _, res in found if len(res)]
+        out[kind] = (len(found), np.mean(staff) if staff else np.nan, np.mean(away) if away else None)
+    return out
+
+
+def t_quarantine_places(binary, pop, wd, base):
+    r = Report("--quarantinePolicy 2 and 3: who stays away from work after one case, for every kind of place")
+    qpop, groups = quarantine_population(pop, wd, "quarantine_sites", QUARANTINE_SITES)
+    # Everybody is tested once, at the start of day 2: somebody in quarantine who tests negative later would be released.
+    tests = {"type": "testingProbabilities", "trigger": date_range(1, 2), "random": 1, "home": 0, "work": 0, "school": 0, "hospital": 0, "nursingHome": 0}
+    days = active_steps(5, 10)  # Monday to Friday, within the 10 days of quarantine
+    # Without hospital stays for other causes: they also keep people from work.
+    extra = ["-k", "0", "--testingRepeatDelay", "0", "--testingProbabilities", "0,0,0,0,0,0", "--otherDisease", "0"]
+    ordinary = {"ordinary workplace, worker", "essential workplace of type 4, worker"}
+    resident = {"care home, resident", "prison, resident"}
+    for level, mode in ((0, "site"), (2, "site"), (3, "site"), (2, "contacts"), (3, "contacts")):
+        run = run_pansim(binary, qpop, "quarantine_places_%d_%s" % (level, mode), [tests], wd, extra=["--quarantinePolicy", str(level), "--workQuarantine", mode] + extra)
+        for kind, (sites, staff, away) in presence(run, groups, days).items():
+            what = "level %d, %s, %s" % (level, mode, kind)
+            if level == 0:  # nobody is quarantined
+                staff_all = np.mean([(run.pos[days][:, w] == site).any(axis=0).mean() for site, _, w, _ in groups[kind]])
+                r.check(staff_all == 1, "%s: all staff come to work" % what)
+                continue
+            # site: a diagnosed resident sends the staff home, but not the other residents; contacts: the other way round
+            expected = 0 if level == 3 and kind in (ordinary | resident if mode == "site" else ordinary) else 1
+            r.check(sites > 0 and staff == expected, "%s: %.2f of the healthy staff come to work at %d sites, expected %g" % (what, staff, sites, expected))
+            if away is not None:
+                confined = mode == "contacts" and kind in resident
+                r.check(away == 0 if confined else away > 0.5, "%s: %.2f of the healthy residents go out" % (what, away))
+    # Severe cases, found by a doctor or in hospital: their own workplace is quarantined.
+    kind = "ordinary workplace, worker becomes a patient"
+    spop, sgroups = quarantine_population(pop, wd, "quarantine_severe", {kind: (WORK, 0, "worker")}, state="E", copies=24)
+    run = run_pansim(binary, spop, "quarantine_severe", [], wd, weeks=3, extra=["--quarantinePolicy", "3", "--diseaseProgressionScaling", ",".join(["1e6"] * 7),
+                     "--otherDisease", "0", "-k", "0", "--testingProbabilities", "0,0,0,0,0,0"])
+    stats = {a["ID"]: a for a in json.load(open(run.stats_file))["Statistics"]}
+    there = []
+    for site, case, staff, _ in sgroups[kind]:
+        if stats[case]["worstState"]["name"] in ("I5_h", "I6_h", "D1") and stats[case]["diagnosisTime"] > 0:
+            day = stats[case]["diagnosisTime"] // STEPS_PER_DAY
+            weekdays = [d for d in range(day + 1, min(day + 10, 21)) if d % 7 not in (3, 4)]  # the run begins on a Wednesday
+            there += [(run.pos[active_steps(d, d + 1)][:, staff] == site).any(axis=0).mean() for d in weekdays]
+    r.check(len(there) > 10 and max(there) == 0, "level 3, %s: %.2f of the healthy staff come to work on %d days at the sites, expected 0" % (kind, np.mean(there), len(there)))
+    return r
+
+
 def t_school_quarantine(binary, pop, wd, base):
     r = Report("--quarantinePolicy 4 with schools without classrooms in the file: the school with the cases closes, no other")
     closed, half_ill = [], []
@@ -1001,7 +1101,6 @@ def t_other_death(binary, pop, wd, base):
     return r
 
 
-COVID_WARD = 38
 
 
 def t_hospital_covid_wards(binary, pop, wd, base):
@@ -1071,7 +1170,7 @@ def t_several_workplaces(binary, pop, wd, base):
 TESTS = [t_curfew_midnight, t_curfew_exempt, t_close_work, t_close_public, t_teleworking, t_stayhome_age, t_stayhome_target_and, t_certificate,
          t_certificate_recovered, t_capacity, t_masks, t_overlap_union, t_overlap_school, t_opening_hours, t_scope_close,
          t_scope_stayhome_adherence, t_curfew_scope_adherence, t_regional_curfews, t_stayhome_unvaccinated,
-         t_testing_class, t_vaccination_levels, t_school_quarantine, t_school_quarantine_days, t_testing_contacts,
+         t_testing_class, t_vaccination_levels, t_quarantine_places, t_school_quarantine, t_school_quarantine_days, t_testing_contacts,
          t_hospital_wards, t_hospital_target, t_hospital_files, t_other_death,
          t_hospital_covid_wards, t_several_workplaces]
 

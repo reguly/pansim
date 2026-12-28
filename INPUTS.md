@@ -112,6 +112,7 @@ Defined by the configured movement policy in [movementPolicies.h](include/polici
 | `--trace` | `max unsigned` | Track a single agent id for diagnostic movement/event prints. |
 | `--quarantinePolicy` | `3` | `0` none, `1` agent only, `2` agent + household, `3` + classroom/work, `4` + school, once more than one of its classrooms is quarantined. |
 | `--quarantineLength` | `10` | Quarantine length in days. |
+| `--workQuarantine` | `contacts` | Care homes, prisons and other places where people live and others work. `contacts`: a diagnosed resident confines the residents (level 2 and above), the staff go on working. `site`: as before December 2026, from level 3 a diagnosed resident sends all staff home, and the other residents are not confined at any level. |
 | `--dumpLocationAgentList` | `""` | If non-empty, dump per-location agent lists each iteration. |
 | `--dumpLoctypeStat` | `""` | If non-empty, append per-location-type occupancy snapshots. |
 
