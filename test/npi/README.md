@@ -90,6 +90,7 @@ The CPU references were first produced by the unmodified `origin/main` binary at
 | `stayHome` `vaccinated: false`, vaccination on | never-vaccinated agents stay home; vaccinated agents go out |
 | `--testingProbabilities` with a school value only | no tests while nobody was diagnosed; after a first case all other members of the class are tested, nobody else |
 | `--immunizationOrder` / `--vaccinationGroupLevel`, one of the ten groups at a time | exactly the members of that group are vaccinated |
+| `--immunizationsPerWeek`, 15 weeks | first doses go on every day until the end, also when doses are planned for day 90 of the run |
 | `--quarantinePolicy` 2 and 3, one case at 14 kinds of place, with `--workQuarantine` `site` and `contacts` | who stays away: care homes, prisons, hospitals, wards, GPs, shops, shift work, ordinary and essential workplaces; a case among staff, residents or patients |
 | `--quarantinePolicy` 3 and 4, schools without classrooms in the file | level 3: two classes close; level 4: their whole school closes, others stay open |
 | `--quarantinePolicy` 4, cases in two classes on different days | one class closed: the other classes stay open; from the day after the second case the whole school is closed |

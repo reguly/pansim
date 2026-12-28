@@ -389,7 +389,7 @@ public:
                         if ((thrust::get<0>(tup) == currentCategoryLocal || currentCategoryLocal==numberOfCategoriesLocal) &&
                             thrust::get<1>(tup).immunizationCount == 0
                             && thrust::get<2>(tup).getWBState() == states::WBStates::W
-                            && ((timestamp < (24 * 60 / timeStep) * 3 * 30 && thrust::get<1>(tup).diagnosedTimestamp == 0)
+                            && (thrust::get<1>(tup).diagnosedTimestamp == 0// never diagnosed
                                 || (timestamp >= (24 * 60 / timeStep) * 3 * 30
                                     && thrust::get<1>(tup).diagnosedTimestamp < timestamp - (24 * 60 / timeStep) * 3 * 30))) {
                             return true;
@@ -420,7 +420,7 @@ public:
                     if (thrust::get<0>(tup) == currentCategoryLocal &&// TODO how many days since diagnosis?
                         thrust::get<1>(tup).immunizationCount == 0
                         && thrust::get<2>(tup).getWBState() == states::WBStates::W
-                        && ((timestamp < (24 * 60 / timeStep) * 3 * 30 && thrust::get<1>(tup).diagnosedTimestamp == 0)
+                        && (thrust::get<1>(tup).diagnosedTimestamp == 0// never diagnosed
                             || (timestamp >= (24 * 60 / timeStep) * 3 * 30
                                 && thrust::get<1>(tup).diagnosedTimestamp < timestamp - (24 * 60 / timeStep) * 3 * 30))) {
                         if (prob == 1.0f || RandomGenerator::randomUnit() < prob) {

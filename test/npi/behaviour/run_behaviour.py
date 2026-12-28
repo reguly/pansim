@@ -120,7 +120,7 @@ class Run:
         return int(last["INF"])
 
 
-def run_pansim(binary, pop, name, rules, workdir, weeks=2, seed=SEED, extra=()):
+def run_pansim(binary, pop, name, rules, workdir, weeks=2, seed=SEED, extra=(), positions=True):
     d = os.path.join(workdir, name)
     os.makedirs(d, exist_ok=True)
     rules_file = os.path.join(d, "rules.json")
@@ -131,7 +131,7 @@ def run_pansim(binary, pop, name, rules, workdir, weeks=2, seed=SEED, extra=()):
     cmd = [binary, "--seed", str(seed), "--threads", "1", "-w", str(weeks), "-a", os.path.join(pop.dir, "agents.json"),
            "-l", os.path.join(pop.dir, "locations.json"), "--closures", rules_file, "--immunizationStart", "100000",
            "--totalHospitalizations", "/dev/null",
-           "--dumpLocationAgentList", dump, "--diags", "1", "--outAgentStat", os.path.join(d, "agentstats.json")] + list(extra)
+           "--diags", "1", "--outAgentStat", os.path.join(d, "agentstats.json")] + (["--dumpLocationAgentList", dump] if positions else []) + list(extra)
     res = subprocess.run(cmd, cwd=REPO, capture_output=True, text=True)
     if res.returncode != 0:
         raise RuntimeError("%s: panSim failed (%d): %s" % (name, res.returncode, res.stderr[-2000:]))
@@ -794,6 +794,20 @@ def t_vaccination_levels(binary, pop, wd, base):
     return r
 
 
+def t_vaccination_day_90(binary, pop, wd, base):
+    r = Report("--immunizationsPerWeek: first doses go on after day 90 of the run, also when doses are planned for day 90 itself")
+    per_day = 10
+    for start in (85, 95):  # with doses on day 90, without
+        run = run_pansim(binary, changed_population(pop, wd, "healthy_90"), "vaccination_day_90_%d" % start, [], wd, weeks=15, positions=False,
+                         extra=["-k", "0", "--immunizationStart", str(start), "--immunizationsPerWeek", str(7 * per_day), "--otherDisease", "0",
+                                "--testingProbabilities", "0,0,0,0,0,0"])
+        doses = run.column("VAC")
+        r.info("doses from day %d: %s" % (start, doses[start - 1:]))
+        r.check(sum(doses[:start]) == 0 and min(doses[start + 1:]) > 0 and abs(np.mean(doses[start + 1:]) - per_day) < 3,
+                "doses from day %d: on every day until the end, %.1f a day" % (start, np.mean(doses[start + 1:])))
+    return r
+
+
 NURSING_HOME, PRISON, SHOP, SHIFT_WORK = 22, 11, 7, 13
 STAFF = 6  # per site, with the ill one
 COPIES = 4  # sites of each kind: some cases recover before they are found
@@ -1170,7 +1184,7 @@ def t_several_workplaces(binary, pop, wd, base):
 TESTS = [t_curfew_midnight, t_curfew_exempt, t_close_work, t_close_public, t_teleworking, t_stayhome_age, t_stayhome_target_and, t_certificate,
          t_certificate_recovered, t_capacity, t_masks, t_overlap_union, t_overlap_school, t_opening_hours, t_scope_close,
          t_scope_stayhome_adherence, t_curfew_scope_adherence, t_regional_curfews, t_stayhome_unvaccinated,
-         t_testing_class, t_vaccination_levels, t_quarantine_places, t_school_quarantine, t_school_quarantine_days, t_testing_contacts,
+         t_testing_class, t_vaccination_levels, t_vaccination_day_90, t_quarantine_places, t_school_quarantine, t_school_quarantine_days, t_testing_contacts,
          t_hospital_wards, t_hospital_target, t_hospital_files, t_other_death,
          t_hospital_covid_wards, t_several_workplaces]
 
