@@ -5,6 +5,7 @@
 #include <cmath>
 #include <functional>
 #include <iostream>
+#include <sstream>
 #include <string>
 
 namespace {
@@ -205,6 +206,55 @@ namespace {
         CHECK(nd.trigger.type == npi::TriggerType::NewDeadFraction);
     }
 
+    // How many warnings about overlapping rules come out when the file is read.
+    int overlapWarnings(const std::string& rulesArray) {
+        std::ostringstream text;
+        std::streambuf* const old = std::cerr.rdbuf(text.rdbuf());
+        read(rulesArray);
+        std::cerr.rdbuf(old);
+        const std::string all = text.str(), warning = "can be active on the same day";
+        int n = 0;
+        for (std::size_t at = all.find(warning); at != std::string::npos; at = all.find(warning, at + 1)) n++;
+        return n;
+    }
+
+    void overlaps() {
+        const auto rule = [](const std::string& type, const std::string& trigger, const std::string& more = "") {
+            const std::string members = type == "curfew" ? "\"from\": \"20:00\", \"until\": \"05:00\""
+                                        : type == "workContacts" ? "\"contactsPerCase\": 5"
+                                                                 : "\"random\": 0, \"home\": 0, \"work\": 0, \"school\": 0, \"hospital\": 0, \"nursingHome\": 0";
+            return "{\"type\": \"" + type + "\", \"trigger\": {" + trigger + "}, " + members + more + "}";
+        };
+        const auto dates = [](const std::string& from, const std::string& to) {
+            return "\"type\": \"dateRange\", \"from\": \"" + from + "\"" + (to.empty() ? "" : ", \"to\": \"" + to + "\"");
+        };
+        const std::string always = "\"type\": \"always\"";
+        const auto days = [](int start, int length) {
+            return "\"type\": \"dateRange\", \"startDay\": " + std::to_string(start) + ", \"durationDays\": " + std::to_string(length);
+        };
+        for (const std::string type : { "curfew", "testingProbabilities", "workContacts" }) {
+            const auto two = [&](const std::string& a, const std::string& b) { return overlapWarnings(rule(type, a) + "," + rule(type, b)); };
+            // one after the other, in either order; also before the start of the run
+            CHECK((two(dates("2020-11-04", "2020-11-10"), dates("2020-11-11", "2020-12-23")) == 0));
+            CHECK((two(dates("2020-11-11", "2020-12-23"), dates("2020-11-04", "2020-11-10")) == 0));
+            CHECK((two(dates("2020-07-01", "2020-08-10"), dates("2020-08-11", "2020-08-20")) == 0));
+            CHECK((two(days(10, 5), days(15, 5)) == 0));
+            // the last day of one is the first day of the other; one inside the other
+            CHECK((two(dates("2020-11-04", "2020-11-11"), dates("2020-11-11", "2020-12-23")) == 1));
+            CHECK((two(dates("2020-11-01", "2020-12-31"), dates("2020-12-01", "2020-12-02")) == 1));
+            CHECK((two(days(10, 6), days(15, 5)) == 1));
+            // no end
+            CHECK((two(dates("2020-11-11", ""), dates("2020-11-04", "2020-11-10")) == 0));
+            CHECK((two(dates("2020-11-11", ""), dates("2021-01-04", "2021-01-10")) == 1));
+            CHECK((two(dates("2020-11-11", ""), dates("2021-01-04", "")) == 1));
+            CHECK((two(always, dates("2020-11-04", "2020-11-10")) == 1));
+            CHECK((two(days(10, 6), always) == 1));
+        }
+        const std::string both = dates("2020-11-04", "2020-11-10");
+        CHECK((overlapWarnings(rule("curfew", both, ", \"scope\": {\"regions\": [\"HU110\"]}") + "," + rule("curfew", both, ", \"scope\": {\"regions\": [\"HU120\"]}")) == 0));
+        CHECK((overlapWarnings(rule("curfew", both, ", \"scope\": {\"regions\": [\"HU110\"]}") + "," + rule("curfew", both)) == 1));
+    }
+
     void newInterventions() {
         // curfew windows inside one day are accepted by typed rules; exempt agent types default to 7 (afternoon shift)
         auto cf = one(typed("curfew", "\"from\": \"00:00\", \"until\": \"05:00\""));
@@ -369,6 +419,7 @@ int main(int argc, char** argv) {
     typedRules();
     typedErrors();
     newInterventions();
+    overlaps();
     phase3();
     std::cout << (failures == 0 ? "npiReaderTests: all " : "npiReaderTests: FAILED ") << (failures == 0 ? checks : failures)
               << (failures == 0 ? " checks passed" : " of " + std::to_string(checks) + " checks failed") << '\n';

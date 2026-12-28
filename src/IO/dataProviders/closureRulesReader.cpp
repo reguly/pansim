@@ -564,7 +564,10 @@ namespace {
                 const npi::InterventionSpec& b = rules.rules[j];
                 if (b.legacy || b.kind != a.kind) continue;
                 bool overlap = true;
-                if (a.trigger.type == npi::TriggerType::AfterDays && b.trigger.type == npi::TriggerType::AfterDays)
+                // Dates are not days yet (resolveDates); both ends are included. A file cannot mix rules with dates and with days.
+                if (a.trigger.dated && b.trigger.dated)
+                    overlap = (b.trigger.noEnd || a.trigger.from <= b.trigger.to) && (a.trigger.noEnd || b.trigger.from <= a.trigger.to);
+                else if (!a.trigger.always && !b.trigger.always && a.trigger.type == npi::TriggerType::AfterDays && b.trigger.type == npi::TriggerType::AfterDays)
                     overlap = a.trigger.threshold < b.trigger.threshold + b.trigger.openAfter
                               && b.trigger.threshold < a.trigger.threshold + a.trigger.openAfter;
                 // Curfews in disjoint regions apply to different agents and do not compete.
