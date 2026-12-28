@@ -1054,6 +1054,56 @@ def t_staff_return(binary, pop, wd, base):
     return r
 
 
+def t_staff_return_new_case(binary, pop, wd, base):
+    r = Report("--staffReturnTests 4,6,10: a case at home during the quarantine as a contact at work starts a new quarantine")
+    workers, homes = 40, []
+
+    def change(people, places):
+        for p in people:
+            p["state"] = "S"
+        worker, housemate = next(p for p in people if p["typeID"] == 6), next(p for p in people if p["typeID"] == 8)
+        template = dict(places[0])
+        places.append(dict(template, ID="the_hospital", type=HOSPITAL, essential=1))
+        # Ten colleagues are ill at the start; of the healthy ones, half live with somebody who is infected
+        for k in range(10 + 2 * workers):
+            home = "staff home %d" % k
+            places.append(dict(template, ID=home, type=HOME, essential=0))
+            pair = []
+            for person, state in ((worker, "I2" if k < 10 else "S"), (housemate, "I2" if k >= 10 + workers else "S")):
+                p = dict(person, locations=[dict(l) for l in person["locations"]], state=state)
+                move(p, HOME, home)
+                if person is worker:
+                    move(p, WORK, "the_hospital")
+                pair.append(len(people))
+                people.append(p)
+            homes.append(pair)
+    spop = changed_population(pop, wd, "staff_return_new_case", change)
+    # The hospital's staff is tested at the start of day 2, so all healthy ones are contacts from day 3. Everybody not
+    # tested in the last 4 days is tested at the start of day 5: that finds the ill housemates, whose household has to stay at home until
+    # day 15. The contacts at work are not among them, because one negative test there would end their quarantine.
+    nobody = {"random": 0, "home": 0, "work": 0, "school": 0, "hospital": 0, "nursingHome": 0}
+    rules = [dict(nobody, type="testingProbabilities", trigger=date_range(1, 2), hospital=1), dict(nobody, type="testingProbabilities", trigger=date_range(4, 5), random=1)]
+    extra = ["-k", "0", "--testingRepeatDelay", "4", "--testingProbabilities", "0,0,0,0,0,0", "--otherDisease", "0", "--quarantinePolicy", "3",
+             "--workContacts", "1000", "--workContactsEverywhere", "1"]
+    contacts = np.array(homes[10:])
+    place = spop.loc_ids.index("the_hospital")
+    for length in (10, 14):# with 14 days the newer quarantine of the home ends before the one of the contact at work
+        for name, options in (("off", []), ("on", ["--staffReturnTests", "4,6,10"])):
+            run = run_pansim(binary, spop, "staff_return_new_case_%d_%s" % (length, name), rules, wd, weeks=3, extra=extra + ["--workContactsDays", str(length)] + options)
+            diagnosed, quarantined = run.agent_stat("diagnosisTime"), run.agent_stat("daysInQuarantine")
+            single = quarantined[contacts[:, 1]] == 10
+            late = contacts[(diagnosed[contacts[:, 1]] == 5 * STEPS_PER_DAY) & single, 0]
+            alone = contacts[diagnosed[contacts[:, 1]] == 0, 0]
+            at_work = (run.pos == place)
+            for who, agents, back in (("nobody ill at home", alone, 3 + 6 if name == "on" else 3 + length),
+                                      ("a case at home on day 5", late, 5 + 6 if name == "on" else max(3 + length, 15))):
+                before, after = (at_work[active_steps(a, b)][:, agents].any(axis=0) for a, b in ((3, back), (back, back + 4)))
+                r.check(len(agents) > 5 and not before.any() and after.all(), "%d days, %s, %s: of %d contacts %.2f work before day %d, %.2f on the four days from then"
+                        % (length, name, who, len(agents), before.mean(), back, after.mean()))
+                r.check(set(quarantined[agents]) == {back - 3}, "%d days, %s, %s: days in quarantine %s, expected %d" % (length, name, who, sorted(set(quarantined[agents])), back - 3))
+    return r
+
+
 def t_school_quarantine(binary, pop, wd, base):
     r = Report("--quarantinePolicy 4 with schools without classrooms in the file: the school with the cases closes, no other")
     closed, half_ill = [], []
@@ -1331,7 +1381,7 @@ def t_several_workplaces(binary, pop, wd, base):
 TESTS = [t_curfew_midnight, t_curfew_exempt, t_close_work, t_close_public, t_teleworking, t_stayhome_age, t_stayhome_target_and, t_certificate,
          t_certificate_recovered, t_capacity, t_masks, t_overlap_union, t_overlap_school, t_opening_hours, t_scope_close,
          t_scope_stayhome_adherence, t_curfew_scope_adherence, t_regional_curfews, t_stayhome_unvaccinated,
-         t_testing_class, t_vaccination_levels, t_vaccination_day_90, t_quarantine_places, t_work_contacts, t_staff_return, t_school_quarantine, t_school_quarantine_days, t_testing_contacts,
+         t_testing_class, t_vaccination_levels, t_vaccination_day_90, t_quarantine_places, t_work_contacts, t_staff_return, t_staff_return_new_case, t_school_quarantine, t_school_quarantine_days, t_testing_contacts,
          t_hospital_wards, t_hospital_target, t_hospital_files, t_other_death,
          t_hospital_covid_wards, t_several_workplaces]
 
