@@ -269,6 +269,14 @@ namespace RealMovementOps {
         return v;
     }
 
+    // Whether agent i is at a workplace of its own; some have several (several entries of the work type).
+    template<typename PPState, typename AgentMeta, typename LocationType>
+    inline HD bool atOneOfItsWorkplaces(unsigned i, MovementArguments<PPState, AgentMeta, LocationType>& a) {
+        for (unsigned long j = a.locationOffsetPtr[i]; j < a.locationOffsetPtr[i + 1]; j++)
+            if (a.possibleTypesPtr[j] == a.workType && a.possibleLocationsPtr[j] == a.agentLocationsPtr[i]) return true;
+        return false;
+    }
+
     // Steps an agent sent home at the start of a curfew stays there.
     template<typename PPState, typename AgentMeta, typename LocationType>
     inline HD unsigned curfewHoldSteps(const CurfewView& c, MovementArguments<PPState, AgentMeta, LocationType>& a) {
@@ -548,7 +556,7 @@ namespace RealMovementOps {
                     // if not at workplace, or no open workplace, move home (and hold if no open workplace)
                     const bool noOpenWorkplace =
                         workplace == std::numeric_limits<unsigned>::max() || a.locationStatesPtr[workplace] == false;
-                    if (a.agentLocationsPtr[i] != workplace || noOpenWorkplace) {
+                    if (!RealMovementOps::atOneOfItsWorkplaces(i, a) || noOpenWorkplace) {
                         a.agentLocationsPtr[i] = RealMovementOps::findActualLocationForType(i,
                             a.homeType,
                             a.locationOffsetPtr,
@@ -1948,16 +1956,26 @@ public:
             const uint64_t* agentScopePtr = npiAgentScope.empty() ? nullptr : thrust::raw_pointer_cast(npiAgentScope.data());
             const npi::CurfewRule* curfews = thrust::raw_pointer_cast(npiCurfews.data());
             unsigned numCurfews = npiMovement.numCurfews;
+            // Agents whom the curfew exempts are not held: they keep their ordinary night and morning, and a trip to
+            // anything but their work before the end of the curfew is refused where the destination is chosen.
+            const unsigned* agentTypesPtr = thrust::raw_pointer_cast(realThis->agents->types.data());
             thrust::transform(thrust::make_counting_iterator<unsigned>(0),
                 thrust::make_counting_iterator<unsigned>(numberOfAgents),
                 stepsUntilMove.begin(),
-                [agentScopePtr, curfews, numCurfews] HD(unsigned i) {
+                [agentScopePtr, agentTypesPtr, curfews, numCurfews] HD(unsigned i) {
                     int k = npi::typedCurfewFor(i, curfews, numCurfews, agentScopePtr != nullptr ? agentScopePtr[i] : 0);
                     if (k < 0 || curfews[k].begin <= curfews[k].end) return 0u;
+                    if (agentTypesPtr[i] < 64 && ((curfews[k].exemptAgentTypes >> agentTypesPtr[i]) & 1u)) return 0u;
                     return curfews[k].end;
                 });
         } else {
-            thrust::fill(stepsUntilMove.begin(), stepsUntilMove.end(), enableCurfew ? curfewEnd : 0u);
+            // the old form of the rule: agent type 7 (index 6) is exempt
+            const unsigned* agentTypesPtr = thrust::raw_pointer_cast(realThis->agents->types.data());
+            const unsigned hold = enableCurfew ? curfewEnd : 0u;
+            thrust::transform(thrust::make_counting_iterator<unsigned>(0),
+                thrust::make_counting_iterator<unsigned>(numberOfAgents),
+                stepsUntilMove.begin(),
+                [agentTypesPtr, hold] HD(unsigned i) { return agentTypesPtr[i] == 6u ? 0u : hold; });
         }
         thrust::fill(realThis->agents->stayedHome.begin(), realThis->agents->stayedHome.end(), true);
 
