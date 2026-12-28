@@ -213,6 +213,8 @@ public:
         MovementPolicy<Simulation>::npiAgentScope = agentScope;
     }
     void quarantinePolicy(unsigned newQP) { MovementPolicy<Simulation>::quarantinePolicy = newQP; }
+    // nullptr: back to the values from the command line
+    void setWorkContacts(const npi::WorkContacts* w) { MovementPolicy<Simulation>::setWorkContacts(w); }
     void updateTestingProbs(const std::string &probs) {TestingPolicy<Simulation>::updateTestingProbs(probs);};
     [[nodiscard]] double getSheddingShape() const { return InfectionPolicy<Simulation>::getSheddingShape(); }
     [[nodiscard]] const float* getTraitInfectiousnessPtr() const { return InfectionPolicy<Simulation>::getTraitInfectiousnessPtr(); }

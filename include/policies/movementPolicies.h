@@ -132,6 +132,18 @@ namespace RealMovementOps {
         // locationOffsetPtr[agent+1]);
     }
 
+    // The home, school or (main) workplace of an agent; max: none
+    struct PlaceOfRole {
+        unsigned role;
+        unsigned long* locationOffsetPtr;
+        unsigned* possibleLocationsPtr;
+        uint8_t* possibleTypesPtr;
+        unsigned homeType, schoolType, workType;
+        HD unsigned operator()(unsigned i) const {
+            return findActualLocationForType(i, role, locationOffsetPtr, possibleLocationsPtr, possibleTypesPtr, homeType, schoolType, workType, 0, nullptr);
+        }
+    };
+
     template<typename PPState, typename AgentMeta, typename LocationType>
     struct MovementArguments {
         MovementArguments() : simTime(0u) {}
@@ -156,6 +168,8 @@ namespace RealMovementOps {
         const unsigned* locationQuarantineStartPtr;// the same values at the start of the step: read these
         unsigned quarantinePolicy;
         unsigned quarantineLength;
+        unsigned* workCasesPtr;                // per location: new cases among its workers since midnight (--workQuarantine contacts)
+        const unsigned* homeQuarantineLiftedPtr;// see AgentList; nullptr: nobody
         bool residentsApart;// --workQuarantine contacts: a case among the residents of a care home or prison confines the residents, not the staff
         Days day;
         unsigned hospitalType;
@@ -393,6 +407,20 @@ namespace RealMovementOps {
 #endif
     }
 
+    inline HD void addCase(unsigned* counter) {
+#ifdef __CUDA_ARCH__
+        atomicAdd(counter, 1u);
+#else
+        __atomic_fetch_add(counter, 1u, __ATOMIC_RELAXED);
+#endif
+    }
+
+    // Whether the quarantine of its own home does not hold agent i, because tests let it out
+    template<typename PPState, typename AgentMeta, typename LocationType>
+    inline HD bool homeQuarantineLifted(unsigned i, unsigned location, unsigned home, const MovementArguments<PPState, AgentMeta, LocationType>& a) {
+        return a.homeQuarantineLiftedPtr != nullptr && location == home && a.locationQuarantineStartPtr[location] <= a.homeQuarantineLiftedPtr[i];
+    }
+
     template<typename PPState, typename AgentMeta, typename LocationType>
 #if THRUST_DEVICE_SYSTEM == THRUST_DEVICE_SYSTEM_CUDA
     __device__
@@ -454,6 +482,15 @@ namespace RealMovementOps {
                     nullptr);
                 unsigned toClose[2] = { classroom, work };
                 for (unsigned loc : toClose) {
+                    // At work the contacts of the case are quarantined next midnight, not the whole site. A case counts once:
+                    // an illness may outlast the first quarantine.
+                    if (a.residentsApart && loc == work && loc != std::numeric_limits<unsigned>::max() && a.locationTypePtr[loc] != a.classroomType
+                        && a.locationTypePtr[loc] != a.schoolType) {
+                        if (a.locationStatesPtr[loc] == true && a.closedUntilPtr[loc] < a.timestamp
+                            && a.agentStatsPtr[i].diagnosedTimestamp + 24 * 60 / a.timeStep >= a.timestamp)
+                            RealMovementOps::addCase(&a.workCasesPtr[loc]);
+                        continue;
+                    }
                     if (loc != std::numeric_limits<unsigned>::max()
                         && (a.locationTypePtr[loc] == a.workType || a.locationTypePtr[loc] == a.classroomType)
                         // only quarantining work & classrooms
@@ -688,6 +725,7 @@ namespace RealMovementOps {
 
         // Is agent currently in a place under quarantine
         if (a.quarantinePolicy > 1 && a.timestamp < a.locationQuarantineStartPtr[a.agentLocationsPtr[i]]
+            && !RealMovementOps::homeQuarantineLifted(i, a.agentLocationsPtr[i], agentHome, a)
             && (a.locationTypePtr[a.agentLocationsPtr[i]] == a.homeType
                 || (a.residentsApart && a.agentLocationsPtr[i] == agentHome)// residents of care homes and prisons
                 || a.locationTypePtr[a.agentLocationsPtr[i]] == a.schoolType// Only send agent to quarantine if this
@@ -1187,6 +1225,7 @@ namespace RealMovementOps {
 
         // Has agent just gone someplace currently under quarantine
         if (a.quarantinePolicy > 1 && a.timestamp < a.locationQuarantineStartPtr[a.agentLocationsPtr[i]]
+            && !RealMovementOps::homeQuarantineLifted(i, a.agentLocationsPtr[i], agentHome, a)
             && (a.locationTypePtr[a.agentLocationsPtr[i]] == a.homeType
                 || (a.residentsApart && a.agentLocationsPtr[i] == agentHome)// residents of care homes and prisons
                 || a.locationTypePtr[a.agentLocationsPtr[i]] == a.schoolType// Only send agent to quarantine if this
@@ -1662,6 +1701,9 @@ class RealMovement {
     unsigned quarantineLength;
     unsigned covidHospitalType = 0;
     bool residentsApart = true;
+    npi::WorkContacts workContacts, workContactsFromOptions;
+    thrust::device_vector<unsigned> workCases;  // per location: new cases among its workers since midnight
+    thrust::device_vector<unsigned> siteWorkers;// per location: its workers; 0 for schools, classrooms and places where people live
     unsigned school;
     unsigned classroom;
     unsigned work;
@@ -1701,6 +1743,7 @@ public:
     thrust::device_vector<uint64_t> npiLocationScope;// region codes of each location (empty: no rule has a scope)
     thrust::device_vector<uint64_t> npiAgentScope;   // region codes of each agent's home
     unsigned quarantinePolicy;
+    void setWorkContacts(const npi::WorkContacts* w) { workContacts = w != nullptr ? *w : workContactsFromOptions; }
     // add program parameters if we need any, this function got called already
     // from Simulation
     static void addProgramParameters(cxxopts::Options& options) {
@@ -1713,9 +1756,22 @@ public:
             "Length of quarantine in days",
             cxxopts::value<unsigned>()->default_value(std::to_string(unsigned(10))))
             ("workQuarantine",
-            "contacts: a diagnosed resident of a care home or prison confines the residents, and the staff go on working; "
-            "site: as before December 2026, the staff are sent home and the other residents are not confined",
+            "contacts: a case at work sends its contacts home (see --workContacts), and a diagnosed resident of a care home or prison "
+            "confines the residents, not the staff; site: as before December 2026, everybody who works at the place is sent home, and "
+            "the other residents are not confined",
             cxxopts::value<std::string>()->default_value("contacts"))
+            ("workContacts",
+            "Close contacts at work per case, for --workQuarantine contacts from level 3",
+            cxxopts::value<double>()->default_value("5"))
+            ("workContactsTraced",
+            "Share of these contacts who are traced and stay at home, 0-1",
+            cxxopts::value<double>()->default_value("1"))
+            ("workContactsDays",
+            "Length of their quarantine in days",
+            cxxopts::value<unsigned>()->default_value("10"))
+            ("workContactsEverywhere",
+            "1: also at workplaces that are not of the work type: shops, shift work, GPs, hospitals and wards",
+            cxxopts::value<unsigned>()->default_value("0"))
             ("covidHospitalType",
             "Type of the list entry with the ward for COVID patients (0: they go to the ordinary hospital)",
             cxxopts::value<unsigned>()->default_value("0"))
@@ -1735,6 +1791,14 @@ public:
         const std::string workQuarantine = result["workQuarantine"].as<std::string>();
         if (workQuarantine != "contacts" && workQuarantine != "site") throw CustomErrors("--workQuarantine must be contacts or site");
         residentsApart = workQuarantine == "contacts";
+        const double contacts = result["workContacts"].as<double>(), traced = result["workContactsTraced"].as<double>();
+        if (!(contacts >= 0.0)) throw CustomErrors("--workContacts must not be negative");
+        if (!(traced >= 0.0 && traced <= 1.0)) throw CustomErrors("--workContactsTraced must be between 0 and 1");
+        workContactsFromOptions.perCase = static_cast<float>(contacts * traced);
+        workContactsFromOptions.days = result["workContactsDays"].as<unsigned>();
+        if (workContactsFromOptions.days == 0) throw CustomErrors("--workContactsDays must be at least 1");
+        workContactsFromOptions.everywhere = result["workContactsEverywhere"].as<unsigned>() != 0;
+        workContacts = workContactsFromOptions;
         dumpLocationAgentList = result["dumpLocationAgentList"].as<std::string>();
         dumpLoctypeStat = result["dumpLoctypeStat"].as<std::string>();
         if (dumpLocationAgentList.length()>0) Util::needAgentsSortedByLocation = 1;
@@ -1770,6 +1834,74 @@ public:
             }
             thrust::fill(locationTypeCounter.begin(),locationTypeCounter.end(),(unsigned)0);
         }
+    }
+
+    // Counts the workers of every site once, on the host. Everybody belongs to their main workplace.
+    void countSiteWorkers() {
+        auto realThis = static_cast<SimulationType*>(this);
+        const unsigned none = std::numeric_limits<unsigned>::max();
+        const unsigned numberOfAgents = realThis->agents->location.size();
+        unsigned long* offsetPtr = thrust::raw_pointer_cast(realThis->agents->locationOffset.data());
+        unsigned* locationsPtr = thrust::raw_pointer_cast(realThis->agents->possibleLocations.data());
+        uint8_t* typesPtr = thrust::raw_pointer_cast(realThis->agents->possibleTypes.data());
+        const unsigned homeType = home, schoolType = school, workType = work, classroomType = classroom;
+        auto placeOf = [&](unsigned role) {
+            thrust::device_vector<unsigned> place(numberOfAgents);
+            thrust::transform(thrust::make_counting_iterator<unsigned>(0), thrust::make_counting_iterator<unsigned>(numberOfAgents), place.begin(),
+                RealMovementOps::PlaceOfRole{ role, offsetPtr, locationsPtr, typesPtr, homeType, schoolType, workType });
+            return thrust::host_vector<unsigned>(place);
+        };
+        const thrust::host_vector<unsigned> workplaces = placeOf(workType), homes = placeOf(homeType);
+        const thrust::host_vector<typename SimulationType::TypeOfLocation_t> types(realThis->locs->locType);
+        thrust::host_vector<unsigned> workers(types.size(), 0u);
+        for (unsigned site : workplaces)
+            if (site != none && types[site] != schoolType && types[site] != classroomType) workers[site]++;
+        for (unsigned site : homes)
+            if (site != none && types[site] != workType) workers[site] = 0;
+        siteWorkers = workers;
+    }
+
+    // Sends the contacts at work of the cases found since last midnight into quarantine, and starts a new count.
+    void quarantineWorkContacts(unsigned timestamp, unsigned timeStep) {
+        auto realThis = static_cast<SimulationType*>(this);
+        if (quarantinePolicy > 2 && workContacts.perCase > 0.0f && thrust::reduce(workCases.begin(), workCases.end(), 0u) > 0) {
+            if (siteWorkers.size() == 0) countSiteWorkers();
+            AgentStats* agentStatsPtr = thrust::raw_pointer_cast(realThis->agents->agentStats.data());
+            auto* agentStatesPtr = thrust::raw_pointer_cast(realThis->agents->PPValues.data());
+            bool* quarantinedPtr = thrust::raw_pointer_cast(realThis->agents->quarantined.data());
+            const bool* diagnosedPtr = thrust::raw_pointer_cast(realThis->agents->diagnosed.data());
+            const unsigned* casesPtr = thrust::raw_pointer_cast(workCases.data());
+            const unsigned* workersPtr = thrust::raw_pointer_cast(siteWorkers.data());
+            const auto* locationTypePtr = thrust::raw_pointer_cast(realThis->locs->locType.data());
+            const RealMovementOps::PlaceOfRole workplace{ work,
+                thrust::raw_pointer_cast(realThis->agents->locationOffset.data()),
+                thrust::raw_pointer_cast(realThis->agents->possibleLocations.data()),
+                thrust::raw_pointer_cast(realThis->agents->possibleTypes.data()),
+                home,
+                school,
+                work };
+            const npi::WorkContacts rule = workContacts;
+            const unsigned workType = work, stepsPerDay = 24 * 60 / timeStep;
+            const bool immuneToo = quarantineImmuneActive;
+            thrust::for_each(thrust::make_counting_iterator<unsigned>(0),
+                thrust::make_counting_iterator<unsigned>(realThis->agents->location.size()),
+                [=] HD(unsigned i) {
+                    const unsigned site = workplace(i);
+                    if (site == std::numeric_limits<unsigned>::max() || casesPtr[site] == 0) return;
+                    if (locationTypePtr[site] != workType && !rule.everywhere) return;
+                    AgentStats& stat = agentStatsPtr[i];
+                    if (diagnosedPtr[i] || (quarantinedPtr[i] && stat.quarantinedUntilTimestamp > timestamp)) return;
+                    if (agentStatesPtr[i].getWBState() == states::WBStates::D) return;
+                    // The same people are exempt as in a household: earlier diagnosis, or vaccinated
+                    if (!immuneToo && ((stat.diagnosedTimestamp > 0 && !agentStatesPtr[i].isInfected()) || stat.immunizationTimestamp > 0)) return;
+                    if (!npi::isWorkContact(i, site, timestamp / stepsPerDay, workersPtr[site], casesPtr[site], rule.perCase)) return;
+                    quarantinedPtr[i] = true;
+                    stat.quarantinedTimestamp = timestamp;
+                    stat.quarantinedUntilTimestamp = timestamp + rule.days * stepsPerDay;
+                    stat.daysInQuarantine += rule.days;
+                });
+        }
+        thrust::fill(workCases.begin(), workCases.end(), 0u);
     }
 
     void planLocations(Timehandler simTime, unsigned timeStep) {
@@ -1928,6 +2060,13 @@ public:
                 });
         }
 
+        if (residentsApart) {
+            if (workCases.size() == 0)
+                workCases.resize(numberOfLocations, 0u);
+            else
+                quarantineWorkContacts(timestamp, timeStep);
+        }
+
         // Check if minors are alone at home, flag home
 #if THRUST_DEVICE_SYSTEM == THRUST_DEVICE_SYSTEM_OMP
 #pragma omp parallel for
@@ -2018,6 +2157,8 @@ public:
         a.tracked = this->tracked;
         a.hospitalType = hospital;
         a.residentsApart = residentsApart;
+        a.workCasesPtr = workCases.empty() ? nullptr : thrust::raw_pointer_cast(workCases.data());
+        a.homeQuarantineLiftedPtr = realThis->agents->homeQuarantineLifted.empty() ? nullptr : thrust::raw_pointer_cast(realThis->agents->homeQuarantineLifted.data());
         a.hospitalCovidType = covidHospitalType == 0 ? hospital : covidHospitalType;
         for (unsigned k = 0; k < HospitalStays::MAX_KINDS; k++)
             a.hospitalKindType[k] = k < realThis->hospitalStays.kinds ? realThis->hospitalStays.locationType[k] : hospital;

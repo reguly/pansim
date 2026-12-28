@@ -481,6 +481,16 @@ namespace {
             if (spec.closedFrom == spec.closedUntil) throw CustomErrors(ctx.where("closedUntil") + ": must differ from 'closedFrom'");
             spec.includeEssential = typedBool(obj, "includeEssential", ctx, false);
             break;
+        case npi::Kind::WorkContacts: {
+            allow({ "contactsPerCase", "tracedShare", "days", "otherWorkplaces" });
+            spec.contactsPerCase = inRange(typedNumber(obj, "contactsPerCase", ctx, true), 0.0, 1e6, false, ctx, "contactsPerCase");
+            spec.tracedShare = inRange(typedNumber(obj, "tracedShare", ctx, false, 1.0), 0.0, 1.0, false, ctx, "tracedShare");
+            const long long days = typedInteger(obj, "days", ctx, false, 10);
+            inRange(static_cast<double>(days), 1, 365, false, ctx, "days");
+            spec.contactDays = static_cast<unsigned>(days);
+            spec.otherWorkplaces = typedBool(obj, "otherWorkplaces", ctx, false);
+            break;
+        }
         case npi::Kind::TestingProbabilities: {
             const char* fields[] = { "random", "home", "work", "school", "hospital", "nursingHome" };
             allow({ "random", "home", "work", "school", "hospital", "nursingHome", "revertOnEnd" });
@@ -549,7 +559,7 @@ namespace {
         // date-range rules of such a kind overlap, since that is rarely intended.
         for (std::size_t i = 0; i < rules.rules.size(); i++) {
             const npi::InterventionSpec& a = rules.rules[i];
-            if (a.legacy || (a.kind != npi::Kind::Curfew && a.kind != npi::Kind::TestingProbabilities)) continue;
+            if (a.legacy || (a.kind != npi::Kind::Curfew && a.kind != npi::Kind::TestingProbabilities && a.kind != npi::Kind::WorkContacts)) continue;
             for (std::size_t j = i + 1; j < rules.rules.size(); j++) {
                 const npi::InterventionSpec& b = rules.rules[j];
                 if (b.legacy || b.kind != a.kind) continue;

@@ -39,6 +39,24 @@ namespace npi {
     constexpr uint32_t teleworkSalt = 0x7E1E0001u;
     constexpr uint32_t capacitySalt = 0xCA9AC17Eu;
     constexpr uint32_t adherenceSalt = 0x0AD4E5E5u;
+    constexpr uint32_t workContactSalt = 0xC047AC75u;
+
+    // Quarantine of contacts at work (--workContacts, rule workContacts).
+    struct WorkContacts {
+        float perCase = 5.0f;    // contacts of one case who are traced and stay at home, on average
+        unsigned days = 10;      // length of their quarantine
+        bool everywhere = false; // also at workplaces that are not of the work type (shops, shift work, GPs, hospitals, wards)
+    };
+
+    // Whether a worker of a site with this many workers goes into quarantine today because of 'cases' new cases among the
+    // others: chance 1 - (1 - min(1, perCase / (workers - 1)))^cases, decided by a hash of (agent, site, day).
+    inline HD bool isWorkContact(uint32_t agent, uint32_t site, uint32_t day, unsigned workers, unsigned cases, float perCase) {
+        if (cases == 0 || workers < 2) return false;
+        const float notPerCase = 1.0f - MIN(1.0f, perCase / static_cast<float>(workers - 1));
+        float notAtAll = 1.0f;
+        for (unsigned k = 0; k < cases && notAtAll > 0.0f; k++) notAtAll *= notPerCase;// no pow(): the same on CPU and GPU
+        return unitHash(agent, site ^ workContactSalt, day) < 1.0f - notAtAll;
+    }
 
     // Whether agent i follows a rule with this adherence; fixed per agent and rule (salt = rule's position in the file).
     inline HD bool complies(uint32_t agent, uint32_t ruleSalt, float adherence) {

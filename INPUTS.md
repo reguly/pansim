@@ -112,9 +112,23 @@ Defined by the configured movement policy in [movementPolicies.h](include/polici
 | `--trace` | `max unsigned` | Track a single agent id for diagnostic movement/event prints. |
 | `--quarantinePolicy` | `3` | `0` none, `1` agent only, `2` agent + household, `3` + classroom/work, `4` + school, once more than one of its classrooms is quarantined. |
 | `--quarantineLength` | `10` | Quarantine length in days. |
-| `--workQuarantine` | `contacts` | Care homes, prisons and other places where people live and others work. `contacts`: a diagnosed resident confines the residents (level 2 and above), the staff go on working. `site`: as before December 2026, from level 3 a diagnosed resident sends all staff home, and the other residents are not confined at any level. |
+| `--workQuarantine` | `contacts` | What a case does to a workplace. `contacts`: from level 3 the contacts of the case at work are quarantined, the site stays open (see "Contacts at work"). In care homes, prisons and other places where people live and others work, a diagnosed resident confines the residents (level 2 and above), and the staff go on working. `site`: as before December 2026, from level 3 everybody who works at a workplace of type 4 with a case is sent home, a diagnosed resident sends all staff home, and the other residents are not confined at any level. |
+| `--workContacts` | `5` | Close contacts at work per case (K). |
+| `--workContactsTraced` | `1` | Share of them who are traced and stay at home (r), 0 to 1. |
+| `--workContactsDays` | `10` | Length of their quarantine in days. |
+| `--workContactsEverywhere` | `0` | `1`: also at workplaces of other types: shops, shift work, GPs, hospitals, wards. Not in schools, which have the rule for classrooms, and not where people live (care homes, prisons). |
 | `--dumpLocationAgentList` | `""` | If non-empty, dump per-location agent lists each iteration. |
 | `--dumpLoctypeStat` | `""` | If non-empty, append per-location-type occupancy snapshots. |
+
+### Contacts at work
+
+With `--workQuarantine contacts` and quarantine level 3 or 4, for a site of n workers with c new cases among them since the last midnight, every other worker goes into quarantine at midnight with probability `1 - (1 - min(1, K r / (n - 1)))^c`. So one case sends K r people home on average, and everybody at a site with at most K r other workers.
+
+- Who it is comes from a hash of (agent, site, day), the same on CPU and GPU. No other random draw moves.
+- The site stays open, essential or not. Everybody counts at their main workplace.
+- A case counts if it was not in quarantine already and the site was open.
+- As in a household, people with an earlier diagnosis and vaccinated people are exempt, unless `quarantineImmune` is in force.
+- A rule `workContacts` in the closure rules file sets the values for a period ([docs/INTERVENTIONS.md](docs/INTERVENTIONS.md)); otherwise the options hold.
 
 ## Testing
 
@@ -125,6 +139,7 @@ Defined by [testingPolicies.h](include/policies/testingPolicies.h#L318).
 | `--testingProbabilities` | `0.00005,0.01,0.0005,0.0005,0.005,0.05` | Random/home/work/school/hospital/nursery-home testing probabilities. |
 | `--testingRepeatDelay` | `5` | Minimum days between tests. |
 | `--testingMethod` | `PCR` | `PCR` or `antigen`. Uses accuracy values from progression state metadata. |
+| `--staffReturnTests` | `""` | Days of quarantine, for example `4,6,10`: staff of care homes, hospitals and wards who are in quarantine as contacts are tested on the first two and go back to work the same day after two negative results. On the third day (it can be left out) they are tested once more, back at work or not. Always PCR, with the accuracy of the progression settings; those in this repository have a PCR test that finds every infected person, so nobody infected is missed. A new case at home starts a new quarantine. Empty: nobody returns early. |
 
 ## Infection
 
@@ -493,7 +508,7 @@ Read by [closureRulesReader.cpp](src/IO/dataProviders/closureRulesReader.cpp) in
 
 Notes:
 
-- a rule with a `type` member is a typed rule: named, typed members, validated when the file is read (unknown members are errors, members starting with `_` are ignored). Types: `closeLocations`, `curfew`, `holidayMode`, `quarantinePolicy`, `quarantineImmune`, `lockdownNonImmune`, `schoolAgeLimit`, `seedVariant`, `reduceMovement`, `testingProbabilities`, `masksLegacy`, `masks`, `teleworking`, `stayHome`, `accessCertificate`, `capacityLimit`, `openingHours`. Many take a regional `scope` (with `--regions`) and an `adherence` share
+- a rule with a `type` member is a typed rule: named, typed members, validated when the file is read (unknown members are errors, members starting with `_` are ignored). Types: `closeLocations`, `curfew`, `holidayMode`, `quarantinePolicy`, `quarantineImmune`, `lockdownNonImmune`, `schoolAgeLimit`, `seedVariant`, `reduceMovement`, `testingProbabilities`, `masksLegacy`, `masks`, `teleworking`, `stayHome`, `accessCertificate`, `capacityLimit`, `openingHours`, `workContacts`. Many take a regional `scope` (with `--regions`) and an `adherence` share
 - a rule without `type` is a legacy rule (the third rule above): its `name` selects the intervention, and any name other than the ten special ones (`Masks`, `Curfew`, `HolidayMode`, `QuarantineImmune`, `LockdownNonvacc`, `QuarantinePolicy`, `SchoolAgeRestriction`, `ExposeToMutation`, `ReduceMovement`, `TestingProb`) closes `locationTypesToClose`. Named legacy rules ignore `locationTypesToClose` (legacy `Masks` acts on every non-home location). Legacy `Curfew` requires `parameter` in strict `HHMM-HHMM` format (9 characters, digits with `-` at index 4, hours `< 24`, minutes `< 60`; empty or malformed values are rejected). For other legacy rules, `threshold2`, `parameter` and `locationTypesToClose` may be omitted; an integer numeric `parameter` is converted to its exact decimal string, while floating-point values use 6 significant digits
 - a `dateRange` trigger can have dates: `{ "type": "dateRange", "from": "2020-11-11", "to": "2020-12-23" }` (see "Dates")
 - all rules of one kind must use the same format; different kinds can be mixed

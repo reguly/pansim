@@ -27,7 +27,8 @@ namespace npi {
         StayHome,            // targeted agents only make allowed trips
         AccessCertificate,   // only vaccinated (or recovered) agents may enter chosen location types
         CapacityLimit,       // per-visit thinning to a share of normal occupancy
-        OpeningHours         // chosen location types closed in a daily time window
+        OpeningHours,        // chosen location types closed in a daily time window
+        WorkContacts         // how many contacts at work of a case are quarantined, and for how long
     };
 
     enum class TriggerType { AfterDays, HospitalizedFraction, NewDeadFraction };
@@ -86,6 +87,10 @@ namespace npi {
         std::vector<int> allowLocationTypes;
         unsigned closedFrom = 0;                   // openingHours: minutes after midnight
         unsigned closedUntil = 0;                  // openingHours: minutes after midnight
+        double contactsPerCase = 5.0;              // workContacts
+        double tracedShare = 1.0;                  // workContacts
+        unsigned contactDays = 10;                 // workContacts
+        bool otherWorkplaces = false;              // workContacts: also shops, shift work, GPs, hospitals, wards
         std::vector<std::string> scopeRegions;     // empty: everywhere; otherwise region codes (--regions file)
         double adherence = 1.0;                    // share of targeted agents who comply (fixed per agent and rule)
     };
@@ -110,6 +115,7 @@ namespace npi {
         case Kind::AccessCertificate: return "accessCertificate";
         case Kind::CapacityLimit: return "capacityLimit";
         case Kind::OpeningHours: return "openingHours";
+        case Kind::WorkContacts: return "workContacts";
         }
         return "unknown";
     }
@@ -130,7 +136,8 @@ namespace npi {
         Kind::StayHome,
         Kind::AccessCertificate,
         Kind::CapacityLimit,
-        Kind::OpeningHours };
+        Kind::OpeningHours,
+        Kind::WorkContacts };
 
     // Distinct region codes in "scope" members per file (a location's region membership is a 64-bit mask).
     constexpr int maxScopeCodes = 64;
