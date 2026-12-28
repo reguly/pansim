@@ -2,7 +2,7 @@
 
 ## Golden-output regression (`run_golden.sh`)
 
-Runs every scenario in `scenarios.tsv` with a fixed seed and compares the result with the references in `reference/<backend>/`:
+Runs every scenario in `scenarios.tsv` with a fixed seed (and `--workQuarantine site`, the behaviour at the time of the references) and compares the result with the references in `reference/<backend>/`:
 
 - stdout, byte for byte, after removing the profiling timer lines (`... seconds`), which change from run to run. Runs use `--diags 1`, so stdout also records every rule switching on and off.
 - the SHA-256 of the `--outAgentStat` JSON (12 MB per run, too large to store).
@@ -48,6 +48,8 @@ Through CTest (build with `-DENABLE_TESTING=ON`; `ctest -L npi` runs all of them
 | `missing_threshold2` | `closureRules.json` with `threshold2` removed from every rule, as in files written before that member existed. |
 | `inert_*` (7) | Typed rules that are active but have no effect (teleworking share 0, capacity share 1, masks multiplier 1, stay-home with no target or with every type allowed, certificate or closure on an unused type). Compared with the `norules` reference (fourth column of `scenarios.tsv`), ignoring the rules' own switch messages: the new movement code must change nothing when it has nothing to do. |
 
+The `.json.sha256` files in `reference/gpu` are older than the member `otherDeathTime` of `--outAgentStat` (December 2026) and need a card of the type `sm_89` to be written again; until then `npi_golden_gpu` can only confirm the stdout. The `reference/cpu` ones are up to date.
+
 Every scenario was checked to switch its rule on and off within the 30 weeks and to differ from `norules` (except `emptyrules`).
 
 Scenarios whose fourth column names another scenario are compared with that scenario's reference and are never updated themselves.
@@ -88,6 +90,10 @@ The CPU references were first produced by the unmodified `origin/main` binary at
 | `stayHome` `vaccinated: false`, vaccination on | never-vaccinated agents stay home; vaccinated agents go out |
 | `--testingProbabilities` with a school value only | no tests while nobody was diagnosed; after a first case all other members of the class are tested, nobody else |
 | `--immunizationOrder` / `--vaccinationGroupLevel`, one of the ten groups at a time | exactly the members of that group are vaccinated |
+| `--immunizationsPerWeek`, 15 weeks | first doses go on every day until the end, also when doses are planned for day 90 of the run |
+| `--quarantinePolicy` 2 and 3, one case at 14 kinds of place, with `--workQuarantine` `site` and `contacts` | who stays away: care homes, prisons, hospitals, wards, GPs, shops, shift work, ordinary and essential workplaces; a case among staff, residents or patients |
+| `--workContacts` and rule `workContacts`, sites of 5, 50 and 1,000 workers with 0 to 3 cases | the number of others in quarantine is K r per case within 3 standard errors; exactly the people the hash gives; also essential sites; shops only with `otherWorkplaces`; after the rule the options hold; `--workQuarantine site`: everybody |
+| `--staffReturnTests` 4,6,10, staff who live with a case, a PCR test that misses half of the infected | in care homes, hospitals and wards the healthy ones are back at work on day 6 of the quarantine, those found infected are not, missed ones are; GPs and ordinary workplaces: nobody returns early |
 | `--quarantinePolicy` 3 and 4, schools without classrooms in the file | level 3: two classes close; level 4: their whole school closes, others stay open |
 | `--quarantinePolicy` 4, cases in two classes on different days | one class closed: the other classes stay open; from the day after the second case the whole school is closed |
 | `--testingProbabilities` with a home value | the day after a test finds cases, the given share of the members of their households is tested, nobody else |

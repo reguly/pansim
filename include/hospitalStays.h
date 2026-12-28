@@ -1,8 +1,11 @@
 #pragma once
+#include <algorithm>
 #include <cmath>
+#include <limits>
 #include <string>
 #include <vector>
 
+#include "calendar.h"
 #include "customExceptions.h"
 #include "datatypes.h"
 #include "hospitalStaysFormat.h"
@@ -40,7 +43,7 @@ struct HospitalStays {
     }
 
     // Reads and checks the file. Stops with a message that names what is wrong.
-    static HospitalStays fromFormat(const parser::HospitalStays& f, const std::string& file, std::vector<double>& factorByDay) {
+    static HospitalStays fromFormat(const parser::HospitalStays& f, const std::string& file, std::vector<double>& factorByDay, const calendar::Run& run) {
         const std::string where = "--otherDiseaseRates file '" + file + "': ";
         HospitalStays t;
         if (f.ageFrom.empty() || f.ageFrom.size() > MAX_AGES || f.ageFrom[0] != 0) throw CustomErrors(where + "ageFrom needs 1 to 24 ages, the first one 0");
@@ -77,7 +80,25 @@ struct HospitalStays {
         }
         factorByDay.clear();
         int last = -1;
-        for (const auto& d : f.dateFactors) {
+        std::size_t dated = 0;
+        for (const auto& d : f.dateFactors) dated += !d.from.empty();
+        if (dated > 0) {
+            if (dated != f.dateFactors.size() || std::any_of(f.dateFactors.begin(), f.dateFactors.end(), [](const auto& d) { return d.fromDay != -1; }))
+                throw CustomErrors(where + "dateFactors have either a date for every factor (from) or a day of the run (fromDay)");
+            run.need(where + "dateFactors");
+            long previous = std::numeric_limits<long>::min();
+            for (const auto& d : f.dateFactors) {
+                const long date = calendar::parse(d.from, where + "dateFactors, from");
+                if (date <= previous || d.factor < 0.0) throw CustomErrors(where + "dateFactors need increasing dates and factors that are not negative");
+                previous = date;
+                const long day = run.day(date);
+                if (day <= 0) factorByDay.assign(1, d.factor);// already in force when the run starts
+                else if (day < static_cast<long>(run.days)) {
+                    factorByDay.resize(day, factorByDay.empty() ? 1.0 : factorByDay.back());
+                    factorByDay.push_back(d.factor);
+                }
+            }
+        } else for (const auto& d : f.dateFactors) {
             if (d.fromDay <= last || d.factor < 0.0) throw CustomErrors(where + "dateFactors need increasing fromDay and factors that are not negative");
             factorByDay.resize(d.fromDay, factorByDay.empty() ? 1.0 : factorByDay.back());
             factorByDay.push_back(d.factor);

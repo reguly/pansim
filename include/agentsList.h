@@ -46,6 +46,9 @@ public:
     thrust::device_vector<AgentStats> agentStats;
     thrust::device_vector<bool> quarantined;
     thrust::device_vector<bool> stayedHome;
+    // Staff let out of quarantine by tests (--staffReturnTests; otherwise empty): the quarantine of their home up to this
+    // time does not hold them any more. A later one, after a new case at home, does.
+    thrust::device_vector<unsigned> homeQuarantineLifted;
 
     thrust::device_vector<unsigned long> locationOffset;
     // longer, every agents' every locations, indexed by the offset

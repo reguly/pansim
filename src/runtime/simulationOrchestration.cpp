@@ -49,8 +49,12 @@ void Simulation<PositionType,
             const bool dies = RandomGenerator::randomReal(1.0) <
                 table.death[agentStat.hospitalStayKind][meta.getSex() ? 1 : 0][table.ageGroup(meta.getAge())];
             if (dies) {
-                agentStat.worstState = ppstate.die(false);
-                agentStat.worstStateTimestamp = timestamp;
+                const char dead = ppstate.die(false);
+                agentStat.otherDeathTimestamp = timestamp;
+                if (agentStat.infectedCount == 0) {// who has been infected keeps the worst state of the infection
+                    agentStat.worstState = dead;
+                    agentStat.worstStateTimestamp = timestamp;
+                }
             }
             if (thrust::get<3>(tup) == tracked)
                 printf("Agent %d %s at the end of hospital stay %d\n", tracked, dies ? "died" : "recovered", timestamp);
@@ -61,8 +65,8 @@ void Simulation<PositionType,
     const bool first = timestamp == 0;// hospitals do not start empty: everybody is a patient with the chance that they would be on an average day
     double factor = hospitalStaysFactorByDay[std::min<std::size_t>(simDay, hospitalStaysFactorByDay.size() - 1)];
     double scale = 1.0;// of the chance to be a patient at the start
-    if (simDay < totalHospitalizations.size()) {
-        const double target = double(totalHospitalizations[simDay]) * double(ppstates.size()) / hospitalStaysReferencePopulation;
+    if (simDay >= totalHospitalizationsFirstDay && simDay - totalHospitalizationsFirstDay < totalHospitalizations.size()) {
+        const double target = double(totalHospitalizations[simDay - totalHospitalizationsFirstDay]) * double(ppstates.size()) / hospitalStaysReferencePopulation;
         const auto patients = thrust::count_if(
             thrust::make_zip_iterator(thrust::make_tuple(ppstates.begin(), agentStats.begin())),
             thrust::make_zip_iterator(thrust::make_tuple(ppstates.end(), agentStats.end())),
@@ -324,7 +328,7 @@ void Simulation<PositionType,
         const std::string rates = result["otherDiseaseRates"].as<std::string>();
         if (!std::ifstream(rates).is_open()) throw CustomErrors("--otherDiseaseRates file '" + rates + "' not found (needed for --otherDisease 1; use --otherDisease 0 to leave these stays out)");
         const auto format = DECODE_JSON_FILE(rates, parser::HospitalStays);
-        hospitalStays = HospitalStays::fromFormat(format, rates, hospitalStaysFactorByDay);
+        hospitalStays = HospitalStays::fromFormat(format, rates, hospitalStaysFactorByDay, run);
         hospitalStaysReferencePopulation = format.referencePopulation;
     }
     std::string countStr = result["totalHospitalizations"].as<std::string>();
@@ -338,13 +342,32 @@ void Simulation<PositionType,
         return;
     }
     std::string buffer;
+    const std::string what = "--totalHospitalizations file '" + countStr + "'";
+    std::vector<calendar::Dated> dated;
 
     while (std::getline(t, buffer)) {
         if (buffer.length() == 0 || buffer.at(0) == '#') {
             continue;
         }
+        if (calendar::hasDates(buffer) || !dated.empty()) {
+            if (!totalHospitalizations.empty()) {
+                throw CustomErrors(what + ": a file has either a date for every number (YYYY-MM-DD:number) or none");
+            }
+            const auto line = calendar::parseDatedLine(buffer, what);
+            dated.insert(dated.end(), line.begin(), line.end());
+            continue;
+        }
         const auto days = splitStringInt(buffer, ',');
         totalHospitalizations.insert(totalHospitalizations.end(), days.begin(), days.end());
+    }
+    if (!dated.empty()) {
+        run.need(what);
+        calendar::checkSteps(dated, 1, what);
+        totalHospitalizationsFirstDay = static_cast<unsigned>(std::max(0L, run.day(dated.front().date)));
+        for (const auto& d : dated) {
+            if (d.number.find_first_not_of("0123456789") != std::string::npos) throw CustomErrors(what + ": '" + d.number + "' is not a whole number");
+            if (d.date >= run.start) totalHospitalizations.push_back(std::stoi(d.number));// the days before the start are over
+        }
     }
 }
 
@@ -369,10 +392,13 @@ Simulation<PositionType,
     TestingPolicy,
     ClosurePolicy>::Simulation(const cxxopts::ParseResult& result)
     : timeStep(result["deltat"].as<decltype(timeStep)>()),
-      lengthOfSimulationWeeks(result["weeks"].as<decltype(lengthOfSimulationWeeks)>()),
-      simTime(timeStep, 0, static_cast<Days>(result["startDay"].as<unsigned>()), result["startDate"].as<unsigned>()) {
+      run(calendar::Run::read(result["startDate"].as<std::string>(), result["startDay"].as<unsigned>(), result.count("startDay") != 0,
+          result["weeks"].as<unsigned>(), result.count("weeks") != 0, result["endDate"].as<std::string>())),
+      simTime(timeStep, 0, static_cast<Days>(run.startDay), run.startDate) {
     PROFILE_FUNCTION();
     outAgentStat = result["outAgentStat"].as<std::string>();
+    dateColumn = result["dateColumn"].as<unsigned>() != 0;
+    if (dateColumn && !run.dated) throw CustomErrors("--dateColumn needs the start of the run as a date (--startDate YYYY-MM-DD)");
     enableOtherDisease = result["otherDisease"].as<int>();
     infectiousnessMultiplier = splitStringFloat(result["infectiousnessMultiplier"].as<std::string>(), ',');
     diseaseProgressionScaling = splitStringFloat(result["diseaseProgressionScaling"].as<std::string>(), ',');
@@ -426,7 +452,7 @@ Simulation<PositionType,
     immunization->initializeArgs(result);
     agents->initializeArgs(result);
     BEGIN_PROFILING("DataProvider");
-    DataProvider data{ result };
+    DataProvider data{ result, run };
     END_PROFILING("DataProvider");
     try {
         std::string header = PPState_t::initTransitionMatrix(
@@ -553,7 +579,7 @@ Simulation<PositionType,
         }
         RandomGenerator::resize(agents->PPValues.size());
         statesHeader = header + "H\tT\tP1\tP2\tQ\tQT\tNQ\tMUT\tHOM\tVAC\tNI\tINF\tREINF\tBSTR\tIMM\tHCI\tHCE\tINFV\tINFH\tVNI";
-        std::cout << statesHeader << '\n';
+        std::cout << statesHeader << (dateColumn ? "\tDATE" : "") << '\n';
         auto locTypes = data.acquireLocationTypes();
         homeType = locTypes.home;
         ClosurePolicy<Simulation>::init(locTypes, data.acquireClosureRules(), statesHeader);
@@ -791,7 +817,9 @@ std::vector<unsigned> Simulation<PositionType,
     });
     stats.push_back(vaccNotInf);
     if (print) {
-        std::cout << vaccNotInf << '\n';
+        std::cout << vaccNotInf;
+        if (dateColumn) std::cout << '\t' << calendar::text(run.start + timestamp / simTime.getStepsPerDay());
+        std::cout << '\n';
     }
 
     return stats;
@@ -975,7 +1003,7 @@ void Simulation<PositionType, TypeOfLocation, PPState, AgentMeta, MovementPolicy
         return;
     }
     PROFILE_FUNCTION();
-    const unsigned endStep = lengthOfSimulationWeeks * 7 * simTime.getStepsPerDay();
+    const unsigned endStep = run.days * simTime.getStepsPerDay();
     while (simTime.getTimestamp() < endStep) {
         if (simTime.isMidnight()) {
             BEGIN_PROFILING("midnight")

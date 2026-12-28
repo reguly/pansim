@@ -24,7 +24,8 @@ namespace parser {
         };
         struct DateFactor : public jsond::JSONDecodable<DateFactor> {
             BEGIN_MEMBER_DECLARATIONS();
-            DECODABLE_MEMBER(int, fromDay);
+            DECODABLE_OPTIONAL_MEMBER(int, fromDay, -1);// day of the run
+            DECODABLE_OPTIONAL_MEMBER(std::string, from, "");// or a date
             DECODABLE_MEMBER(double, factor);
             END_MEMBER_DECLARATIONS();
         };

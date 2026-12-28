@@ -1,4 +1,5 @@
 #pragma once
+#include "calendar.h"
 #include "closuresFormat.h"
 #include <string>
 
@@ -20,4 +21,7 @@ namespace parser {
 
     // Same as readClosureRulesFile, for JSON text; sourceName is used in messages.
     ClosureRules readClosureRulesString(const std::string& json, const std::string& sourceName);
+
+    // Turns the dates of dateRange triggers into days of the run. An error if the start of the run is not a date.
+    void resolveDates(ClosureRules& rules, const calendar::Run& run, const std::string& sourceName);
 }// namespace parser

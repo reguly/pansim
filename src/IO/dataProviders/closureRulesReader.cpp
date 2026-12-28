@@ -256,7 +256,21 @@ namespace {
         const Value& t = *v;
         std::string type = typedString(t, "type", ctx, true);
         npi::TriggerSpec trig;
-        if (type == "dateRange") {
+        if (type == "dateRange" && (findMember(t, "from") != nullptr || findMember(t, "to") != nullptr)) {
+            if (findMember(t, "startDay") != nullptr || findMember(t, "durationDays") != nullptr)
+                throw CustomErrors(ctx.where("trigger") + ": give either from/to (dates) or startDay/durationDays (days of the run), not both");
+            checkMembers(t, { "type", "from", "to" }, ctx, "trigger");
+            trig.type = npi::TriggerType::AfterDays;
+            trig.dated = true;
+            trig.from = calendar::parse(typedString(t, "from", ctx, true), ctx.where("trigger") + ", 'from'");
+            trig.noEnd = findMember(t, "to") == nullptr;
+            if (!trig.noEnd) {
+                trig.to = calendar::parse(typedString(t, "to", ctx, true), ctx.where("trigger") + ", 'to'");
+                if (trig.to < trig.from) throw CustomErrors(ctx.where("trigger") + ": 'to' is before 'from'");
+            }
+            trig.closeAfter = -1;
+            trig.openAfter = 1;
+        } else if (type == "dateRange") {
             checkMembers(t, { "type", "startDay", "durationDays" }, ctx, "trigger");
             trig.type = npi::TriggerType::AfterDays;
             trig.threshold = static_cast<double>(typedInteger(t, "startDay", ctx, true));
@@ -273,6 +287,7 @@ namespace {
             trig.threshold2 = 0.0;
             trig.closeAfter = -1;
             trig.openAfter = 2147483647;
+            trig.always = true;
         } else if (type == "hospitalizedFraction" || type == "newDeadFraction") {
             checkMembers(t, { "type", "on", "onAfterDays", "off", "offAfterDays" }, ctx, "trigger");
             trig.type = type == "hospitalizedFraction" ? npi::TriggerType::HospitalizedFraction : npi::TriggerType::NewDeadFraction;
@@ -466,6 +481,16 @@ namespace {
             if (spec.closedFrom == spec.closedUntil) throw CustomErrors(ctx.where("closedUntil") + ": must differ from 'closedFrom'");
             spec.includeEssential = typedBool(obj, "includeEssential", ctx, false);
             break;
+        case npi::Kind::WorkContacts: {
+            allow({ "contactsPerCase", "tracedShare", "days", "otherWorkplaces" });
+            spec.contactsPerCase = inRange(typedNumber(obj, "contactsPerCase", ctx, true), 0.0, 1e6, false, ctx, "contactsPerCase");
+            spec.tracedShare = inRange(typedNumber(obj, "tracedShare", ctx, false, 1.0), 0.0, 1.0, false, ctx, "tracedShare");
+            const long long days = typedInteger(obj, "days", ctx, false, 10);
+            inRange(static_cast<double>(days), 1, 365, false, ctx, "days");
+            spec.contactDays = static_cast<unsigned>(days);
+            spec.otherWorkplaces = typedBool(obj, "otherWorkplaces", ctx, false);
+            break;
+        }
         case npi::Kind::TestingProbabilities: {
             const char* fields[] = { "random", "home", "work", "school", "hospital", "nursingHome" };
             allow({ "random", "home", "work", "school", "hospital", "nursingHome", "revertOnEnd" });
@@ -479,6 +504,18 @@ namespace {
 
     // Checks that need the whole file.
     void checkRuleSet(const parser::ClosureRules& rules, const std::string& source) {
+        // Days of the run and dates cannot be mixed in one file.
+        int dayIdx = -1, dateIdx = -1;
+        for (std::size_t i = 0; i < rules.rules.size(); i++) {
+            const npi::InterventionSpec& r = rules.rules[i];
+            if (r.trigger.type != npi::TriggerType::AfterDays || r.trigger.always) continue;
+            int& first = r.trigger.dated ? dateIdx : dayIdx;
+            if (first < 0) first = static_cast<int>(i);
+        }
+        if (dayIdx >= 0 && dateIdx >= 0)
+            throw CustomErrors("closure rules file '" + source + "': rule #" + std::to_string(dayIdx) + " ('" + rules.rules[dayIdx].name
+                               + "') counts days of the run and rule #" + std::to_string(dateIdx) + " ('" + rules.rules[dateIdx].name
+                               + "') has dates; write all rules of a file in the same way (tools/days_to_dates.py converts)");
         // A kind is driven either by legacy rules (edge-triggered, as before) or by typed rules (recomputed from all
         // active typed rules every midnight), never by both.
         for (npi::Kind k : npi::allKinds) {
@@ -522,7 +559,7 @@ namespace {
         // date-range rules of such a kind overlap, since that is rarely intended.
         for (std::size_t i = 0; i < rules.rules.size(); i++) {
             const npi::InterventionSpec& a = rules.rules[i];
-            if (a.legacy || (a.kind != npi::Kind::Curfew && a.kind != npi::Kind::TestingProbabilities)) continue;
+            if (a.legacy || (a.kind != npi::Kind::Curfew && a.kind != npi::Kind::TestingProbabilities && a.kind != npi::Kind::WorkContacts)) continue;
             for (std::size_t j = i + 1; j < rules.rules.size(); j++) {
                 const npi::InterventionSpec& b = rules.rules[j];
                 if (b.legacy || b.kind != a.kind) continue;
@@ -585,6 +622,18 @@ namespace parser {
             std::cerr << "Warning: " << missingThreshold2 << " rule(s) in closure rules file '" << sourceName
                       << "' have no 'threshold2'; using 0\n";
         return result;
+    }
+
+    void resolveDates(ClosureRules& rules, const calendar::Run& run, const std::string& sourceName) {
+        for (npi::InterventionSpec& r : rules.rules) {
+            npi::TriggerSpec& t = r.trigger;
+            if (!t.dated) continue;
+            run.need("closure rules file '" + sourceName + "'");
+            // May be negative: a rule that began before the run is in force from day 0 for the rest of its time.
+            t.threshold = static_cast<double>(run.day(t.from));
+            t.threshold2 = t.threshold;
+            t.openAfter = t.noEnd ? 2147483647 : static_cast<int>(t.to - t.from + 1);
+        }
     }
 
     ClosureRules readClosureRulesFile(const std::string& fileName) {

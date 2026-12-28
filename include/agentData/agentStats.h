@@ -17,6 +17,7 @@ public:
     unsigned symptomOnsetTimestamp = std::numeric_limits<unsigned>::max();
     unsigned worstStateTimestamp = 0;
     unsigned worstStateEndTimestamp = 0;
+    unsigned otherDeathTimestamp = std::numeric_limits<unsigned>::max();// death from a cause other than COVID, max: none
     unsigned diagnosedTimestamp = 0;
     unsigned quarantinedTimestamp = 0;
     unsigned quarantinedUntilTimestamp = 0;

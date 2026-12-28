@@ -7,6 +7,7 @@
 #include <vector>
 #include <string>
 #include <sstream>
+#include "calendar.h"
 
 std::string separator();
 
@@ -33,6 +34,17 @@ std::vector<float> splitStringFloat(std::string probsString, char sep);
 std::vector<int> splitStringInt(std::string probsString, char sep);
 std::vector<std::string> splitStringString(std::string header, char sep);
 std::vector<float> readWeeklyRatesFile(const std::string& path);
+// Doses per week with the date of each week's first day (YYYY-MM-DD:number,...)
+struct DatedWeeks {
+    long first = 0;// days since 1 January 1970
+    std::vector<float> perWeek;
+};
+// Line of the first round, or of each round, of a vaccination file; true if the file has dates
+bool weeklyFileHasDates(const std::string& path);
+DatedWeeks parseDatedWeeks(const std::string& line, const std::string& what);
+// Weeks without doses before the start of the run are left out; doses before the start are an error. Returns the day of the run of the first week.
+unsigned weeksFromStart(DatedWeeks& weeks, const calendar::Run& run, const std::string& what);
+void readDatedBoosterFile(const std::string& path, std::vector<DatedWeeks>& rounds, std::vector<std::vector<float>>& boosterAgePercent);
 void readBoosterScheduleFile(const std::string& path,
     unsigned boosterRounds,
     std::vector<std::vector<float>>& boosterPerWeek,

@@ -1,4 +1,5 @@
 #pragma once
+#include "calendar.h"
 #include "locationList.h"
 #include "util.h"
 #include "timeHandler.h"
@@ -17,6 +18,8 @@ private:
     double c0_offset, trunc;
     std::vector<int> d_offset;
     int d_peak_offset;
+    bool seasonByDate = false;
+    calendar::Season season;
     bool flagInfectionAtLocations = false;
     bool traceInfections = false;
     std::string dumpDirectory = "";
@@ -129,6 +132,19 @@ public:
             ("c0",
             "seasonality c0 value ",
             cxxopts::value<double>()->default_value("3.08"))
+            ("seasonality",
+            "legacy: the old curve with its special cases for days 251-449 and after day 600 of the run (--d_offset, --d_peak_offset, --trunc, --c0); "
+            "date: depends on the date only (--seasonPeak, --seasonStrength, --seasonLowest, all three needed)",
+            cxxopts::value<std::string>()->default_value("legacy"))
+            ("seasonPeak",
+            "--seasonality date: day of the year with the highest transmission, MM-DD",
+            cxxopts::value<std::string>()->default_value(""))
+            ("seasonStrength",
+            "--seasonality date: relative fall from the peak to half a year away (0: no season), before --seasonLowest applies",
+            cxxopts::value<double>()->default_value("0"))
+            ("seasonLowest",
+            "--seasonality date: lowest value of the factor",
+            cxxopts::value<double>()->default_value("0"))
             ("sheddingShape",
             "Gamma shape of a per-infection shedding multiplier with mean 1 (CV^2 = 1/shape). <=0 disables it",
             cxxopts::value<double>()->default_value("0.3"))
@@ -174,6 +190,21 @@ protected:
         d_peak_offset = result["d_peak_offset"].as<int>();
         c0_offset = result["c0"].as<double>();
         trunc = result["trunc"].as<double>();
+        const std::string mode = result["seasonality"].as<std::string>();
+        const auto given = result.count("seasonPeak") + result.count("seasonStrength") + result.count("seasonLowest");
+        if (mode == "date") {
+            if (result.count("seasonPeak") == 0 || result.count("seasonStrength") == 0 || result.count("seasonLowest") == 0)
+                throw CustomErrors("--seasonality date needs --seasonPeak, --seasonStrength and --seasonLowest");
+            for (const char* old : { "d_offset", "d_peak_offset", "trunc", "c0" })
+                if (result.count(old) != 0) throw CustomErrors(std::string("--") + old + " belongs to --seasonality legacy");
+            static_cast<SimulationType*>(this)->run.need("--seasonality date");
+            season = calendar::Season::read(result["seasonPeak"].as<std::string>(), result["seasonStrength"].as<double>(), result["seasonLowest"].as<double>());
+            seasonByDate = true;
+        } else if (mode != "legacy") {
+            throw CustomErrors("--seasonality must be legacy or date");
+        } else if (given != 0) {
+            throw CustomErrors("--seasonPeak, --seasonStrength and --seasonLowest need --seasonality date");
+        }
         sheddingShape = result["sheddingShape"].as<double>();
         traitShape = result["traitShape"].as<double>();
         traitDist = result["traitDist"].as<std::string>();
@@ -397,7 +428,8 @@ public:
         out << "agent\tinfector\tlocation\tlocType\ttimestamp\tvariant\tvariantMask\tshed\tdiagnosed\t"
                "hospitalized\tinfectedCount\tworstState\toccupancy\tinfectiousPresent\tinfectorShed\tinfectorTimestamp\t"
                "symptomOnset\tquarantinedFrom\tquarantinedUntil\tinfectorState\tbreakthroughInfMult\t"
-               "age\tsex\tpreCond\tworstStateTimestamp\tworstStateEndTimestamp\trecoveredTimestamp\n";
+               "age\tsex\tpreCond\tworstStateTimestamp\tworstStateEndTimestamp\trecoveredTimestamp\t"
+               "otherDeathTimestamp\n";
         const unsigned unknownTime = std::numeric_limits<unsigned>::max();
         for (unsigned agent = 0; agent < stats.size(); ++agent) {
             const AgentStats& stat = stats[agent];
@@ -416,7 +448,9 @@ public:
                 << static_cast<int>(stat.infectorState) << '\t' << stat.breakthroughInfMultiplier << '\t'
                 << static_cast<unsigned>(m.getAge()) << '\t' << (m.getSex() ? 'M' : 'F') << '\t'
                 << static_cast<unsigned>(m.getPrecondIdx()) << '\t' << stat.worstStateTimestamp << '\t'
-                << stat.worstStateEndTimestamp << '\t' << stat.recoveredTimestamp << '\n';
+                << stat.worstStateEndTimestamp << '\t' << stat.recoveredTimestamp << '\t';
+            if (stat.otherDeathTimestamp == unknownTime) out << "none\n";
+            else out << stat.otherDeathTimestamp << '\n';
         }
     }
 
@@ -733,40 +767,9 @@ public:
     }
 
     double seasonalityMultiplier(Timehandler& simTime) {
-        unsigned simDay = simTime.getTimestamp()/simTime.getStepsPerDay();
-        //if (simDay<100) return 1.0;
-        int d = simTime.getStartDate() + simDay; //267 sept 23
-        //int d_peak = 30; //assuming origin = feb 1
-        //int d_peak = 45; //assuming origin = feb 15
-        // int d_peak = 59; //assuming origin = marc 1
-        // int d_peak = 59+21+6; //assuming origin = mar 27
-        int d_peak = 59+22; //assuming origin = mar 22
-        d += 6; //offset by 6 //10 better?
-
-        // int d_peak = 90;
-        double c0 = 3.08; //0.8;
-        double trunc_val = 0.5;
-
-        if (simDay > 250 && simDay < 450) {
-            if (!d_offset.empty()) d += d_offset[0];
-            d_peak += d_peak_offset;
-            c0 = c0_offset;
-        } else if (simDay > 600) {
-            trunc_val = trunc;
-            if (d_offset.size() > 1)
-                d += d_offset[1];
-        }
-        int d_mod = d % 366;
-        if (d_mod > 366 / 2)
-            d_mod = 366 - d_mod;
-        double normed_value = 
-            (0.5 * c0 * cos (2.0 * M_PI * (double)(d_mod - d_peak)/366.0) + (1.0 - 0.5 * c0))/
-            (0.5 * c0 * cos (2.0 * M_PI * (double)(d_peak - d_peak)/366.0) + (1.0 - 0.5 * c0));
-        double calc_val = std::min(std::max(normed_value, trunc_val), 1.0);
-        if (d_mod < d_peak)
-            return 1.0;
-        else
-            return calc_val;
+        const unsigned simDay = simTime.getTimestamp()/simTime.getStepsPerDay();
+        if (seasonByDate) return season.factor(static_cast<SimulationType*>(this)->run.start + simDay);
+        return calendar::legacySeason(simTime.getStartDate(), simDay, d_offset, d_peak_offset, c0_offset, trunc);
     }
 
 

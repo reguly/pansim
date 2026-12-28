@@ -125,6 +125,7 @@ public:
         unsigned schoolAgeLimit = 99;
         double reduceMovement = 0.0;
         int testingRule = -1;// index into typedRules, -1: not set by a typed rule
+        int workContactsRule = -1;// the same
     };
     TypedState appliedTyped;
     std::vector<char> appliedActive;// activity of each typed rule when the location and movement states were last built
@@ -963,6 +964,7 @@ public:
                 anyTesting = true;
                 testingRule = static_cast<int>(i);
                 break;
+            case npi::Kind::WorkContacts: next.workContactsRule = static_cast<int>(i); break;// the last one listed
             default: break;
             }
         }
@@ -989,6 +991,16 @@ public:
             unsigned homeType = realThis->homeType;
             if (appliedTyped.reduceMovement > 0.0) agentTypes.unsetStayHome(appliedTyped.reduceMovement, homeType);
             if (next.reduceMovement > 0.0) agentTypes.setStayHome(next.reduceMovement, homeType);
+        }
+        if (next.workContactsRule != appliedTyped.workContactsRule) {
+            npi::WorkContacts w;
+            if (next.workContactsRule >= 0) {
+                const npi::InterventionSpec& s = typedRules[next.workContactsRule].spec;
+                w.perCase = static_cast<float>(s.contactsPerCase * s.tracedShare);
+                w.days = s.contactDays;
+                w.everywhere = s.otherWorkplaces;
+            }
+            realThis->setWorkContacts(next.workContactsRule >= 0 ? &w : nullptr);
         }
         if (next.testingRule != appliedTyped.testingRule) {
             if (next.testingRule >= 0)

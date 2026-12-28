@@ -161,11 +161,12 @@ void DataProvider::randomStates() {
     }
 }
 
-DataProvider::DataProvider(const cxxopts::ParseResult& result) {
+DataProvider::DataProvider(const cxxopts::ParseResult& result, const calendar::Run& run) {
     //    PROFILE_FUNCTION();
     readParameters(result["parameters"].as<std::string>());
     readProgressionMatrices(result["progression"].as<std::string>());
     readClosureRules(result["closures"].as<std::string>());
+    parser::resolveDates(rules, run, result["closures"].as<std::string>());
     int numberOfAgents = result["numagents"].as<int>();
     int numberOfLocations = result["numlocs"].as<int>();
     if ((numberOfAgents != -1) || (numberOfLocations != -1) || result["randomStates"].as<bool>()) {

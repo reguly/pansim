@@ -32,6 +32,14 @@ target_include_directories(npiReaderTests PRIVATE
 add_test(NAME npi_reader COMMAND npiReaderTests)
 set_tests_properties(npi_reader PROPERTIES LABELS "npi")
 
+# Calendar dates in the inputs (plain C++, header only).
+add_executable(calendarTests ${CMAKE_CURRENT_SOURCE_DIR}/dates/calendarTests.cpp)
+target_include_directories(calendarTests PRIVATE ${PROJECT_SOURCE_DIR}/include/tools)
+add_test(NAME dates_unit COMMAND calendarTests)
+add_test(NAME dates_equal_days
+    COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/dates/run_dates.py $<TARGET_FILE:${MAIN_BINARY}>)
+set_tests_properties(dates_unit dates_equal_days PROPERTIES LABELS "dates")
+
 # Input-validation unit & CLI tests (plain C++, no GoogleTest needed; GATV port notes).
 add_executable(inputValidationTests
     ${CMAKE_CURRENT_SOURCE_DIR}/input_validation/inputValidationTests.cpp

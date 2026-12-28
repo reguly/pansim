@@ -103,15 +103,15 @@ public:
     Immunization(Simulation* s) { this->sim = s; }
     static void addProgramParameters(cxxopts::Options& options) {
         options.add_options()("immunizationStart",
-            "number of days into simulation when immunization starts",
-            cxxopts::value<unsigned>()->default_value(std::to_string(unsigned(96))))
+            "first day of immunization: days into the simulation, or a date YYYY-MM-DD. Not needed if the file of --immunizationsPerWeek has dates",
+            cxxopts::value<std::string>()->default_value(std::to_string(unsigned(96))))
             ("boosterStart",
-            "number of days into simulation when booster immunizations starts",
+            "first day of each booster round, comma separated: days into the simulation, or dates YYYY-MM-DD. Not needed if the file of --boostersPerWeek has dates",
             cxxopts::value<std::string>()->default_value("315"))("immunizationsPerWeek",
-            "number of immunizations per week - number or file with comma separated values for each week",
+            "number of immunizations per week - number or file with comma separated values for each week, all with the date of the first day of the week (YYYY-MM-DD:number) or none",
             cxxopts::value<std::string>()->default_value("inputConfigFiles/vaccPerWeek.txt"))
             ("boostersPerWeek",
-            "number of boosters per week - number or file with comma separated values for each week",
+            "number of boosters per week - number or file with comma separated values for each week, all with the date of the first day of the week (YYYY-MM-DD:number) or none",
             cxxopts::value<std::string>()->default_value("inputConfigFiles/boosterPerWeek.txt"))
             ("immunizationOrder",
             "Order of immunization (starting at 1, 0 to skip) for agents in different categories health workers, nursery home "
@@ -389,7 +389,7 @@ public:
                         if ((thrust::get<0>(tup) == currentCategoryLocal || currentCategoryLocal==numberOfCategoriesLocal) &&
                             thrust::get<1>(tup).immunizationCount == 0
                             && thrust::get<2>(tup).getWBState() == states::WBStates::W
-                            && ((timestamp < (24 * 60 / timeStep) * 3 * 30 && thrust::get<1>(tup).diagnosedTimestamp == 0)
+                            && (thrust::get<1>(tup).diagnosedTimestamp == 0// never diagnosed
                                 || (timestamp >= (24 * 60 / timeStep) * 3 * 30
                                     && thrust::get<1>(tup).diagnosedTimestamp < timestamp - (24 * 60 / timeStep) * 3 * 30))) {
                             return true;
@@ -420,7 +420,7 @@ public:
                     if (thrust::get<0>(tup) == currentCategoryLocal &&// TODO how many days since diagnosis?
                         thrust::get<1>(tup).immunizationCount == 0
                         && thrust::get<2>(tup).getWBState() == states::WBStates::W
-                        && ((timestamp < (24 * 60 / timeStep) * 3 * 30 && thrust::get<1>(tup).diagnosedTimestamp == 0)
+                        && (thrust::get<1>(tup).diagnosedTimestamp == 0// never diagnosed
                             || (timestamp >= (24 * 60 / timeStep) * 3 * 30
                                 && thrust::get<1>(tup).diagnosedTimestamp < timestamp - (24 * 60 / timeStep) * 3 * 30))) {
                         if (prob == 1.0f || RandomGenerator::randomUnit() < prob) {

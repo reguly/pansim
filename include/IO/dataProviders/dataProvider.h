@@ -5,6 +5,7 @@
 #include "locationTypesFormat.h"
 #include "parametersFormat.h"
 #include "progressionConfigFormat.h"
+#include "calendar.h"
 #include "closuresFormat.h"
 #include "progressionMatrixFormat.h"
 #include "configRandomFormat.h"
@@ -77,7 +78,7 @@ class DataProvider {
     void randomStates();
 
 public:
-    explicit DataProvider(const cxxopts::ParseResult& result);
+    DataProvider(const cxxopts::ParseResult& result, const calendar::Run& run);
 
     [[nodiscard]] population::Agents& acquireAgents();
     [[nodiscard]] parser::AgentTypes& acquireAgentTypes();

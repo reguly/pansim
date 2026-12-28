@@ -219,6 +219,14 @@ namespace {
         CHECK(tw.kind == npi::Kind::Teleworking && tw.share == 0.3 && !tw.includeEssential);
         CHECK(one(typed("teleworking", "\"share\": 0.3, \"includeEssential\": true")).includeEssential);
 
+        auto wc = one(typed("workContacts", "\"contactsPerCase\": 4.5"));
+        CHECK(wc.kind == npi::Kind::WorkContacts && wc.contactsPerCase == 4.5 && wc.tracedShare == 1.0 && wc.contactDays == 10 && !wc.otherWorkplaces);
+        auto wc2 = one(typed("workContacts", "\"contactsPerCase\": 5, \"tracedShare\": 0.6, \"days\": 7, \"otherWorkplaces\": true"));
+        CHECK(wc2.tracedShare == 0.6 && wc2.contactDays == 7 && wc2.otherWorkplaces);
+        CHECK_THROWS(one(typed("workContacts", "\"days\": 7")), "'contactsPerCase'", "missing");
+        CHECK_THROWS(one(typed("workContacts", "\"contactsPerCase\": 5, \"tracedShare\": 1.2")), "'tracedShare'", "outside");
+        CHECK_THROWS(one(typed("workContacts", "\"contactsPerCase\": 5, \"days\": 0")), "'days'", "outside");
+
         auto sh = one(typed("stayHome", "\"target\": {\"ageMin\": 65}, \"allowLocationTypes\": [12, 14]"));
         CHECK(sh.kind == npi::Kind::StayHome && sh.targetAgeMin == 65 && sh.targetAgeMax == 255);
         CHECK((sh.allowLocationTypes == std::vector<int>{ 12, 14 }));

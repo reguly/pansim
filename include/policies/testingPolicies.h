@@ -54,7 +54,50 @@ namespace DetailedTestingOps {
         unsigned testingDelay;
         unsigned quarantineLength;
         bool usePCR;
+        unsigned staffTestDays[3];// --staffReturnTests, 0: no such test
+        uint64_t staffTypes;      // bit = type of the places whose staff may return
+        unsigned* homeQuarantineLiftedPtr;
     };
+
+    // Tests of staff of care homes, hospitals and wards who are in quarantine as contacts (--staffReturnTests). On the first two days
+    // given they are tested, and with two negative results they go back to work the same day; on the third day, if given, they
+    // are tested whether they went back or not. The result comes from the accuracy of a PCR test in their present state.
+    // Returns whether the agent was tested.
+    template<typename PPState, typename LocationType>
+#if THRUST_DEVICE_SYSTEM == THRUST_DEVICE_SYSTEM_CUDA
+    __device__
+#endif
+        bool
+        staffReturnTest(unsigned i, TestingArguments<PPState, LocationType>& a) {
+        AgentStats& stat = a.agentStatsPtr[i];
+        if (stat.quarantinedUntilTimestamp == 0 || a.diagnosedPtr[i] || a.agentStatesPtr[i].getWBState() == states::WBStates::D) return false;
+        // Only contacts: not in quarantine for a disease of their own
+        if (stat.diagnosedTimestamp > 0 && stat.diagnosedTimestamp >= stat.quarantinedTimestamp) return false;
+        const unsigned stepsPerDay = 24 * 60 / a.timeStep;
+        const unsigned day = a.timestamp / stepsPerDay - stat.quarantinedTimestamp / stepsPerDay;
+        if (day == 0 || (day != a.staffTestDays[0] && day != a.staffTestDays[1] && day != a.staffTestDays[2])) return false;
+        const bool inQuarantine = stat.quarantinedUntilTimestamp > a.timestamp;
+        if (!inQuarantine && day != a.staffTestDays[2]) return false;
+        const RealMovementOps::PlaceOfRole workplace{
+            a.workType, a.locationOffsetPtr, a.possibleLocationsPtr, a.possibleTypesPtr, a.homeType, a.schoolType, a.workType };
+        const unsigned work = workplace(i);
+        if (work == std::numeric_limits<unsigned>::max() || a.locationTypePtr[work] >= 64 || !((a.staffTypes >> a.locationTypePtr[work]) & 1u)) return false;
+
+        a.lastTestPtr[i] = a.timestamp;
+        if (a.agentStatesPtr[i].isInfected() && a.agentStatesPtr[i].getAccuracyPCR() > RandomGenerator::randomReal(1.0)) {
+            a.diagnosedPtr[i] = true;
+            stat.diagnosedTimestamp = a.timestamp;
+        } else if (inQuarantine && day == a.staffTestDays[1]) {
+            // The second negative result: whoever was positive on the first day is diagnosed and does not get here
+            stat.daysInQuarantine -= MIN(stat.daysInQuarantine, (stat.quarantinedUntilTimestamp - a.timestamp) / stepsPerDay);
+            stat.quarantinedUntilTimestamp = a.timestamp;// quarantined will be cleared by the next movement step
+            RealMovementOps::PlaceOfRole homeOf = workplace;
+            homeOf.role = a.homeType;
+            const unsigned home = homeOf(i);
+            if (home != std::numeric_limits<unsigned>::max()) a.homeQuarantineLiftedPtr[i] = a.locationQuarantineUntilPtr[home];
+        }
+        return true;
+    }
 
     template<typename PPState, typename LocationType>
 #if THRUST_DEVICE_SYSTEM == THRUST_DEVICE_SYSTEM_CUDA
@@ -162,6 +205,7 @@ namespace DetailedTestingOps {
 #endif
         void
         doTesting(unsigned i, TestingArguments<PPState, LocationType>& a) {
+        if (a.staffTestDays[0] > 0 && staffReturnTest(i, a)) return;
         // if recently tested, don't test again
         if (a.timestamp > a.testingDelay * 24 * 60 / a.timeStep && a.lastTestPtr[i] != std::numeric_limits<unsigned>::max()
             && a.lastTestPtr[i] > a.timestamp - a.testingDelay * 24 * 60 / a.timeStep)
@@ -313,6 +357,8 @@ class DetailedTesting {
     double testingRandomHospital = 0.2;
     double testingNurseryHome = 0.3;
     unsigned testingDelay = 5;
+    unsigned staffTestDays[3] = { 0, 0, 0 };
+    unsigned covidHospitalType = 0;
     bool usePCR = true;
 
 public:
@@ -325,7 +371,10 @@ public:
             "Minimum number of days between taking tests",
             cxxopts::value<unsigned>()->default_value(std::to_string(unsigned(5))))("testingMethod",
             "default method for testing. Can be PCR (default) on antigen. Accuracies are provided in progression json input",
-            cxxopts::value<std::string>()->default_value("PCR"));
+            cxxopts::value<std::string>()->default_value("PCR"))("staffReturnTests",
+            "Staff of care homes, hospitals and wards in quarantine as contacts are tested on these days and go back to work after the "
+            "second negative result; a third day is one more test after that (e.g. 4,6,10). Empty: nobody returns early",
+            cxxopts::value<std::string>()->default_value(""));
     }
     void updateTestingProbs(const std::string& probsString) {
         std::vector<double> params = splitStringDouble(probsString, ',');
@@ -340,6 +389,19 @@ public:
     }
 
     void initializeArgs(const cxxopts::ParseResult& result) {
+        const std::string staffTests = result["staffReturnTests"].as<std::string>();
+        if (!staffTests.empty()) {
+            const std::vector<double> days = splitStringDouble(staffTests, ',');
+            bool ok = days.size() == 2 || days.size() == 3;
+            for (std::size_t k = 0; ok && k < days.size(); k++) {
+                ok = days[k] >= 1.0 && days[k] <= 365.0 && days[k] == std::floor(days[k]) && (k == 0 || days[k] > days[k - 1]);
+                if (ok) staffTestDays[k] = static_cast<unsigned>(days[k]);
+            }
+            if (!ok) throw CustomErrors("--staffReturnTests must be two or three increasing days, for example 4,6,10");
+            try {
+                covidHospitalType = result["covidHospitalType"].as<unsigned>();
+            } catch (const std::exception&) {}
+        }
         testingDelay = result["testingRepeatDelay"].as<unsigned>();
         std::string probsString = result["testingProbabilities"].as<std::string>();
         updateTestingProbs(probsString);
@@ -409,6 +471,16 @@ public:
         a.quarantineLength = quarantineLength;
         a.testingNurseryHome = testingNurseryHome;
         a.usePCR = usePCR;
+        for (unsigned k = 0; k < 3; k++) a.staffTestDays[k] = staffTestDays[k];
+        a.staffTypes = 0;
+        a.homeQuarantineLiftedPtr = nullptr;
+        if (staffTestDays[0] > 0) {
+            if (realThis->agents->homeQuarantineLifted.size() == 0) realThis->agents->homeQuarantineLifted.resize(numberOfAgents, 0u);
+            a.homeQuarantineLiftedPtr = thrust::raw_pointer_cast(realThis->agents->homeQuarantineLifted.data());
+            a.staffTypes = uint64_t(1) << nurseryhome | uint64_t(1) << hospital;
+            if (covidHospitalType > 0) a.staffTypes |= uint64_t(1) << covidHospitalType;
+            for (unsigned k = 0; k < realThis->hospitalStays.kinds; k++) a.staffTypes |= uint64_t(1) << realThis->hospitalStays.locationType[k];
+        }
 
 
         // agent data

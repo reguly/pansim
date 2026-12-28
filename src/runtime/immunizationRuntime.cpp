@@ -1,6 +1,9 @@
 #include "immunization.h"
 
 #include "simulation.h"
+#include "calendar.h"
+#include <cctype>
+#include <fstream>
 #include "configTypes.h"
 
 namespace {
@@ -28,6 +31,28 @@ void parseBoosterScheduleConfig(
     readBoosterScheduleFile(input, boosterRounds, boosterPerWeek, boosterAgePercent);
 }
 
+// First days given as days of the run or as dates, all in the same way
+std::vector<long> parseStarts(const std::string& text, const calendar::Run& run, const std::string& option) {
+    std::vector<long> out;
+    bool dates = false;
+    for (std::size_t i = 1; i < text.size(); i++) dates = dates || (text[i] == '-' && std::isdigit(static_cast<unsigned char>(text[i - 1])));
+    if (!dates) {
+        for (int day : splitStringInt(text, ',')) out.push_back(day);
+        if (out.empty() && !text.empty()) throw CustomErrors(option + ": expected days of the run or dates YYYY-MM-DD, got '" + text + "'");
+        return out;
+    }
+    run.need(option);
+    for (const std::string& part : calendar::split(text, ',')) out.push_back(run.day(calendar::parse(part, option)));
+    return out;
+}
+
+void requireNotBefore(long day, bool anyDoses, const calendar::Run& run, const std::string& option) {
+    if (day < 0 && anyDoses) {
+        throw CustomErrors(option + " " + calendar::text(run.start + day) + " is before the run starts on " + calendar::text(run.start)
+            + ". PanSim cannot give doses before the start; start the run earlier or vaccinate from its first day");
+    }
+}
+
 void validateVaccinationOrder(const std::vector<int>& vaccinationOrder) {
     if (vaccinationOrder.size() != numberOfCategories) {
         throw CustomErrors("immunizationOrder mush have exactly " + std::to_string(numberOfCategories) + " values");
@@ -43,15 +68,59 @@ void validateVaccinationOrder(const std::vector<int>& vaccinationOrder) {
 
 template<class Simulation>
 void Immunization<Simulation>::initializeArgs(const cxxopts::ParseResult& result) {
-    startAfterDay = result["immunizationStart"].as<unsigned>();
-    boosterStartAfterDay = splitStringInt(result["boosterStart"].as<std::string>(), ',');
-    boosterRounds = boosterStartAfterDay.size();
-    boosterPerWeek.resize(boosterRounds);
-    boosterAgePercent.resize(boosterRounds);
+    const calendar::Run& run = sim->run;
+    const std::string dosesFile = result["immunizationsPerWeek"].as<std::string>();
+    const std::string boostersFile = result["boostersPerWeek"].as<std::string>();
 
-    parseDailyOrWeeklyRate(result["immunizationsPerWeek"].as<std::string>(), dailyDoses, vaccPerWeek);
-    parseBoosterScheduleConfig<Simulation>(
-        result["boostersPerWeek"].as<std::string>(), boosterRounds, dailyBoosters, boosterPerWeek, boosterAgePercent);
+    if (calendar::trim(result["immunizationStart"].as<std::string>()).find_first_not_of("0123456789-") != std::string::npos) {
+        throw CustomErrors("--immunizationStart: expected a day of the run or a date YYYY-MM-DD, got '" + result["immunizationStart"].as<std::string>() + "'");
+    }
+    const auto start = parseStarts(result["immunizationStart"].as<std::string>(), run, "--immunizationStart");
+    if (start.size() != 1 || (!run.dated && start[0] < 0)) throw CustomErrors("--immunizationStart needs one day or one date");
+    if (weeklyFileHasDates(dosesFile)) {
+        std::ifstream t(dosesFile);
+        std::string line;
+        while (std::getline(t, line) && (line.empty() || line[0] == '#' || line == "\r")) {}
+        const std::string what = "--immunizationsPerWeek file '" + dosesFile + "'";
+        DatedWeeks weeks = parseDatedWeeks(line, what);
+        run.need(what);
+        if (result.count("immunizationStart") != 0 && start[0] != run.day(weeks.first)) {
+            throw CustomErrors("--immunizationStart does not fit the first week (" + calendar::text(weeks.first) + ") of the " + what + "; leave it out");
+        }
+        startAfterDay = weeksFromStart(weeks, run, what);
+        vaccPerWeek = weeks.perWeek;
+    } else {
+        parseDailyOrWeeklyRate(dosesFile, dailyDoses, vaccPerWeek);
+        requireNotBefore(start[0], !vaccPerWeek.empty() || dailyDoses > 0, run, "--immunizationStart");
+        startAfterDay = static_cast<unsigned>(std::max(0L, start[0]));
+    }
+
+    const auto boosterStarts = parseStarts(result["boosterStart"].as<std::string>(), run, "--boosterStart");
+    if (weeklyFileHasDates(boostersFile)) {
+        const std::string what = "--boostersPerWeek file '" + boostersFile + "'";
+        run.need(what);
+        std::vector<DatedWeeks> rounds;
+        readDatedBoosterFile(boostersFile, rounds, boosterAgePercent);
+        boosterRounds = rounds.size();
+        if (result.count("boosterStart") != 0) {
+            bool same = boosterStarts.size() == rounds.size();
+            for (std::size_t r = 0; same && r < rounds.size(); r++) same = boosterStarts[r] == run.day(rounds[r].first);
+            if (!same) throw CustomErrors("--boosterStart does not fit the first weeks of the " + what + "; leave it out");
+        }
+        for (DatedWeeks& round : rounds) {
+            boosterStartAfterDay.push_back(static_cast<int>(weeksFromStart(round, run, what)));
+            boosterPerWeek.push_back(round.perWeek);
+        }
+    } else {
+        boosterRounds = boosterStarts.size();
+        boosterPerWeek.resize(boosterRounds);
+        boosterAgePercent.resize(boosterRounds);
+        parseBoosterScheduleConfig<Simulation>(boostersFile, boosterRounds, dailyBoosters, boosterPerWeek, boosterAgePercent);
+        for (std::size_t r = 0; r < boosterStarts.size(); r++) {
+            requireNotBefore(boosterStarts[r], !boosterPerWeek[r].empty() || dailyBoosters > 0, run, "--boosterStart");
+            boosterStartAfterDay.push_back(static_cast<int>(run.dated ? std::max(0L, boosterStarts[r]) : boosterStarts[r]));
+        }
+    }
 
     ageGroupSize.resize(boosterRounds);
     ageGroupFrac.resize(boosterRounds);

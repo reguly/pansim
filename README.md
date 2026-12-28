@@ -14,7 +14,7 @@ Don't forget to clone with *--recursive* or run:
 Details about the format and contents in input json files are discussed [here](inputFiles/README.md)
 |short|long|details
 |--- | --- | ---
-|  -w| --weeks                   | Length of simulation in weeks (default: 12)
+|  -w| --weeks                   | Length of simulation in weeks (default: 12); --startDate YYYY-MM-DD with --endDate YYYY-MM-DD instead: see INPUTS.md, "Dates"
 |  -t| --deltat                  | Length of timestep in minutes (default: 10)
 |  -n| --numagents               | Number of agents (default: -1)
 |  -N| --numlocs                 | Number of dummy locations (default: -1)
@@ -43,12 +43,15 @@ Details about the format and contents in input json files are discussed [here](i
 |    | --trace                   | Trace movements of agent (default: 4294967295)
 |    | --quarantinePolicy        | Quarantine policy: 0 - None, 1 - Agent only, 2 - Agent and household, 3 - + classroom/work, 4 - + school (default: 3)
 |    | --quarantineLength        | Length of quarantine in days (default: 10)
+|    | --workQuarantine          | A case at work: contacts - its contacts are quarantined, the site stays open; site - everybody there is, as before December 2026 (default: contacts)
+|    | --workContacts            | Close contacts at work per case; see also --workContactsTraced, --workContactsDays, --workContactsEverywhere (default: 5)
+|    | --staffReturnTests        | Days of tests after which staff of care homes, hospitals and wards return early from quarantine, e.g. 4,6,10 (default: none)
 |    | --testingProbabilities    | Testing probabilities for random, if someone else was diagnosed at home/work/school, and random for hospital workers: comma-delimited string random,home,work,school,hospital,nurseryHome (default: 0.00005,0.01,0.0005,0.0005,0.005,0.05)
 |    | --testingRepeatDelay      | Minimum number of days between taking tests (default: 5)
 |    | --testingMethod           | default method for testing. Can be PCR (default) on antigen. Accuracies are provided in progression json input (default: PCR)
 |    | --enableClosures          | Enable(1)/disable(0) closure rules defined in closureRules.json (default: 1)
 |    | --disableTourists         | enable or disable tourists (default: 1)
-|    | --immunizationStart       | number of days into simulation when immunization starts (default: 0)
+|    | --immunizationStart       | first day of immunization: days into the simulation, or a date YYYY-MM-DD (default: 96)
 |    | --immunizationsPerDay     | number of immunizations per day (default: 0)
 |    | --immunizationOrder       | Order of immunization (starting at 1, 0 to skip) for agents in different categories health workers, nursery home worker/resident, 60+, 18-60 with underlying condition, essential worker, 18+ (default: 1,2,3,4,5,6)
 |  -h| --help                    | Print usage
