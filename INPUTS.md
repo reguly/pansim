@@ -40,6 +40,8 @@ The loader behavior matters:
 | Option | Default | Meaning |
 |---|---:|---|
 | `-w`, `--weeks` | `12` | Simulation length in weeks. |
+| `--endDate` | `""` | Last simulated day, `YYYY-MM-DD`, in place of `--weeks`; needs a date as `--startDate`. If both are given they must agree. |
+| `--dateColumn` | `0` | `1`: the daily output has a last column `DATE`; needs a date as `--startDate`. |
 | `-t`, `--deltat` | `10` | Timestep length in minutes. |
 | `-n`, `--numagents` | `-1` | If `-1`, read agents from file. Otherwise generate this many random agents. |
 | `-N`, `--numlocs` | `-1` | If `-1`, read locations from file. Otherwise generate this many random locations. |
@@ -77,10 +79,29 @@ The loader behavior matters:
 | `--diseaseProgressionDeathScaling` | `1.0,1.07,1.12,1.0,1.0,1.0,1.0` | Per-strain death scaling applied at `I6_h -> D1` (preserves immunity and age/sex modifiers). |
 | `--variantSeverityMode` | `odds` | How variant severity multipliers scale baseline probabilities: `odds` (`(v*p)/(1-p+v*p)`, default, prevents 80+ saturation) or `linear` (probability scale, legacy). |
 | `--postOnsetInfectiousDecay` | `0.0` | Optional daily exponential decay rate (`per day`) applied to outpatient symptomatic (`I3/I4`) infectiousness as `exp(-rate * daysSinceOnset)` (Puhach 2022); `0.0` keeps the flat step default. |
-| `--startDay` | `2` | Day-of-week index for simulation start. Monday is `0`. |
-| `--startDate` | `267` | Day-of-year index for simulation start. January 1 is `0`. |
+| `--startDate` | `267` | First day of the simulation: a date `YYYY-MM-DD` (see "Dates"), or a day of the year counted from **0** for January 1. |
+| `--startDay` | `2` | Day of the week of the first day, Monday is `0`. Only needed when `--startDate` is a number; with a date it follows from the date, and a different value is an error. |
 | `--totalHospitalizations` | `inputConfigFiles/dailyHospitalizationTargets.txt` | People in hospital on every day, with and without COVID, in the reference population of `--otherDiseaseRates` (see "Daily Hospitalization Targets"). |
 | `--dueWithCOVID` | `0` | Whether total hospitalization target includes unrelated + due-to-COVID (`0`) or unrelated + with-COVID (`1`). |
+
+### Dates
+
+Everything that counts days of the run can be written with dates (`YYYY-MM-DD`) when `--startDate` is a date. The dates are turned into days when the inputs are read, so a run with dates gives exactly the result of the same run with days.
+
+| Input | With days | With dates |
+|---|---|---|
+| Start and length | `--startDay 1 --startDate 244 -w 22` | `--startDate 2020-09-01 -w 22` or `--endDate 2021-02-01` |
+| Rules (`--closures`) | `"startDay": 71, "durationDays": 43` | `"from": "2020-11-11", "to": "2020-12-23"`; both days included, without `to` until the end of the run |
+| `dateFactors` of `--otherDiseaseRates` | `"fromDay": 71` | `"from": "2020-11-11"` |
+| `--totalHospitalizations` | `300,310` | `2020-09-01:300,2020-09-02:310` |
+| `--immunizationStart`, `--boosterStart` | `117`; `200,315` | `2020-12-27`; `2021-03-20,2021-07-13` |
+| `--immunizationsPerWeek`, `--boostersPerWeek` files | `70,105` | `2020-12-27:70,2021-01-03:105`, the first day of each week. The start options are then not needed; if given, they must agree |
+
+- One file has either days or dates; mixing them is an error. Dates in any input with a number as `--startDate` are an error too.
+- What lies before the start of the run: a rule or date factor in force on the first day applies from the first day, for the rest of its time; hospital totals of earlier days are left out; **doses before the start are an error**, because PanSim cannot give them.
+- Not dates but lengths, and always numbers of days: `--quarantineLength`, `--testingRepeatDelay`, `onAfterDays`, `offAfterDays`, waning and the time between doses.
+- `tools/days_to_dates.py --day0 YYYY-MM-DD` turns a file with days into one with dates.
+- **Traps of the numbers.** `--startDate` counts from 0, so 1 September is 243, and 244 in a leap year. `--startDate` and `--startDay` are not compared: the defaults (267 and Wednesday) do not fit each other in 2020, where day 267 is Thursday, 24 September. They are kept so that old runs do not change. A date avoids both.
 
 ## Movement And Quarantine
 
@@ -113,16 +134,27 @@ Defined by [infectionPolicies.h](include/policies/infectionPolicies.h#L89).
 | `-k`, `--infectionCoefficient` | `0.000347` | Base infectiousness coefficient. |
 | `--dumpLocationInfections` | `0` | Dump per-location infection statistics every N timesteps. |
 | `--dumpLocationInfectiousList` | `""` | If non-empty, dump per-location infectious lists. |
-| `--d_offset` | `-5` | Seasonality day offset. |
-| `--d_peak_offset` | `0` | Seasonality peak-day offset. |
-| `--trunc` | `0.58` | Omicron seasonality truncation parameter. |
-| `--c0` | `3.08` | Seasonality coefficient. |
+| `--seasonality` | `legacy` | `legacy`: the old curve, see "Season". `date`: a curve that depends only on the date; needs the three options below and a date as `--startDate`. |
+| `--seasonPeak` | none | `date`: day of the year with the highest transmission, `MM-DD`. |
+| `--seasonStrength` | none | `date`: fall from the peak to half a year away, as a share of the peak (`0`: no season). |
+| `--seasonLowest` | none | `date`: the factor never falls below this value. |
+| `--d_offset` | `-5` | `legacy`: day offset. |
+| `--d_peak_offset` | `0` | `legacy`: peak-day offset. |
+| `--trunc` | `0.58` | `legacy`: lowest value after day 600 of the run. |
+| `--c0` | `3.08` | `legacy`: seasonality coefficient. |
 | `--sheddingShape` | `0.3` | Per-episode mean-1 Gamma infectiousness dispersion shape (`0` disables; `0.3` default reproduces empirical SARS-CoV-2 overdispersion). |
 | `--traitShape` | `0.0` | Persistent agent-level infectiousness dispersion shape (`0` disables). |
 | `--traitDist` | `gamma` | Distribution family for `--traitShape`: `gamma` or `lognormal`. |
 | `--traitSusceptibilityExp` | `0.0` | Coupling exponent from agent infectiousness trait to susceptibility (`0` disables). |
 | `--infectionTrace` | `""` | Write per-infected-agent TSV summary (side-effect-free hash-based infector attribution; includes `variant`, `variantMask`, timestamps, age/sex/preCond). `worstState` and its two times belong to the (last) COVID infection, also when the person later dies of another cause; the last column `otherDeathTimestamp` has the time step of that death, `none` if there is none. |
 | `--episodeTrace` | `""` | Write per-infection-episode TSV stream (side-effect-free). |
+
+### Season
+
+Transmission is multiplied by a factor that depends on the day.
+
+- `--seasonality legacy` was made for one calibration that began on 23 September 2020. It has special cases by **day of the run** (days 251-449 and after day 600), so with another first day the same calendar date gets another factor. Do not use it for runs with another start.
+- `--seasonality date` depends on the date alone: `max(seasonLowest, 1 - seasonStrength * (1 - cos(2*pi*(date - peak)/365.25)) / 2)`, with `date - peak` the distance in days to the nearest peak. There are no default values: calibration chooses them.
 
 ## Closures And Interventions
 
@@ -146,8 +178,8 @@ Defined by [immunization.h](include/immunization.h#L91).
 
 | Option | Default | Meaning |
 |---|---:|---|
-| `--immunizationStart` | `96` | Day index when vaccination starts. |
-| `--boosterStart` | `315` | Comma-separated list of day indices for booster rounds. |
+| `--immunizationStart` | `96` | First day of vaccination: day of the run or date. |
+| `--boosterStart` | `315` | First day of each booster round, comma-separated: days of the run or dates. |
 | `--immunizationsPerWeek` | `inputConfigFiles/vaccPerWeek.txt` | Either a number or a file with comma-separated weekly values. |
 | `--boostersPerWeek` | `inputConfigFiles/boosterPerWeek.txt` | Either a number or a file describing booster rounds. |
 | `--immunizationOrder` | `1,2,3,4,5,6,0,0,7,8` | Priority ordering of 10 vaccination categories. `0` disables a category. |
@@ -462,6 +494,7 @@ Notes:
 
 - a rule with a `type` member is a typed rule: named, typed members, validated when the file is read (unknown members are errors, members starting with `_` are ignored). Types: `closeLocations`, `curfew`, `holidayMode`, `quarantinePolicy`, `quarantineImmune`, `lockdownNonImmune`, `schoolAgeLimit`, `seedVariant`, `reduceMovement`, `testingProbabilities`, `masksLegacy`, `masks`, `teleworking`, `stayHome`, `accessCertificate`, `capacityLimit`, `openingHours`. Many take a regional `scope` (with `--regions`) and an `adherence` share
 - a rule without `type` is a legacy rule (the third rule above): its `name` selects the intervention, and any name other than the ten special ones (`Masks`, `Curfew`, `HolidayMode`, `QuarantineImmune`, `LockdownNonvacc`, `QuarantinePolicy`, `SchoolAgeRestriction`, `ExposeToMutation`, `ReduceMovement`, `TestingProb`) closes `locationTypesToClose`. Named legacy rules ignore `locationTypesToClose` (legacy `Masks` acts on every non-home location). Legacy `Curfew` requires `parameter` in strict `HHMM-HHMM` format (9 characters, digits with `-` at index 4, hours `< 24`, minutes `< 60`; empty or malformed values are rejected). For other legacy rules, `threshold2`, `parameter` and `locationTypesToClose` may be omitted; an integer numeric `parameter` is converted to its exact decimal string, while floating-point values use 6 significant digits
+- a `dateRange` trigger can have dates: `{ "type": "dateRange", "from": "2020-11-11", "to": "2020-12-23" }` (see "Dates")
 - all rules of one kind must use the same format; different kinds can be mixed
 - `tools/closure_rules_upgrade.py` converts legacy rules to typed rules that give identical results ([docs/CLOSURE_RULES_MIGRATION.md](docs/CLOSURE_RULES_MIGRATION.md))
 
@@ -523,6 +556,7 @@ Notes:
 Used by `--totalHospitalizations` together with `--otherDisease 1`.
 
 - comma-separated integers, one per day, on one line or on several; empty lines and lines beginning with `#` are ignored
+- or `YYYY-MM-DD:number` for every day, without gaps (see "Dates"). Before the first and after the last date the ordinary rates apply
 - each number is the number of people in hospital on that day for any reason; every patient counts once, also with COVID
 - the number is scaled by the size of the population against `referencePopulation` of the rates file
 - admissions of the day are chosen so that the target is reached. Patients are never sent home early, so the number falls no faster than stays end
@@ -555,7 +589,7 @@ Used by `--otherDiseaseRates`. Format: [hospitalStaysFormat.h](include/IO/inputF
 - **One or two kinds of stay.** `locationType` is the entry of a person's place list with the ward for this kind. People without such an entry go to their `hospital` (12). COVID patients (state `S`) go to 12, or to the entry named by `--covidHospitalType`.
 - `admissionsPerDay`: chance per day of a person who is not in hospital. Lengths are whole days from 1 (geometric) with the given mean. `deathAtEnd`: chance to die at the end of the stay (state `D2`).
 - `preCondFactors`: factor on admissions by position in `parameters.preCondition[]`.
-- `dateFactors`: factor on admissions from a day of the simulation on; for example fewer planned admissions during an epidemic.
+- `dateFactors`: factor on admissions from a day of the simulation (`fromDay`) or a date (`from`) on; for example fewer planned admissions during an epidemic.
 - **Hospitals are full from the first day:** at the start everybody is a patient with the chance that they would be on an average day.
 - **A patient keeps the same ward for the whole stay,** also when the list has several places of that type.
 - `otherHospitalStays_HU2019.json` holds Hungarian stays of 2019 (Eurostat, NEAK, KSH; made by HUPOP-S10B in `population_generator`).
@@ -568,6 +602,8 @@ Format:
 
 - empty lines and lines beginning with `#` are skipped; both LF and CRLF line endings are accepted
 - only the first non-comment, non-empty line is parsed as comma-separated floats
+- or `YYYY-MM-DD:number` for every week, with the first day of the week and no gaps (see "Dates")
+- the number of the last week goes on until the end of the run; end the file with `0` to stop
 - missing or empty files fail initialization with an error
 
 Loader: `readWeeklyRatesFile` in [smallTools.cpp](src/tools/smallTools.cpp) (called from [immunizationRuntime.cpp](src/runtime/immunizationRuntime.cpp))
@@ -580,11 +616,11 @@ Format:
 
 - lines beginning with `#` or empty lines are ignored; both LF and CRLF line endings are accepted
 - expected as pairs of lines per booster round:
-  - line 1: comma-separated weekly booster counts
+  - line 1: comma-separated weekly booster counts, or `YYYY-MM-DD:number` as for the first doses
   - line 2: comma-separated age-group percentages (10 entries)
 - missing files or round-count mismatches fail initialization with an error
 
-The number of rounds must match `--boosterStart`.
+The number of rounds must match `--boosterStart`. With dates the file itself gives the rounds and their first days.
 
 Loader: `readBoosterScheduleFile` in [smallTools.cpp](src/tools/smallTools.cpp) (called from [immunizationRuntime.cpp](src/runtime/immunizationRuntime.cpp))
 

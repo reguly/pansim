@@ -256,7 +256,21 @@ namespace {
         const Value& t = *v;
         std::string type = typedString(t, "type", ctx, true);
         npi::TriggerSpec trig;
-        if (type == "dateRange") {
+        if (type == "dateRange" && (findMember(t, "from") != nullptr || findMember(t, "to") != nullptr)) {
+            if (findMember(t, "startDay") != nullptr || findMember(t, "durationDays") != nullptr)
+                throw CustomErrors(ctx.where("trigger") + ": give either from/to (dates) or startDay/durationDays (days of the run), not both");
+            checkMembers(t, { "type", "from", "to" }, ctx, "trigger");
+            trig.type = npi::TriggerType::AfterDays;
+            trig.dated = true;
+            trig.from = calendar::parse(typedString(t, "from", ctx, true), ctx.where("trigger") + ", 'from'");
+            trig.noEnd = findMember(t, "to") == nullptr;
+            if (!trig.noEnd) {
+                trig.to = calendar::parse(typedString(t, "to", ctx, true), ctx.where("trigger") + ", 'to'");
+                if (trig.to < trig.from) throw CustomErrors(ctx.where("trigger") + ": 'to' is before 'from'");
+            }
+            trig.closeAfter = -1;
+            trig.openAfter = 1;
+        } else if (type == "dateRange") {
             checkMembers(t, { "type", "startDay", "durationDays" }, ctx, "trigger");
             trig.type = npi::TriggerType::AfterDays;
             trig.threshold = static_cast<double>(typedInteger(t, "startDay", ctx, true));
@@ -273,6 +287,7 @@ namespace {
             trig.threshold2 = 0.0;
             trig.closeAfter = -1;
             trig.openAfter = 2147483647;
+            trig.always = true;
         } else if (type == "hospitalizedFraction" || type == "newDeadFraction") {
             checkMembers(t, { "type", "on", "onAfterDays", "off", "offAfterDays" }, ctx, "trigger");
             trig.type = type == "hospitalizedFraction" ? npi::TriggerType::HospitalizedFraction : npi::TriggerType::NewDeadFraction;
@@ -479,6 +494,18 @@ namespace {
 
     // Checks that need the whole file.
     void checkRuleSet(const parser::ClosureRules& rules, const std::string& source) {
+        // Days of the run and dates cannot be mixed in one file.
+        int dayIdx = -1, dateIdx = -1;
+        for (std::size_t i = 0; i < rules.rules.size(); i++) {
+            const npi::InterventionSpec& r = rules.rules[i];
+            if (r.trigger.type != npi::TriggerType::AfterDays || r.trigger.always) continue;
+            int& first = r.trigger.dated ? dateIdx : dayIdx;
+            if (first < 0) first = static_cast<int>(i);
+        }
+        if (dayIdx >= 0 && dateIdx >= 0)
+            throw CustomErrors("closure rules file '" + source + "': rule #" + std::to_string(dayIdx) + " ('" + rules.rules[dayIdx].name
+                               + "') counts days of the run and rule #" + std::to_string(dateIdx) + " ('" + rules.rules[dateIdx].name
+                               + "') has dates; write all rules of a file in the same way (tools/days_to_dates.py converts)");
         // A kind is driven either by legacy rules (edge-triggered, as before) or by typed rules (recomputed from all
         // active typed rules every midnight), never by both.
         for (npi::Kind k : npi::allKinds) {
@@ -585,6 +612,18 @@ namespace parser {
             std::cerr << "Warning: " << missingThreshold2 << " rule(s) in closure rules file '" << sourceName
                       << "' have no 'threshold2'; using 0\n";
         return result;
+    }
+
+    void resolveDates(ClosureRules& rules, const calendar::Run& run, const std::string& sourceName) {
+        for (npi::InterventionSpec& r : rules.rules) {
+            npi::TriggerSpec& t = r.trigger;
+            if (!t.dated) continue;
+            run.need("closure rules file '" + sourceName + "'");
+            // May be negative: a rule that began before the run is in force from day 0 for the rest of its time.
+            t.threshold = static_cast<double>(run.day(t.from));
+            t.threshold2 = t.threshold;
+            t.openAfter = t.noEnd ? 2147483647 : static_cast<int>(t.to - t.from + 1);
+        }
     }
 
     ClosureRules readClosureRulesFile(const std::string& fileName) {

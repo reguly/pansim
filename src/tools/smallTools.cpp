@@ -127,6 +127,56 @@ std::vector<float> readWeeklyRatesFile(const std::string& path) {
     throw CustomErrors("Weekly rates file contains no data: " + path);
 }
 
+bool weeklyFileHasDates(const std::string& path) {
+    std::ifstream t(path);
+    std::string line;
+    while (std::getline(t, line)) {
+        if (line.empty() || line[0] == '#' || line == "\r") continue;
+        return calendar::hasDates(line);
+    }
+    return false;
+}
+
+DatedWeeks parseDatedWeeks(const std::string& line, const std::string& what) {
+    const auto dated = calendar::parseDatedLine(line, what);
+    if (dated.empty()) throw CustomErrors(what + ": no weeks found");
+    calendar::checkSteps(dated, 7, what);
+    DatedWeeks w;
+    w.first = dated.front().date;
+    for (const auto& d : dated) w.perWeek.push_back(atof(d.number.c_str()));
+    return w;
+}
+
+unsigned weeksFromStart(DatedWeeks& weeks, const calendar::Run& run, const std::string& what) {
+    run.need(what);
+    std::size_t before = 0;
+    while (before < weeks.perWeek.size() && run.day(weeks.first + 7 * static_cast<long>(before)) < 0) {
+        if (weeks.perWeek[before] > 0.0f)
+            throw CustomErrors(what + ": doses in the week from " + calendar::text(weeks.first + 7 * static_cast<long>(before)) + ", before the run starts on "
+                               + calendar::text(run.start) + ". PanSim cannot give them; start the run earlier or take these weeks out");
+        before++;
+    }
+    weeks.first += 7 * static_cast<long>(before);
+    weeks.perWeek.erase(weeks.perWeek.begin(), weeks.perWeek.begin() + static_cast<long>(before));
+    if (weeks.perWeek.empty()) weeks.perWeek.push_back(0.0f);
+    return static_cast<unsigned>(run.day(weeks.first));
+}
+
+void readDatedBoosterFile(const std::string& path, std::vector<DatedWeeks>& rounds, std::vector<std::vector<float>>& boosterAgePercent) {
+    std::ifstream t(path);
+    std::string line;
+    const std::string what = "booster schedule file '" + path + "'";
+    while (std::getline(t, line)) {
+        stripTrailingCR(line);
+        if (line.empty() || line[0] == '#') continue;
+        rounds.push_back(parseDatedWeeks(line, what));
+        if (!std::getline(t, line)) throw CustomErrors(what + ": the line with the shares by age is missing for round " + std::to_string(rounds.size()));
+        stripTrailingCR(line);
+        if (calendar::hasDates(line)) throw CustomErrors(what + ": expected the shares by age of round " + std::to_string(rounds.size()) + ", got dates");
+        boosterAgePercent.push_back(splitStringFloat(line, ','));
+    }
+}
+
 void readBoosterScheduleFile(const std::string& path,
     unsigned boosterRounds,
     std::vector<std::vector<float>>& boosterPerWeek,

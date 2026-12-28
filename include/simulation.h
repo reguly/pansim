@@ -1,4 +1,5 @@
 #pragma once
+#include "calendar.h"
 #include "datatypes.h"
 #include "agentsList.h"
 #include "locationList.h"
@@ -74,7 +75,7 @@ public:
     AgentListType* agents = AgentListType::getInstance();
     LocationType* locs = LocationType::getInstance();
     unsigned timeStep;
-    unsigned lengthOfSimulationWeeks;
+    calendar::Run run;// start and length
     bool succesfullyInitialized = true;
     std::string outAgentStat;
     std::string statesHeader;
@@ -93,6 +94,8 @@ public:
     thrust::device_vector<bool> healthcareWorker;
     unsigned healthcareWorkerCount;
     std::vector<int> totalHospitalizations;
+    unsigned totalHospitalizationsFirstDay = 0;// day of the run of the first number
+    bool dateColumn = false;
     HospitalStays hospitalStays;
     std::vector<double> hospitalStaysFactorByDay;
     double hospitalStaysReferencePopulation = 0.0;
@@ -144,11 +147,17 @@ public:
             "optional exponential daily decay rate (per day) applied to I3/I4 infectiousness after symptom onset (0.0 = flat step, default)",
             cxxopts::value<float>()->default_value("0.0"))
             ("startDay",
-            "day of the week to start the simulation with (Monday is 0) ",
+            "day of the week to start the simulation with (Monday is 0); not needed if --startDate is a date",
             cxxopts::value<unsigned>()->default_value("2"))
             ("startDate",
-            "days into the year the simulation starts with (Jan 1 is 0) ",
-            cxxopts::value<unsigned>()->default_value("267"))
+            "first day of the simulation: a date YYYY-MM-DD, or days into the year (Jan 1 is 0)",
+            cxxopts::value<std::string>()->default_value("267"))
+            ("endDate",
+            "last day of the simulation, YYYY-MM-DD, in place of --weeks (needs a date as --startDate)",
+            cxxopts::value<std::string>()->default_value(""))
+            ("dateColumn",
+            "1: the daily output has a last column DATE (needs a date as --startDate)",
+            cxxopts::value<unsigned>()->default_value("0"))
             ("totalHospitalizations",
             "people in hospital for any reason on every day, in the reference population of --otherDiseaseRates",
             cxxopts::value<std::string>()->default_value("inputConfigFiles/dailyHospitalizationTargets.txt"))

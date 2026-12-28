@@ -14,7 +14,7 @@ Don't forget to clone with *--recursive* or run:
 Details about the format and contents in input json files are discussed [here](inputFiles/README.md)
 |short|long|details
 |--- | --- | ---
-|  -w| --weeks                   | Length of simulation in weeks (default: 12)
+|  -w| --weeks                   | Length of simulation in weeks (default: 12); --startDate YYYY-MM-DD with --endDate YYYY-MM-DD instead: see INPUTS.md, "Dates"
 |  -t| --deltat                  | Length of timestep in minutes (default: 10)
 |  -n| --numagents               | Number of agents (default: -1)
 |  -N| --numlocs                 | Number of dummy locations (default: -1)
@@ -48,7 +48,7 @@ Details about the format and contents in input json files are discussed [here](i
 |    | --testingMethod           | default method for testing. Can be PCR (default) on antigen. Accuracies are provided in progression json input (default: PCR)
 |    | --enableClosures          | Enable(1)/disable(0) closure rules defined in closureRules.json (default: 1)
 |    | --disableTourists         | enable or disable tourists (default: 1)
-|    | --immunizationStart       | number of days into simulation when immunization starts (default: 0)
+|    | --immunizationStart       | first day of immunization: days into the simulation, or a date YYYY-MM-DD (default: 96)
 |    | --immunizationsPerDay     | number of immunizations per day (default: 0)
 |    | --immunizationOrder       | Order of immunization (starting at 1, 0 to skip) for agents in different categories health workers, nursery home worker/resident, 60+, 18-60 with underlying condition, essential worker, 18+ (default: 1,2,3,4,5,6)
 |  -h| --help                    | Print usage

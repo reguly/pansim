@@ -38,6 +38,7 @@ Rules are evaluated every midnight. Day 0 is the first simulated day.
 | `trigger.type` | Members | Active |
 |---|---|---|
 | `dateRange` | `startDay` (integer >= 0), `durationDays` (integer >= 1) | on days `startDay` ... `startDay + durationDays - 1` |
+| `dateRange` with dates | `from`, `to` (`"YYYY-MM-DD"`); `to` may be missing | from the day `from` to the day `to`, both included; without `to` until the end of the run. Needs a date as `--startDate`. A rule that began before the run is in force from day 0. All `dateRange` rules of a file must be written in the same way: days or dates |
 | `always` | none | for the whole run |
 | `hospitalizedFraction` | `on`, `onAfterDays`, `off`, `offAfterDays` | switches on when the share of agents in a hospital state (`_h` columns) has been above `on` for `onAfterDays` days; switches off when it has been at or below `off` for `offAfterDays` days. `off` must not be above `on`. |
 | `newDeadFraction` | as above | as above, for the share of agents who died that day |
@@ -110,6 +111,7 @@ Runs are reproducible bit for bit on CPU (for a fixed number of threads) and on 
 - `npi_golden_cpu`, `npi_golden_cpu_typed`, `npi_golden_gpu`: 34 scenarios against stored outputs, with legacy rules and with the same files converted to typed rules; inert typed rules against the run without rules.
 - `npi_behaviour`: 19 tests of agent positions, step by step, on a fixture population with known attributes, each compared with a run without rules, on CPU and GPU.
 - `npi_examples`: every example file runs.
+- `dates_unit`, `dates_equal_days`: inputs with dates give the same output as with days, measures stay on their dates when the start moves, unsuitable inputs are refused.
 
 ## 8. Legacy rules
 

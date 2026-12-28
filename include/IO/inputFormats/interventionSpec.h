@@ -41,6 +41,13 @@ namespace npi {
         double threshold2 = 0.0;
         int closeAfter = -1;
         int openAfter = 0;
+        // Typed dateRange written with dates: resolveDates() (closureRulesReader.h) turns them into the days above.
+        // Days since 1 January 1970, both included; noEnd: until the end of the run.
+        bool always = false;
+        bool dated = false;
+        bool noEnd = false;
+        long from = 0;
+        long to = 0;
     };
 
     struct InterventionSpec {
