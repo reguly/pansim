@@ -1456,7 +1456,32 @@ def t_testing_care_homes(binary, pop, wd, base):
     return r
 
 
-TESTS = [t_curfew_midnight, t_curfew_exempt, t_close_work, t_close_public, t_teleworking, t_stayhome_age, t_stayhome_target_and, t_certificate,
+def t_curfew_workers(binary, pop, wd, base):
+    r = Report("curfew 20:00-05:00 (typed): exempt workers work as long as without it, also those with several workplaces")
+    workers = [6, 7]
+
+    def change(people, places):
+        work = [p["ID"] for p in places if p["type"] == WORK]
+        for i, p in enumerate(people):
+            if p["typeID"] in workers and i % 2 == 0:
+                own = place_of(p, WORK)
+                p["locations"] += [{"typeID": WORK, "locID": w} for w in [w for w in work if w != own][i % 7:][:2]]
+    wpop = changed_population(pop, wd, "curfew_workers", change)
+    extra = ["-k", "0", "--otherDisease", "0"]
+    rule = {"type": "curfew", "trigger": date_range(), "from": "20:00", "until": "05:00", "exemptAgentTypes": workers}
+    free, held = (run_pansim(binary, wpop, "curfew_workers_%d" % len(rules), rules, wd, extra=extra) for rules in ([], [rule]))
+    kind = np.array([p["type"] for p in json.load(open(os.path.join(wpop.dir, "locations.json")))["places"]] + [0])
+    several = np.arange(wpop.n) % 2 == 0
+    for name, minute_from, minute_to in (("6:00-10:00", 360, 600), ("20:00-24:00", 1200, 1440), ("the whole day", 0, 1440)):
+        steps = active_steps(ACTIVE[0] + 1, ACTIVE[1], minute_from, minute_to)
+        for who, agents in (("one workplace", np.isin(wpop.type, workers) & ~several), ("several workplaces", np.isin(wpop.type, workers) & several)):
+            a, b = ((kind[np.minimum(x.pos[steps][:, agents], len(kind) - 1)] == WORK).sum() / 6 for x in (free, held))
+            # few work in the evening, so chance is larger there
+            r.check(a > 0 and abs(b / a - 1) < (0.15 if minute_from == 1200 else 0.03), "%s, %s: %.0f hours at work without the curfew, %.0f with it" % (who, name, a, b))
+    return r
+
+
+TESTS = [t_curfew_midnight, t_curfew_exempt, t_curfew_workers, t_close_work, t_close_public, t_teleworking, t_stayhome_age, t_stayhome_target_and, t_certificate,
          t_certificate_recovered, t_capacity, t_masks, t_overlap_union, t_overlap_school, t_opening_hours, t_scope_close,
          t_scope_stayhome_adherence, t_curfew_scope_adherence, t_regional_curfews, t_stayhome_unvaccinated,
          t_testing_class, t_vaccination_levels, t_vaccination_day_90, t_quarantine_places, t_work_contacts, t_staff_return, t_staff_return_new_case, t_school_quarantine, t_school_quarantine_days, t_testing_contacts, t_tests_in_quarantine, t_testing_care_homes,
