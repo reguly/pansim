@@ -49,8 +49,12 @@ void Simulation<PositionType,
             const bool dies = RandomGenerator::randomReal(1.0) <
                 table.death[agentStat.hospitalStayKind][meta.getSex() ? 1 : 0][table.ageGroup(meta.getAge())];
             if (dies) {
-                agentStat.worstState = ppstate.die(false);
-                agentStat.worstStateTimestamp = timestamp;
+                const char dead = ppstate.die(false);
+                agentStat.otherDeathTimestamp = timestamp;
+                if (agentStat.infectedCount == 0) {// who has been infected keeps the worst state of the infection
+                    agentStat.worstState = dead;
+                    agentStat.worstStateTimestamp = timestamp;
+                }
             }
             if (thrust::get<3>(tup) == tracked)
                 printf("Agent %d %s at the end of hospital stay %d\n", tracked, dies ? "died" : "recovered", timestamp);

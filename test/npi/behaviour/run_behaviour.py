@@ -979,6 +979,28 @@ def t_hospital_files(binary, pop, wd, base):
     return r
 
 
+def t_other_death(binary, pop, wd, base):
+    r = Report("--otherDisease 1: a death from another cause keeps the COVID history (worstState), with a time of its own")
+    rates = hospital_rates(wd, "deadly", pop.n, (0.03, 3.0, 0.5), (0.005, 6.0, 0.5))
+    trace = os.path.join(wd, "other_death.tsv")
+    run = run_pansim(binary, pop, "other_death", [], wd, weeks=6, extra=["-k", "0.003", "--otherDisease", "1", "--otherDiseaseRates", rates, "--infectionTrace", trace])
+    stats = json.load(open(run.stats_file))["Statistics"]
+    died = [a for a in stats if a["otherDeathTime"] is not None]
+    infected = [a for a in died if a["infectedCount"] > 0]
+    r.info("%d deaths from another cause, %d of people who had been infected" % (len(died), len(infected)))
+    r.check(len(infected) > 50 and len(died) > len(infected) + 50, "both kinds of people occur")
+    r.check(all(a["worstState"]["name"] != "D2" and a["infectionTime"] <= a["worstState"]["begin"] <= a["otherDeathTime"] for a in infected),
+            "who had been infected keeps the worst state of the infection")
+    r.check(all(a["worstState"]["name"] == "D2" and a["worstState"]["begin"] == a["otherDeathTime"] for a in died if a["infectedCount"] == 0), "who had not is D2 from that time")
+    r.check(all(a["worstState"]["name"] != "D2" for a in stats if a["otherDeathTime"] is None), "nobody else is D2")
+    with open(trace) as f:
+        rows = [dict(zip(h, x.rstrip("\n").split("\t"))) for h in [next(f).rstrip("\n").split("\t")] for x in f]
+    column = {int(x["agent"]): x["otherDeathTimestamp"] for x in rows}
+    r.check(list(rows[0])[-1] == "otherDeathTimestamp" and column == {a["ID"]: "none" if a["otherDeathTime"] is None else str(a["otherDeathTime"]) for a in stats if a["infectedCount"] > 0},
+            "--infectionTrace has the same times in its last column, none for the others")
+    return r
+
+
 COVID_WARD = 38
 
 
@@ -1050,7 +1072,7 @@ TESTS = [t_curfew_midnight, t_curfew_exempt, t_close_work, t_close_public, t_tel
          t_certificate_recovered, t_capacity, t_masks, t_overlap_union, t_overlap_school, t_opening_hours, t_scope_close,
          t_scope_stayhome_adherence, t_curfew_scope_adherence, t_regional_curfews, t_stayhome_unvaccinated,
          t_testing_class, t_vaccination_levels, t_school_quarantine, t_school_quarantine_days, t_testing_contacts,
-         t_hospital_wards, t_hospital_target, t_hospital_files,
+         t_hospital_wards, t_hospital_target, t_hospital_files, t_other_death,
          t_hospital_covid_wards, t_several_workplaces]
 
 

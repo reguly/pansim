@@ -19,7 +19,8 @@
                 "name": "S",
                 "begin": 0,
                 "end": -1
-            }
+            },
+            "otherDeathTime": null
         },
         {
             "ID": 1,
@@ -40,7 +41,8 @@
                 "name": "S",
                 "begin": 0,
                 "end": -1
-            }
+            },
+            "otherDeathTime": null
         },
         {
             "ID": 2,
@@ -61,7 +63,8 @@
                 "name": "S",
                 "begin": 0,
                 "end": -1
-            }
+            },
+            "otherDeathTime": null
         },
         {
             "ID": 3,
@@ -82,7 +85,8 @@
                 "name": "S",
                 "begin": 0,
                 "end": -1
-            }
+            },
+            "otherDeathTime": null
         },
         {
             "ID": 4,
@@ -103,7 +107,8 @@
                 "name": "S",
                 "begin": 0,
                 "end": -1
-            }
+            },
+            "otherDeathTime": null
         },
         {
             "ID": 5,
@@ -124,7 +129,8 @@
                 "name": "S",
                 "begin": 0,
                 "end": -1
-            }
+            },
+            "otherDeathTime": null
         },
         {
             "ID": 6,
@@ -145,7 +151,8 @@
                 "name": "S",
                 "begin": 0,
                 "end": -1
-            }
+            },
+            "otherDeathTime": null
         },
         {
             "ID": 7,
@@ -166,7 +173,8 @@
                 "name": "S",
                 "begin": 0,
                 "end": -1
-            }
+            },
+            "otherDeathTime": null
         }
     ]
 }

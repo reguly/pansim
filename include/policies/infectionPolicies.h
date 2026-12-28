@@ -397,7 +397,8 @@ public:
         out << "agent\tinfector\tlocation\tlocType\ttimestamp\tvariant\tvariantMask\tshed\tdiagnosed\t"
                "hospitalized\tinfectedCount\tworstState\toccupancy\tinfectiousPresent\tinfectorShed\tinfectorTimestamp\t"
                "symptomOnset\tquarantinedFrom\tquarantinedUntil\tinfectorState\tbreakthroughInfMult\t"
-               "age\tsex\tpreCond\tworstStateTimestamp\tworstStateEndTimestamp\trecoveredTimestamp\n";
+               "age\tsex\tpreCond\tworstStateTimestamp\tworstStateEndTimestamp\trecoveredTimestamp\t"
+               "otherDeathTimestamp\n";
         const unsigned unknownTime = std::numeric_limits<unsigned>::max();
         for (unsigned agent = 0; agent < stats.size(); ++agent) {
             const AgentStats& stat = stats[agent];
@@ -416,7 +417,9 @@ public:
                 << static_cast<int>(stat.infectorState) << '\t' << stat.breakthroughInfMultiplier << '\t'
                 << static_cast<unsigned>(m.getAge()) << '\t' << (m.getSex() ? 'M' : 'F') << '\t'
                 << static_cast<unsigned>(m.getPrecondIdx()) << '\t' << stat.worstStateTimestamp << '\t'
-                << stat.worstStateEndTimestamp << '\t' << stat.recoveredTimestamp << '\n';
+                << stat.worstStateEndTimestamp << '\t' << stat.recoveredTimestamp << '\t';
+            if (stat.otherDeathTimestamp == unknownTime) out << "none\n";
+            else out << stat.otherDeathTimestamp << '\n';
         }
     }
 

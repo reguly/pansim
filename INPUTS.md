@@ -55,7 +55,7 @@ The loader behavior matters:
 | `--closures` | `inputConfigFiles/closureRules.json` | Closure/intervention rule JSON file. |
 | `--regions` | none | Regions of locations for intervention rules with a `scope`: CSV lines `locationID,code[;code...]` ([docs/INTERVENTIONS.md](docs/INTERVENTIONS.md), section 5). |
 | `-r`, `--randomStates` | disabled | Replace loaded agent states from `configRandom.stateDistribution`. |
-| `--outAgentStat` | `""` | If non-empty, write per-agent stats JSON to this file. |
+| `--outAgentStat` | `""` | If non-empty, write per-agent stats JSON to this file. `worstState` of a person who has been infected is the worst state of the (last) infection; `otherDeathTime` is the time step of a death from another cause, `null` if there is none. For a person never infected, a death from another cause is also the `worstState` (`D2`). |
 | `--seed` | unset | Base RNG seed. Required for repeatable deterministic runs. |
 | `--threads` | unset | Override OpenMP thread count before setup. |
 | `--diags` | `0` | Diagnostic verbosity level. |
@@ -121,7 +121,7 @@ Defined by [infectionPolicies.h](include/policies/infectionPolicies.h#L89).
 | `--traitShape` | `0.0` | Persistent agent-level infectiousness dispersion shape (`0` disables). |
 | `--traitDist` | `gamma` | Distribution family for `--traitShape`: `gamma` or `lognormal`. |
 | `--traitSusceptibilityExp` | `0.0` | Coupling exponent from agent infectiousness trait to susceptibility (`0` disables). |
-| `--infectionTrace` | `""` | Write per-infected-agent TSV summary (side-effect-free hash-based infector attribution; includes `variant`, `variantMask`, timestamps, age/sex/preCond). |
+| `--infectionTrace` | `""` | Write per-infected-agent TSV summary (side-effect-free hash-based infector attribution; includes `variant`, `variantMask`, timestamps, age/sex/preCond). `worstState` and its two times belong to the (last) COVID infection, also when the person later dies of another cause; the last column `otherDeathTimestamp` has the time step of that death, `none` if there is none. |
 | `--episodeTrace` | `""` | Write per-infection-episode TSV stream (side-effect-free). |
 
 ## Closures And Interventions

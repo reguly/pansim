@@ -4,6 +4,7 @@
 #include <charconv>
 #include <cstring>
 #include <fstream>
+#include <limits>
 #include <vector>
 #include "customExceptions.h"
 #include "dynamicPPState.h"
@@ -34,7 +35,9 @@ void record(std::string& o, unsigned id, const AgentStats& e, const std::vector<
     text(o, "\",\n                \"begin\": "); number(o, e.worstStateTimestamp);
     text(o, ",\n                \"end\": ");
     if (e.worstStateEndTimestamp == 0) text(o, "-1"); else number(o, e.worstStateEndTimestamp);
-    text(o, "\n            }\n        }");
+    text(o, "\n            },\n            \"otherDeathTime\": ");
+    if (e.otherDeathTimestamp == std::numeric_limits<unsigned>::max()) text(o, "null"); else number(o, e.otherDeathTimestamp);
+    text(o, "\n        }");
 }
 }// namespace
 

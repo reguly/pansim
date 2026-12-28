@@ -7,6 +7,7 @@ std::ostream& operator<<(std::ostream& os, const AgentStats& s) {
        << s.quarantinedUntilTimestamp << " total days in quarantine " << s.daysInQuarantine;
     os << " worst state " << static_cast<unsigned>(s.worstState) << " between: " << s.worstStateTimestamp << "-"
        << s.worstStateEndTimestamp;
+    if (s.otherDeathTimestamp != std::numeric_limits<unsigned>::max()) os << " died of another cause at " << s.otherDeathTimestamp;
     os << " hospitalized " << static_cast<unsigned>(s.hospitalizedTimestamp) << "-" << s.hospitalizedUntilTimestamp
        << " immunized " << static_cast<unsigned>(s.immunizationTimestamp) << "\n";
     return os;
