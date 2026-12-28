@@ -197,6 +197,15 @@ void testItem15NumericIdsInStringFields() {
     check(locs.places[1].ID == "1234568", "item 15: numeric ID 1234568 decodes exactly");
 }
 
+// Weeks without doses before the start of the run are left out; if no other week follows, the start is day 0, not a negative day.
+void testDatedWeeksBeforeTheStart() {
+    calendar::Run run = calendar::Run::read("2020-09-01", 1, false, 22, true, "");
+    DatedWeeks none{ run.start - 28, { 0.0f, 0.0f } };
+    check(weeksFromStart(none, run, "test") == 0 && none.perWeek == std::vector<float>{ 0.0f }, "only weeks without doses before the start: day 0");
+    DatedWeeks later{ run.start - 14, { 0.0f, 0.0f, 0.0f, 5.0f } };
+    check(weeksFromStart(later, run, "test") == 0 && later.perWeek == std::vector<float>{ 0.0f, 5.0f }, "weeks without doses before the start are left out");
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -206,6 +215,7 @@ int main(int argc, char** argv) {
     testItem5AgentDiagnosedInit();
     testItem7FindActualLocationForType();
     testItem15NumericIdsInStringFields();
+    testDatedWeeksBeforeTheStart();
     std::cout << "inputValidationTests: " << g_pass << " passed, " << g_fail << " failed\n";
     return g_fail == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }
