@@ -328,29 +328,47 @@ def classes_by_school(places):
     return out
 
 
-def gap_population(wd):
-    """The fixture with one change in the agent types: healthy stay-at-home agents (type 8) shop 8:00-8:10 for 30
-    minutes and have their next activity window at 9:10-9:20. Leaving the shop at 8:30-8:40 they have 30-50 minutes
-    with nothing to do, which PanSim spends at the agent's public space (type 1). With the stock agent types nobody
-    waits there: the activity windows follow each other without gaps."""
-    d = os.path.join(wd, "population_gap")
+def schedule_population(wd, name, schedule):
+    """The fixture with one change in the agent types: healthy stay-at-home agents (type 8) have this schedule."""
+    d = os.path.join(wd, name)
     if not os.path.exists(os.path.join(d, "meta.json")):
         types = json.load(open(os.path.join(REPO, "inputConfigFiles", "agentTypes.json")))
         for t in types["types"]:
-            if t["ID"] != 8:
-                continue
-            for sch in t["schedulesUnique"]:
-                if sch["WB"] == "W":
-                    sch["schedule"] = [
-                        {"type": 7, "chance": 1.0, "start": 8, "end": 8.1, "duration": 0.3},
-                        {"type": 8, "chance": 1.0, "start": 9.1, "end": 9.2, "duration": 1},
-                        {"type": HOME, "chance": 1.0, "start": 10.2, "end": 24, "duration": 14},
-                    ]
+            if t["ID"] == 8:
+                for sch in t["schedulesUnique"]:
+                    if sch["WB"] == "W":
+                        sch["schedule"] = schedule
         os.makedirs(d, exist_ok=True)
         json.dump(types, open(os.path.join(d, "agentTypes.json"), "w"), indent=1)
         subprocess.run([sys.executable, os.path.join(HERE, "make_population.py"), d, "--agent-types",
                         os.path.join(d, "agentTypes.json")], check=True, capture_output=True)
     return Population(d), ["-A", os.path.join(d, "agentTypes.json")]
+
+
+def gap_population(wd):
+    """Stay-at-home agents shop 8:00-8:10 for 30 minutes and have their next activity window at 9:10-9:20. Leaving the
+    shop at 8:30-8:40 they have 30-50 minutes with nothing to do, which PanSim spends at the agent's public space
+    (type 1). With the stock agent types nobody waits there: the activity windows follow each other without gaps."""
+    return schedule_population(wd, "population_gap", [
+        {"type": 7, "chance": 1.0, "start": 8, "end": 8.1, "duration": 0.3},
+        {"type": 8, "chance": 1.0, "start": 9.1, "end": 9.2, "duration": 1},
+        {"type": HOME, "chance": 1.0, "start": 10.2, "end": 24, "duration": 14},
+    ])
+
+
+def early_population(wd):
+    """Stay-at-home agents have a schedule that covers the whole day from midnight, as in the Hungarian agent types:
+    at home until 6:00, half of them shop between 6:00 and 9:00, all go out between 19:00 and 20:00 for four hours.
+    A schedule that is chosen anew at the end of a curfew loses the first trips of the day; the stock agent types,
+    whose first window opens at 7:00 or later, cannot show it."""
+    return schedule_population(wd, "population_early", [
+        {"type": HOME, "chance": 1.0, "start": 0, "end": 6, "duration": 6},
+        {"type": 7, "chance": 0.5, "start": 6, "end": 9, "duration": 1},
+        {"type": HOME, "chance": 0.5, "start": 6, "end": 9, "duration": 1},
+        {"type": HOME, "chance": 1.0, "start": 9, "end": 19, "duration": 10},
+        {"type": 8, "chance": 1.0, "start": 19, "end": 20, "duration": 4},
+        {"type": HOME, "chance": 1.0, "start": 20, "end": 24, "duration": 4},
+    ])
 
 
 def t_close_public(binary, pop, wd, base):
@@ -669,9 +687,7 @@ def t_curfew_scope_adherence(binary, pop, wd, base):
     run = run_pansim(binary, pop, "curfew_scope", [{"type": "curfew", "trigger": date_range(), "from": "20:00", "until": "05:00",
                                                     "exemptAgentTypes": [], "scope": {"regions": ["A"]}, "adherence": 0.7}], wd,
                      extra=["--regions", regions])
-    # Not 00:00-05:00 of day 3: an evening curfew switches on at midnight and first sends agents home at 20:00, so on
-    # its first night agents who are out at midnight are held where they are until 05:00 (legacy quirk L18).
-    steps = np.concatenate([active_steps(minute_from=21 * 60), active_steps(4, ACTIVE[1], minute_from=0, minute_to=5 * 60)])
+    steps = np.concatenate([active_steps(minute_from=21 * 60), active_steps(minute_from=0, minute_to=5 * 60)])
     lt = pop.loc_type[run.pos[steps]]
     away = (lt != HOME) & (lt != HOSPITAL) & (run.pos[steps] != pop.cemetery)
     home_a = in_region_a(pop.home)
@@ -1481,7 +1497,29 @@ def t_curfew_workers(binary, pop, wd, base):
     return r
 
 
-TESTS = [t_curfew_midnight, t_curfew_exempt, t_curfew_workers, t_close_work, t_close_public, t_teleworking, t_stayhome_age, t_stayhome_target_and, t_certificate,
+def t_curfew_mornings(binary, pop, wd, base):
+    r = Report("curfew 20:00-05:00 (typed), nobody exempt: ordinary mornings, and home already on the first night")
+    epop, types = early_population(wd)
+    extra = ["-k", "0", "--otherDisease", "0"] + types
+    rule = {"type": "curfew", "trigger": date_range(), "from": "20:00", "until": "05:00", "exemptAgentTypes": []}
+    free, held = (run_pansim(binary, epop, "curfew_mornings_%d" % len(rules), rules, wd, extra=extra) for rules in ([], [rule]))
+    same_before_activation(r, held, free)
+
+    def away(run, steps):
+        lt = epop.loc_type[run.pos[steps]]
+        return (lt != HOME) & (lt != HOSPITAL) & (run.pos[steps] != epop.cemetery)
+    night = active_steps(minute_from=0, minute_to=5 * 60)
+    r.check(away(held, night).sum() == 0, "agent-steps away from home (not in hospital) 0:00-5:00 on days 3-9, the first night included: %d (no rules: %d)" % (away(held, night).sum(), away(free, night).sum()))
+    r.check(away(held, active_steps(minute_from=20 * 60)).sum() == 0, "nobody away from home 20:00-24:00")
+    early = epop.type == 8
+    for name, minute_from, minute_to in (("5:00-7:00", 300, 420), ("7:00-10:00", 420, 600)):
+        steps = active_steps(ACTIVE[0] + 1, ACTIVE[1], minute_from, minute_to)
+        a, b = (away(x, steps)[:, early].sum() / 6 for x in (free, held))
+        r.check(a > 0 and abs(b / a - 1) < 0.1, "stay-at-home agents %s: %.0f hours away from home without the curfew, %.0f with it" % (name, a, b))
+    return r
+
+
+TESTS = [t_curfew_midnight, t_curfew_exempt, t_curfew_workers, t_curfew_mornings, t_close_work, t_close_public, t_teleworking, t_stayhome_age, t_stayhome_target_and, t_certificate,
          t_certificate_recovered, t_capacity, t_masks, t_overlap_union, t_overlap_school, t_opening_hours, t_scope_close,
          t_scope_stayhome_adherence, t_curfew_scope_adherence, t_regional_curfews, t_stayhome_unvaccinated,
          t_testing_class, t_vaccination_levels, t_vaccination_day_90, t_quarantine_places, t_work_contacts, t_staff_return, t_staff_return_new_case, t_school_quarantine, t_school_quarantine_days, t_testing_contacts, t_tests_in_quarantine, t_testing_care_homes,

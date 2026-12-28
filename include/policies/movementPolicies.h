@@ -574,8 +574,7 @@ namespace RealMovementOps {
                     }
 
                 } else {
-                    a.stepsUntilMovePtr[i] = RealMovementOps::curfewHoldSteps(curfew, a);
-                    a.agentLocationsPtr[i] = RealMovementOps::findActualLocationForType(i,
+                    const unsigned curfewHome = RealMovementOps::findActualLocationForType(i,
                         a.homeType,
                         a.locationOffsetPtr,
                         a.possibleLocationsPtr,
@@ -585,15 +584,18 @@ namespace RealMovementOps {
                         a.workType,
                         0,
                         nullptr);
+                    if (a.agentLocationsPtr[i] != curfewHome) {
+                        a.agentLocationsPtr[i] = curfewHome;
+                        a.stepsUntilMovePtr[i] = 0;
+                    }
                     if (a.tracked == i)
-                        printf("Agent %d day %d at %d:%d WBState %d moved to home %d due to curfew\n",
+                        printf("Agent %d day %d at %d:%d WBState %d at home %d due to curfew\n",
                             i,
                             (int)a.day,
                             a.simTime.getMinutes() / 60,
                             a.simTime.getMinutes() % 60,
                             (int)wBState,
                             a.agentLocationsPtr[i]);
-                    return;
                 }
             }
         }
@@ -1158,6 +1160,11 @@ namespace RealMovementOps {
                 }
             }
 
+            // Everybody else stays at home until the curfew is over
+            if (curfew.active && !RealMovementOps::isCurfewExempt(curfew, agentType) && newLocationType != a.hospitalType
+                && RealMovementOps::inCurfewWindow(curfew, a.simTime.getMinutes() / a.timeStep))
+                a.agentLocationsPtr[i] = agentHome;
+
             if (i == a.tracked) {
                 if (wasClosed == std::numeric_limits<unsigned>::max())
                     printf(
@@ -1206,6 +1213,7 @@ namespace RealMovementOps {
                 // space had no effect because this move did not check them.
                 bool publicClosed = myPublicPlace != std::numeric_limits<unsigned>::max()
                                     && (a.locationStatesPtr[myPublicPlace] == false || a.closedUntilPtr[myPublicPlace] > a.timestamp);
+                publicClosed = publicClosed || (curfew.active && RealMovementOps::inCurfewWindow(curfew, a.simTime.getMinutes() / a.timeStep));
                 if (publicClosed || (a.npi.anyActive && RealMovementOps::npiBlocksVisit(i, myPublicPlace, a.publicPlaceType, a))) {
                     myPublicPlace = RealMovementOps::findActualLocationForType(i,
                         a.homeType,
@@ -1945,38 +1953,9 @@ public:
             curfewEnd = curfewEnd / timeStep;
             curfewTimeConverted = true;
         }
-        // If curfew, noone moves before curfew ends. Only while a curfew is active: a curfew that has ended must
-        // not keep holding agents until its old end time every morning. A (typed) curfew window inside one day is
-        // not held here at all: the step at its start (00:00 included) sends agents home, and agents the curfew
-        // exempts (hospital admissions, the dead) keep moving. (The midnight hold of evening curfews also holds
-        // agents whose non-COVID hospital stay starts at midnight until the curfew ends; legacy quirk L17.)
-        if (npiMovement.numCurfews > 0) {
-            // Typed curfews: each agent is held until the end of the curfew that applies to it, if that curfew runs
-            // over midnight.
-            const uint64_t* agentScopePtr = npiAgentScope.empty() ? nullptr : thrust::raw_pointer_cast(npiAgentScope.data());
-            const npi::CurfewRule* curfews = thrust::raw_pointer_cast(npiCurfews.data());
-            unsigned numCurfews = npiMovement.numCurfews;
-            // Agents whom the curfew exempts are not held: they keep their ordinary night and morning, and a trip to
-            // anything but their work before the end of the curfew is refused where the destination is chosen.
-            const unsigned* agentTypesPtr = thrust::raw_pointer_cast(realThis->agents->types.data());
-            thrust::transform(thrust::make_counting_iterator<unsigned>(0),
-                thrust::make_counting_iterator<unsigned>(numberOfAgents),
-                stepsUntilMove.begin(),
-                [agentScopePtr, agentTypesPtr, curfews, numCurfews] HD(unsigned i) {
-                    int k = npi::typedCurfewFor(i, curfews, numCurfews, agentScopePtr != nullptr ? agentScopePtr[i] : 0);
-                    if (k < 0 || curfews[k].begin <= curfews[k].end) return 0u;
-                    if (agentTypesPtr[i] < 64 && ((curfews[k].exemptAgentTypes >> agentTypesPtr[i]) & 1u)) return 0u;
-                    return curfews[k].end;
-                });
-        } else {
-            // the old form of the rule: agent type 7 (index 6) is exempt
-            const unsigned* agentTypesPtr = thrust::raw_pointer_cast(realThis->agents->types.data());
-            const unsigned hold = enableCurfew ? curfewEnd : 0u;
-            thrust::transform(thrust::make_counting_iterator<unsigned>(0),
-                thrust::make_counting_iterator<unsigned>(numberOfAgents),
-                stepsUntilMove.begin(),
-                [agentTypesPtr, hold] HD(unsigned i) { return agentTypesPtr[i] == 6u ? 0u : hold; });
-        }
+        // Every day begins at midnight with a new choice, also under a curfew. Trips that the curfew forbids are refused where the
+        // destination is chosen, so that nobody's morning is planned anew at the end of the curfew.
+        thrust::fill(stepsUntilMove.begin(), stepsUntilMove.end(), 0u);
         thrust::fill(realThis->agents->stayedHome.begin(), realThis->agents->stayedHome.end(), true);
 
         // For each agent that is under 14 years, check if quarantined or school closed, if so flag home as noWork
