@@ -1,6 +1,7 @@
 #include "smallTools.h"
 #include "customExceptions.h"
 
+#include <algorithm>
 #include <fstream>
 
 std::string separator() {
@@ -159,7 +160,7 @@ unsigned weeksFromStart(DatedWeeks& weeks, const calendar::Run& run, const std::
     weeks.first += 7 * static_cast<long>(before);
     weeks.perWeek.erase(weeks.perWeek.begin(), weeks.perWeek.begin() + static_cast<long>(before));
     if (weeks.perWeek.empty()) weeks.perWeek.push_back(0.0f);
-    return static_cast<unsigned>(run.day(weeks.first));
+    return static_cast<unsigned>(std::max(0L, run.day(weeks.first)));// before the start only if no week with doses is left
 }
 
 void readDatedBoosterFile(const std::string& path, std::vector<DatedWeeks>& rounds, std::vector<std::vector<float>>& boosterAgePercent) {
