@@ -175,6 +175,7 @@ namespace RealMovementOps {
         unsigned hospitalType;
         unsigned hospitalKindType[HospitalStays::MAX_KINDS];// list entry of the ward for a short and a long stay
         unsigned hospitalCovidType;                         // list entry of the ward for COVID patients; the same as hospitalType if they have none of their own
+        bool infectedPatientsApart;                         // a patient with another illness who is found to have COVID goes to the ward for COVID patients
         unsigned homeType;
         unsigned publicPlaceType;
         unsigned doctorType;
@@ -666,6 +667,13 @@ namespace RealMovementOps {
                 RealMovementOps::quarantineAgent(i,
                     a,
                     a.timestamp + a.quarantineLength * 24 * 60 / a.timeStep, a.quarantineImmuneActive);
+            }
+
+            // Found to have COVID: apart from the other patients, in a ward for COVID patients, until the end of the stay (--infectedPatientsApart)
+            if (a.infectedPatientsApart && !a.agentStatsPtr[i].hospitalForCovid && a.diagnosedPtr[i] && a.agentStatesPtr[i].isInfected()) {
+                a.agentStatsPtr[i].hospitalForCovid = true;
+                a.agentStatsPtr[i].hospitalLocation = RealMovementOps::findHospital(i, a, a.hospitalCovidType);
+                a.agentLocationsPtr[i] = a.agentStatsPtr[i].hospitalLocation;
             }
 
             if (i == a.tracked) {
@@ -1729,6 +1737,7 @@ class RealMovement {
     unsigned tracked;
     unsigned quarantineLength;
     unsigned covidHospitalType = 0;
+    bool infectedPatientsApart = false;
     bool residentsApart = true;
     npi::WorkContacts workContacts, workContactsFromOptions;
     thrust::device_vector<unsigned> workCases;  // per location: new cases among its workers since midnight
@@ -1804,6 +1813,10 @@ public:
             ("covidHospitalType",
             "Type of the list entry with the ward for COVID patients (0: they go to the ordinary hospital)",
             cxxopts::value<unsigned>()->default_value("0"))
+            ("infectedPatientsApart",
+            "1: patients with another illness who are found to have COVID are moved to a ward for COVID patients (needs --covidHospitalType); "
+            "0: they stay in their ward",
+            cxxopts::value<unsigned>()->default_value("0"))
             ("dumpLocationAgentList",
             "Dump per-location list of agents at each iteration (directory)",
             cxxopts::value<std::string>()->default_value(""))
@@ -1817,6 +1830,8 @@ public:
         quarantinePolicy = result["quarantinePolicy"].as<unsigned>();
         quarantineLength = result["quarantineLength"].as<unsigned>();
         covidHospitalType = result["covidHospitalType"].as<unsigned>();
+        infectedPatientsApart = result["infectedPatientsApart"].as<unsigned>() != 0;
+        if (infectedPatientsApart && covidHospitalType == 0) throw CustomErrors("--infectedPatientsApart needs wards for COVID patients: --covidHospitalType");
         const std::string workQuarantine = result["workQuarantine"].as<std::string>();
         if (workQuarantine != "contacts" && workQuarantine != "site") throw CustomErrors("--workQuarantine must be contacts or site");
         residentsApart = workQuarantine == "contacts";
@@ -2170,6 +2185,7 @@ public:
         a.workCasesPtr = workCases.empty() ? nullptr : thrust::raw_pointer_cast(workCases.data());
         a.homeQuarantineLiftedPtr = realThis->agents->homeQuarantineLifted.empty() ? nullptr : thrust::raw_pointer_cast(realThis->agents->homeQuarantineLifted.data());
         a.hospitalCovidType = covidHospitalType == 0 ? hospital : covidHospitalType;
+        a.infectedPatientsApart = infectedPatientsApart;
         for (unsigned k = 0; k < HospitalStays::MAX_KINDS; k++)
             a.hospitalKindType[k] = k < realThis->hospitalStays.kinds ? realThis->hospitalStays.locationType[k] : hospital;
         a.homeType = home;
