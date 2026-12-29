@@ -1519,8 +1519,59 @@ def t_curfew_mornings(binary, pop, wd, base):
     return r
 
 
-TESTS = [t_curfew_midnight, t_curfew_exempt, t_curfew_workers, t_curfew_mornings, t_close_work, t_close_public, t_teleworking, t_stayhome_age, t_stayhome_target_and, t_certificate,
-         t_certificate_recovered, t_capacity, t_masks, t_overlap_union, t_overlap_school, t_opening_hours, t_scope_close,
+def t_curfew_mixed_workplaces(binary, pop, wd, base):
+    r = Report("curfew 20:00-05:00 and closed shops: exempt workers with an open and a closed workplace work in the open one, whichever is listed first")
+    workers, first = [6, 7], {"open": [], "closed": []}
+
+    def change(people, places):
+        shops = [p["ID"] for p in places if p["type"] == SHOP and not p["essential"]]
+        for i, p in enumerate(people):
+            if p["typeID"] in workers:
+                closed = {"typeID": WORK, "locID": shops[i % len(shops)]}
+                at = next(k for k, l in enumerate(p["locations"]) if l["typeID"] == WORK)
+                p["locations"].insert(at + i % 2, closed)
+                first["open" if i % 2 else "closed"].append(i)
+    wpop = changed_population(pop, wd, "curfew_mixed", change)
+    extra = ["-k", "0", "--otherDisease", "0"]
+    shut = {"type": "closeLocations", "trigger": date_range(), "locationTypes": [SHOP], "enforceForWorkers": True}
+    rule = {"type": "curfew", "trigger": date_range(), "from": "20:00", "until": "05:00", "exemptAgentTypes": workers}
+    free, held = (run_pansim(binary, wpop, "curfew_mixed_%d" % len(rules), rules, wd, extra=extra) for rules in ([shut], [shut, rule]))
+    for name, minute_from, minute_to in (("20:00-24:00", 1200, 1440), ("the whole day", 0, 1440)):
+        steps = active_steps(ACTIVE[0] + 1, ACTIVE[1], minute_from, minute_to)
+        for order, agents in first.items():
+            a, b = ((wpop.loc_type[x.pos[steps][:, agents]] == WORK).sum() / 6 for x in (free, held))
+            # every day they draw one of the two at random: about 4 % of chance in the whole day, 6 % in the evening
+            r.check(a > 0 and abs(b / a - 1) < (0.25 if minute_from == 1200 else 0.15), "%s workplace first, %s: %.0f hours at work without the curfew, %.0f with it" % (order, name, a, b))
+    return r
+
+
+def t_school_age_care(binary, pop, wd, base):
+    r = Report("schoolAgeLimit: one adult stays at home with a child under 14 who may not go to school, nobody with a pupil of 14")
+    steps = active_steps(5, 10)  # Monday to Friday
+    extra = ["-k", "0", "--otherDisease", "0"]
+    for age, stays in ((14, False), (13, True)):
+        def change(people, places):
+            for p in people:
+                if p["typeID"] == 3:
+                    p["age"] = age
+        cpop = changed_population(pop, wd, "pupils_%d" % age, change)
+        # PanSim chooses the first adult of 27 to 64 in the home
+        carers = {}
+        for i in np.flatnonzero((cpop.age > 26) & (cpop.age < 65) & np.isin(cpop.home, cpop.home[cpop.type == 3])):
+            carers.setdefault(cpop.home[i], i)
+        carers = [i for i in carers.values() if cpop.type[i] == 6]
+        rule = {"type": "schoolAgeLimit", "trigger": date_range(), "minAgeExcluded": age}
+        free, limited = (run_pansim(binary, cpop, "care_%d_%d" % (age, len(rules)), rules, wd, extra=extra) for rules in ([], [rule]))
+        a, b = ((cpop.loc_type[x.pos[steps][:, carers]] == WORK).sum() / 6 for x in (free, limited))
+        pupils = np.isin(cpop.loc_type[limited.pos[steps][:, cpop.type == 3]], [SCHOOL, CLASSROOM]).sum()
+        r.check(pupils == 0, "limit %d: no pupil of %d at school" % (age, age))
+        text = "limit %d, pupils of %d: the %d day workers first in line to stay with them work %.0f hours, without the limit %.0f" % (age, age, len(carers), b, a)
+        r.check(a > 0 and (b == 0 if stays else abs(b / a - 1) < 0.05), text)
+    return r
+
+
+TESTS = [t_curfew_midnight, t_curfew_exempt, t_curfew_workers, t_curfew_mornings, t_curfew_mixed_workplaces, t_close_work, t_close_public, t_teleworking, t_stayhome_age, t_stayhome_target_and, t_certificate,
+         t_certificate_recovered, t_capacity, t_masks, t_overlap_union, t_overlap_school, t_school_age_care, t_opening_hours, t_scope_close,
          t_scope_stayhome_adherence, t_curfew_scope_adherence, t_regional_curfews, t_stayhome_unvaccinated,
          t_testing_class, t_vaccination_levels, t_vaccination_day_90, t_quarantine_places, t_work_contacts, t_staff_return, t_staff_return_new_case, t_school_quarantine, t_school_quarantine_days, t_testing_contacts, t_tests_in_quarantine, t_testing_care_homes,
          t_hospital_wards, t_hospital_target, t_hospital_files, t_other_death,
