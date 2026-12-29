@@ -1376,15 +1376,16 @@ def t_infected_patients_apart(binary, pop, wd, base):
         run = run_pansim(binary, wards, "patients_apart_%s" % apart, [], wd, weeks=1, extra=extra + (["--infectedPatientsApart", "1"] if apart else []))
         ends = run.recovered_timestamp()
         noon = np.arange(72, len(run.pos), STEPS_PER_DAY)
-        covid, other = run.pos[noon] == first + 4, (run.pos[noon] >= first) & (run.pos[noon] < first + 4)
+        # patients are there all day; people who only see a doctor there go home
+        days = run.pos[:len(noon) * STEPS_PER_DAY].reshape(len(noon), STEPS_PER_DAY, -1)[:, 1:]
+        covid, other = (days == first + 4).all(axis=1), ((days >= first) & (days < first + 4)).all(axis=1)
         ill = infected & (noon[:, None] < ends)
         r.info("apart %s: patient-days of infected people: %d in the COVID ward, %d in other wards; of people never infected: %d and %d" %
                (apart, (covid & ill).sum(), (other & ill).sum(), covid[:, ~infected].sum(), other[:, ~infected].sum()))
         r.check(covid[:, ~infected].sum() == 0 and other[:, ~infected].sum() > 0, "patients who are not infected are never in the COVID ward")
         if apart:
             r.check((other & ill).sum() == 0 and (covid & ill).sum() > 0, "infected patients are never among the others")
-            days, who = np.nonzero(covid[:-1] & other[1:])
-            same = [(run.pos[noon[d]:noon[d] + STEPS_PER_DAY + 1, p] >= first).all() for d, p in zip(days, who)]
+            same = [(run.pos[noon[d]:noon[d] + STEPS_PER_DAY + 1, p] >= first).all() for d, p in zip(*np.nonzero(covid[:-1] & other[1:]))]
             r.check(not any(same), "nobody goes back to another ward during the same stay")
         else:
             r.check((other & ill).sum() > 0, "without the option they stay in their ward")
