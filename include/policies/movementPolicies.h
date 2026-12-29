@@ -277,6 +277,14 @@ namespace RealMovementOps {
         return false;
     }
 
+    // Whether at least one of the workplaces of agent i is open.
+    template<typename PPState, typename AgentMeta, typename LocationType>
+    inline HD bool hasOpenWorkplace(unsigned i, MovementArguments<PPState, AgentMeta, LocationType>& a) {
+        for (unsigned long j = a.locationOffsetPtr[i]; j < a.locationOffsetPtr[i + 1]; j++)
+            if (a.possibleTypesPtr[j] == a.workType && a.locationStatesPtr[a.possibleLocationsPtr[j]]) return true;
+        return false;
+    }
+
     // Steps an agent sent home at the start of a curfew stays there.
     template<typename PPState, typename AgentMeta, typename LocationType>
     inline HD unsigned curfewHoldSteps(const CurfewView& c, MovementArguments<PPState, AgentMeta, LocationType>& a) {
@@ -543,19 +551,8 @@ namespace RealMovementOps {
             if (!deadOrHospitalized && !hospitalizedWithNonCOVID) {
                 if (RealMovementOps::isCurfewExempt(curfew, agentType)) {// afternoon shift worker (legacy: agent type 7)
                     // if currently at work, do nothing
-                    unsigned workplace = RealMovementOps::findActualLocationForType(i,
-                        a.workType,
-                        a.locationOffsetPtr,
-                        a.possibleLocationsPtr,
-                        a.possibleTypesPtr,
-                        a.homeType,
-                        a.schoolType,
-                        a.workType,
-                        0,
-                        nullptr);
                     // if not at workplace, or no open workplace, move home (and hold if no open workplace)
-                    const bool noOpenWorkplace =
-                        workplace == std::numeric_limits<unsigned>::max() || a.locationStatesPtr[workplace] == false;
+                    const bool noOpenWorkplace = !RealMovementOps::hasOpenWorkplace(i, a);
                     if (!RealMovementOps::atOneOfItsWorkplaces(i, a) || noOpenWorkplace) {
                         a.agentLocationsPtr[i] = RealMovementOps::findActualLocationForType(i,
                             a.homeType,
@@ -1406,7 +1403,7 @@ namespace RealMovementOps {
             unsigned classroom,
             unsigned timestamp,
             unsigned schoolAgeRestriction) {
-        if (agentMetaDataPtr[i].getAge() > 14) return;// Only underage
+        if (agentMetaDataPtr[i].getAge() >= 14) return;// Only children under 14 need somebody at home
         if (quarantinedPtr[i]) {
             // If quarantined
             unsigned homeLocation = RealMovementOps::findActualLocationForType(

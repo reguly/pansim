@@ -25,7 +25,7 @@ Through CTest (build with `-DENABLE_TESTING=ON`; `ctest -L npi` runs all of them
 | `npi_golden_gpu` | `run_golden.sh ... gpu`: 34 scenarios against stored `sm_89`/CUDA 12.0 GPU references (labels `gpu_ref;slow`, about 15 minutes). | GPU, `GPU_ATOMICS=OFF` |
 | `npi_golden_cpu_typed` | `run_golden.sh ... cpu --convert-v2`: the same scenarios with the rule files converted to typed rules. | CPU |
 | `npi_examples` | `run_examples.sh`: every file in `inputConfigFiles/interventions/` runs for a week. | any |
-| `npi_behaviour` | `behaviour/run_behaviour.py`: 24 tests of agent positions on a fixture population (one uses its own agent types, with a gap between two activities, so that agents wait at a public space). | CPU and GPU (`--gpu` only for `GPU_ATOMICS=ON` builds) |
+| `npi_behaviour` | `behaviour/run_behaviour.py`: 41 tests of agent positions on a fixture population (one uses its own agent types, with a gap between two activities, so that agents wait at a public space). | CPU and GPU (`--gpu` only for `GPU_ATOMICS=ON` builds) |
 
 **Back ends.** CPU runs with `--threads 1` and GPU runs built with `GPU_ATOMICS=OFF` are reproducible bit for bit, and each has its own references (`reference/cpu`, `reference/gpu`; they draw random numbers differently). Until commit `97ebfab` neither GPU runs nor multi-threaded CPU runs were reproducible: two of three concurrent GPU runs of the same seed differed within the first week. The causes were races on location quarantine flags inside the movement step, a timing-dependent float summation order in the non-atomic per-location reduction (which also scattered stale values into location 0), and a non-atomic stay-home-with-children selection on CPU threads. Multi-threaded CPU runs are reproducible for a fixed number of threads (each thread has its own random stream). GPU builds with `GPU_ATOMICS=ON` remain non-reproducible by design. Pass `--allow-cudart-unloading` to `run_golden.sh` only when comparing pre-`3484343` GPU binaries that aborted at exit. Stored GPU references depend on the GPU architecture and CUDA toolkit (`sm_89`, CUDA 12.0), so `npi_repro_gpu` tests GPU reproducibility portably on any GPU while `npi_golden_gpu` checks the stored references explicitly.
 
@@ -76,6 +76,7 @@ The CPU references were first produced by the unmodified `origin/main` binary at
 | curfew 20:00-05:00, `exemptAgentTypes` default / `[]` | only afternoon-shift workers out after 21:00, and with `[]` nobody |
 | curfew 20:00-05:00, exempt workers with one and with three workplaces | they work as many hours as without the curfew, in the morning, in the evening and in the whole day |
 | curfew 20:00-05:00, nobody exempt, agents whose schedule covers the day from midnight | they are out as long as without the curfew 5:00-7:00 and 7:00-10:00; nobody out 20:00-05:00, the first night included |
+| the same curfew and closed shops, exempt workers with an open and a closed workplace | they work as many hours in the open one as without the curfew, whichever of the two is listed first |
 | `closeLocations` [4] | with `enforceForWorkers` nobody at non-essential workplaces, essential ones still staffed; without it workers still go |
 | `teleworking` 0.3 | the hashed 30% never at work; non-essential attendance about 0.7, essential about 1 |
 | `stayHome` 65+ | no agent 65+ outside home, hospital, doctor; under-65s unaffected |
@@ -84,6 +85,7 @@ The CPU references were first produced by the unmodified `origin/main` binary at
 | `capacityLimit` 0.5 | occupancy 0.40-0.65 of normal; essential locations exempt |
 | `masks` 0.2 | fewer infections than without rules for 3 of 3 seeds |
 | overlapping typed closures / school limits | combined as most restrictive, also after one rule ends |
+| `schoolAgeLimit` 14 with pupils of 14, 13 with pupils of 13 | with pupils of 14 the adults of the household work as without the rule; with pupils of 13 one of them stays at home |
 | `openingHours` [5, 6] 22:00-06:00 | nobody there in the window; occupancy before 21:00 as without rules |
 | `closeLocations` with `scope` | closed in region A, open in B; a location with several codes is in the scope of each |
 | `stayHome` 65+ with `scope` and `adherence` 0.5 | complying agents living in A stay home; non-compliers and agents living in B go out; about half comply |
