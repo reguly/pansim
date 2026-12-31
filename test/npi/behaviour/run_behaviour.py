@@ -1358,6 +1358,42 @@ def t_hospital_covid_wards(binary, pop, wd, base):
     return r
 
 
+def t_infected_patients_apart(binary, pop, wd, base):
+    r = Report("--infectedPatientsApart: patients with another illness who have COVID are moved to a ward for COVID patients, the others never")
+
+    def change(people, places):
+        with_wards(people, places)
+        places.append(dict(next(p for p in places if p["type"] == HOSPITAL), ID="covid0"))
+        for i, p in enumerate(people):
+            p["locations"].append({"typeID": COVID_WARD, "locID": "covid0"})
+            p["state"] = "I1" if i % 4 == 0 else "S"
+    wards = changed_population(pop, wd, "wards_apart", change)
+    rates = hospital_rates(wd, "wards_apart_rates", wards.n, (0.02, 5.0, 0.0), (0.005, 20.0, 0.0))
+    first = len(json.load(open(os.path.join(wards.dir, "locations.json")))["places"]) - 5
+    infected = np.arange(wards.n) % 4 == 0
+    extra = ["-k", "0", "--otherDisease", "1", "--otherDiseaseRates", rates, "--covidHospitalType", str(COVID_WARD)]
+    for apart in (True, False):
+        run = run_pansim(binary, wards, "patients_apart_%s" % apart, [], wd, weeks=1, extra=extra + (["--infectedPatientsApart", "1"] if apart else []))
+        ends = run.recovered_timestamp()
+        noon = np.arange(72, len(run.pos), STEPS_PER_DAY)
+        # patients are there all day; people who only see a doctor there go home
+        days = run.pos[:len(noon) * STEPS_PER_DAY].reshape(len(noon), STEPS_PER_DAY, -1)[:, 1:]
+        covid, other = (days == first + 4).all(axis=1), ((days >= first) & (days < first + 4)).all(axis=1)
+        ill = infected & (noon[:, None] < ends)
+        r.info("apart %s: patient-days of infected people: %d in the COVID ward, %d in other wards; of people never infected: %d and %d" %
+               (apart, (covid & ill).sum(), (other & ill).sum(), covid[:, ~infected].sum(), other[:, ~infected].sum()))
+        r.check(covid[:, ~infected].sum() == 0 and other[:, ~infected].sum() > 0, "patients who are not infected are never in the COVID ward")
+        if apart:
+            r.check((other & ill).sum() == 0 and (covid & ill).sum() > 0, "infected patients are never among the others")
+            same = [(run.pos[noon[d]:noon[d] + STEPS_PER_DAY + 1, p] >= first).all() for d, p in zip(*np.nonzero(covid[:-1] & other[1:]))]
+            r.check(not any(same), "nobody goes back to another ward during the same stay")
+        else:
+            r.check((other & ill).sum() > 0, "without the option they stay in their ward")
+    res = subprocess.run([binary, "-w", "1", "--infectedPatientsApart", "1"], cwd=REPO, capture_output=True, text=True)
+    r.check(res.returncode != 0 and "--covidHospitalType" in res.stderr, "the option without wards for COVID patients is an error")
+    return r
+
+
 def t_several_workplaces(binary, pop, wd, base):
     r = Report("several workplaces: one of them for each time at work, all alike often; people with one workplace as before")
     movers = []
@@ -1575,7 +1611,7 @@ TESTS = [t_curfew_midnight, t_curfew_exempt, t_curfew_workers, t_curfew_mornings
          t_scope_stayhome_adherence, t_curfew_scope_adherence, t_regional_curfews, t_stayhome_unvaccinated,
          t_testing_class, t_vaccination_levels, t_vaccination_day_90, t_quarantine_places, t_work_contacts, t_staff_return, t_staff_return_new_case, t_school_quarantine, t_school_quarantine_days, t_testing_contacts, t_tests_in_quarantine, t_testing_care_homes,
          t_hospital_wards, t_hospital_target, t_hospital_files, t_other_death,
-         t_hospital_covid_wards, t_several_workplaces]
+         t_hospital_covid_wards, t_infected_patients_apart, t_several_workplaces]
 
 
 def main():
