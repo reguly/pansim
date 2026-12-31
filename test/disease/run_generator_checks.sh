@@ -126,7 +126,7 @@ prov = cfg.get("populationProvenance", {})
 digest = hashlib.sha256(open(sys.argv[2], "rb").read()).hexdigest()
 bands = prov.get("bands", [])
 assert prov.get("sha256") == digest, "sha256 does not match the agents file"
-assert len(bands) == 7, f"expected 7 bands, got {len(bands)}"
+assert len(bands) == 9, f"expected 9 bands, got {len(bands)}"
 for b in bands:
     assert abs(sum(b["classShares"]) - 1.0) < 1e-5, f"band {b['band']} class shares do not sum to 1"  # 6-dp rounding
 PY

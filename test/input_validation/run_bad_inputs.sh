@@ -132,6 +132,18 @@ else
     FAIL=$((FAIL + 1))
 fi
 
+# --variantHospAgeScaling has nine age bands; a list from before 30-59 was split must not be read as one
+row() { local out="" i; for ((i = 0; i < $1; i++)); do out+="1.0,"; done; echo "${out%,}"; }
+expect_reject "hosp_age_scaling_old_7_bands" "a list of 7 per variant is from before 30-59 was split" \
+    "${BASE_ARGS[@]}" --variantHospAgeScaling "$(row 49)"
+expect_reject "hosp_age_scaling_wrong_count" "must have numVariants * 9 entries (got 62)" \
+    "${BASE_ARGS[@]}" --variantHospAgeScaling "$(row 62)"
+# the same old list with fewer variants, where 7 values a variant are 14
+expect_reject "hosp_age_scaling_old_two_variants" "a list of 7 per variant is from before 30-59 was split" \
+    "${BASE_ARGS[@]}" --infectiousnessMultiplier 1.0,1.5 --variantHospAgeScaling "$(row 14)"
+expect_accept "hosp_age_scaling_9_bands" "${BASE_ARGS[@]}" --variantHospAgeScaling "$(row 63)"
+expect_accept "hosp_age_scaling_none" "${BASE_ARGS[@]}" --variantHospAgeScaling none
+
 # Item 8: timezone invariance (TZ=UTC vs TZ=Europe/Budapest) & exact day counts (-w 1 -> 7, -w 30 -> 210)
 (cd "${REPO_ROOT}" && TZ=UTC "${BIN}" --seed 1234 --threads 1 -w 30 -n 500 -N 100 \
     --totalHospitalizations /dev/null --closures inputConfigFiles/noRules.json \

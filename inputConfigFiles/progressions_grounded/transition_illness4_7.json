@@ -91,17 +91,17 @@
       "progressions": [
         {
           "name": "I2",
-          "chance": 0.12,
+          "chance": 0.22,
           "isBadProgression": false
         },
         {
           "name": "I3",
-          "chance": 0.44,
+          "chance": 0.39,
           "isBadProgression": true
         },
         {
           "name": "I4",
-          "chance": 0.44,
+          "chance": 0.39,
           "isBadProgression": true
         }
       ]
@@ -175,17 +175,17 @@
       "progressions": [
         {
           "name": "I5_h",
-          "chance": 0.1466590296,
+          "chance": 0.0878191244,
           "isBadProgression": true
         },
         {
           "name": "I6_h",
-          "chance": 0.2402990042,
+          "chance": 0.048988476,
           "isBadProgression": true
         },
         {
           "name": "R",
-          "chance": 0.6130419662,
+          "chance": 0.8631923996,
           "isBadProgression": false
         }
       ]
@@ -222,17 +222,17 @@
       "progressions": [
         {
           "name": "I5_h",
-          "chance": 0.1466590296,
+          "chance": 0.0878191244,
           "isBadProgression": true
         },
         {
           "name": "I6_h",
-          "chance": 0.2402990042,
+          "chance": 0.048988476,
           "isBadProgression": true
         },
         {
           "name": "R",
-          "chance": 0.6130419662,
+          "chance": 0.8631923996,
           "isBadProgression": false
         }
       ]
@@ -240,22 +240,22 @@
     {
       "stateName": "I5_h",
       "avgLength": [
-        21.15,
-        21.15,
-        18.8,
-        11.28,
-        11.28,
-        10.34,
-        10.34
+        12.6,
+        12.6,
+        11.2,
+        6.72,
+        6.72,
+        6.16,
+        6.16
       ],
       "maxlength": [
-        90.0,
-        90.0,
-        90.0,
-        90.0,
-        90.0,
-        90.0,
-        90.0
+        60.0,
+        60.0,
+        60.0,
+        60.0,
+        60.0,
+        60.0,
+        60.0
       ],
       "shape": [
         1.3,
@@ -286,13 +286,13 @@
         5.5
       ],
       "maxlength": [
-        90.0,
-        90.0,
-        90.0,
-        90.0,
-        90.0,
-        90.0,
-        90.0
+        60.0,
+        60.0,
+        60.0,
+        60.0,
+        60.0,
+        60.0,
+        60.0
       ],
       "shape": [
         1.3,
@@ -304,32 +304,32 @@
         1.3
       ],
       "deathAvgLength": [
-        7.5,
-        7.5,
-        7.5,
-        5.25,
-        5.25,
-        5.25,
-        5.25
+        10.0,
+        10.0,
+        10.0,
+        7.0,
+        7.0,
+        7.0,
+        7.0
       ],
       "deathMaxLength": [
-        90.0,
-        90.0,
-        90.0,
-        90.0,
-        90.0,
-        90.0,
-        90.0
+        60.0,
+        60.0,
+        60.0,
+        60.0,
+        60.0,
+        60.0,
+        60.0
       ],
       "progressions": [
         {
           "name": "R_h",
-          "chance": 0.1633886934,
+          "chance": 0.4603195876,
           "isBadProgression": false
         },
         {
           "name": "D1",
-          "chance": 0.8366113066,
+          "chance": 0.5396804124,
           "isBadProgression": true
         }
       ]

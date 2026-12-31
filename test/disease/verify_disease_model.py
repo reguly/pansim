@@ -201,9 +201,12 @@ class Checker:
         return cond
 
 
+DECADES_30_59 = ("30-39", "40-49", "50-59")
+
+
 def age_band(age: int) -> str:
-    for lo, hi, lbl in ((0, 4, "0-4"), (5, 14, "5-14"), (15, 29, "15-29"), (30, 59, "30-59"),
-                        (60, 69, "60-69"), (70, 79, "70-79"), (80, 200, "80+")):
+    for lo, hi, lbl in ((0, 4, "0-4"), (5, 14, "5-14"), (15, 29, "15-29"), (30, 39, "30-39"), (40, 49, "40-49"),
+                        (50, 59, "50-59"), (60, 69, "60-69"), (70, 79, "70-79"), (80, 200, "80+")):
         if lo <= age <= hi:
             return lbl
     return "?"
@@ -253,6 +256,8 @@ def test_durations_and_severity(binary: str, repo_root: Path, agents_path: Path,
         if r["worstState"] == 6 and r["recoveredTimestamp"] != UNKNOWN_U32:
             ba1_ward_by_age[age_band(r["age"])].append((r["recoveredTimestamp"] - r["worstStateTimestamp"]) / STEPS_PER_DAY)
 
+    for by_age in (wt_ward_by_age, ba1_ward_by_age):
+        by_age["30-59"] = [d for b in DECADES_30_59 for d in by_age[b]]
     wt_ward_30_59 = sum(wt_ward_by_age["30-59"]) / len(wt_ward_by_age["30-59"])
     wt_ward_80 = sum(wt_ward_by_age["80+"]) / len(wt_ward_by_age["80+"])
     ba1_ward_30_59 = sum(ba1_ward_by_age["30-59"]) / len(ba1_ward_by_age["30-59"])
@@ -265,20 +270,22 @@ def test_durations_and_severity(binary: str, repo_root: Path, agents_path: Path,
     by_band = defaultdict(list)
     for r in wt_rows:
         by_band[age_band(r["age"])].append(r)
+    by_band["30-59"] = [r for b in DECADES_30_59 for r in by_band[b]]
 
-    sympt_targets = {"0-4": 0.62, "30-59": 0.70, "60-69": 0.78, "80+": 0.88}
+    sympt_targets = {"0-4": 0.62, "30-59": 0.70, "30-39": 0.664, "40-49": 0.701, "50-59": 0.733, "60-69": 0.78, "80+": 0.88}
     for b, tgt in sympt_targets.items():
         rs = by_band[b]
         ps = sum(1 for r in rs if r["worstState"] >= 4) / len(rs)
         chk.check_range(f"WT P(sympt) {b}", ps, tgt - 0.03, tgt + 0.03, f"n={len(rs)}")
 
-    ihr_targets = {"30-59": (0.021, 0.029), "60-69": (0.078, 0.098), "70-79": (0.155, 0.185), "80+": (0.280, 0.330)}
+    ihr_targets = {"30-59": (0.021, 0.029), "30-39": (0.006, 0.0135), "40-49": (0.0165, 0.0255), "50-59": (0.035, 0.049),
+                   "60-69": (0.078, 0.098), "70-79": (0.155, 0.185), "80+": (0.280, 0.330)}
     for b, (lo, hi) in ihr_targets.items():
         rs = by_band[b]
         ihr = sum(1 for r in rs if r["worstState"] >= 6) / len(rs)
         chk.check_range(f"WT IHR {b}", ihr, lo, hi, f"n={len(rs)}")
 
-    ifr_targets = {"60-69": (0.012, 0.019), "70-79": (0.042, 0.059), "80+": (0.135, 0.175)}
+    ifr_targets = {"50-59": (0.0030, 0.0063), "60-69": (0.012, 0.019), "70-79": (0.042, 0.059), "80+": (0.135, 0.175)}
     for b, (lo, hi) in ifr_targets.items():
         rs = by_band[b]
         ifr = sum(1 for r in rs if r["worstState"] == 10) / len(rs)
@@ -288,9 +295,15 @@ def test_durations_and_severity(binary: str, repo_root: Path, agents_path: Path,
     for b in ("30-59", "60-69"):
         hlth = [r for r in by_band[b] if r["preCond"] == 0]
         diab = [r for r in by_band[b] if r["preCond"] == 1]
-        ihr_h = sum(1 for r in hlth if r["worstState"] >= 6) / len(hlth)
-        ihr_d = sum(1 for r in diab if r["worstState"] >= 6) / len(diab)
-        chk.check_range(f"WT Diabetes/Healthy IHR ratio ({b})", ihr_d / ihr_h, 1.18, 1.72)
+        # Expected admissions of the diabetics at the healthy risk of their own band: inside 30-59
+        # diabetics are older, so a plain ratio would mix the effect of age into it.
+        expected = 0.0
+        for d in (DECADES_30_59 if b == "30-59" else (b,)):
+            h_d = [r for r in hlth if age_band(r["age"]) == d]
+            expected += (sum(1 for r in h_d if r["worstState"] >= 6) / len(h_d)
+                         * sum(1 for r in diab if age_band(r["age"]) == d))
+        chk.check_range(f"WT Diabetes/Healthy IHR ratio ({b})",
+                        sum(1 for r in diab if r["worstState"] >= 6) / expected, 1.18, 1.72)
         if b == "60-69":
             ps_d = sum(1 for r in diab if r["worstState"] >= 4) / len(diab)
             chk.check_range("WT Comorbid 60-69 P(sympt) unsaturated", ps_d, 0.73, 0.83)
@@ -321,9 +334,9 @@ def test_durations_and_severity(binary: str, repo_root: Path, agents_path: Path,
         se = math.sqrt(max(0.0, (1.0 - p1) / max(k1, 1) + (1.0 - p2) / max(k2, 1)))
         return r, r * math.exp(-1.96 * se), r * math.exp(1.96 * se)
 
-    n_wt30, h_wt30, _, _ = band_counts(variant_traces["WT"], {"30-59"})
-    n_al30, h_al30, _, _ = band_counts(variant_traces["Alpha"], {"30-59"})
-    n_de30, h_de30, _, _ = band_counts(variant_traces["Delta"], {"30-59"})
+    n_wt30, h_wt30, _, _ = band_counts(variant_traces["WT"], DECADES_30_59)
+    n_al30, h_al30, _, _ = band_counts(variant_traces["Alpha"], DECADES_30_59)
+    n_de30, h_de30, _, _ = band_counts(variant_traces["Delta"], DECADES_30_59)
     n_de80, h_de80, _, _ = band_counts(variant_traces["Delta"], {"80+"})
     n_wt67, h_wt67, i_wt67, d_wt67 = band_counts(variant_traces["WT"], {"60-69", "70-79"})
     n_ba67, h_ba67, i_ba67, d_ba67 = band_counts(variant_traces["BA.1"], {"60-69", "70-79"})
