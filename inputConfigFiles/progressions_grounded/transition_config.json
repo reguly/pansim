@@ -188,12 +188,12 @@
         ]
       },
       {
-        "band": "30-59",
+        "band": "30-39",
         "age": [
           30,
-          59
+          39
         ],
-        "residents": 75421,
+        "residents": 22779,
         "maleShare": 0.500882,
         "classShares": [
           0.89076,
@@ -203,39 +203,141 @@
           0.025086,
           0.015738
         ],
-        "expectedIhr": 0.024551,
-        "expectedIfr": 0.002386,
+        "expectedIhr": 0.009784,
+        "expectedIfr": 0.000557,
         "cellIhrM": [
-          0.02582447,
-          0.036892287,
-          0.032013896,
-          0.038101891,
-          0.036892287,
-          0.049983398
+          0.010275323,
+          0.014806092,
+          0.012799429,
+          0.015306016,
+          0.014806092,
+          0.020267363
         ],
         "cellIhrF": [
-          0.020826179,
-          0.029751836,
-          0.025817651,
-          0.030727323,
-          0.029751836,
-          0.04030918
+          0.008286549,
+          0.011940393,
+          0.010322117,
+          0.012343558,
+          0.011940393,
+          0.016344643
         ],
         "cellIfrM": [
-          0.002663792,
-          0.005224271,
-          0.003951418,
-          0.005753061,
-          0.004991633,
-          0.008179337
+          0.000615187,
+          0.001265324,
+          0.000935818,
+          0.001408373,
+          0.001201151,
+          0.002048163
         ],
         "cellIfrF": [
-          0.001613988,
-          0.003165378,
-          0.002394158,
-          0.00348577,
-          0.003024423,
-          0.004955848
+          0.000372741,
+          0.000766658,
+          0.000567011,
+          0.000853331,
+          0.000727775,
+          0.001240979
+        ]
+      },
+      {
+        "band": "40-49",
+        "age": [
+          40,
+          49
+        ],
+        "residents": 28889,
+        "maleShare": 0.500882,
+        "classShares": [
+          0.89076,
+          0.040334,
+          0.015964,
+          0.012119,
+          0.025086,
+          0.015738
+        ],
+        "expectedIhr": 0.02087,
+        "expectedIfr": 0.001718,
+        "cellIhrM": [
+          0.0219436,
+          0.031418475,
+          0.027236976,
+          0.032456563,
+          0.031418475,
+          0.042680457
+        ],
+        "cellIhrF": [
+          0.017696447,
+          0.025337472,
+          0.021965297,
+          0.02617464,
+          0.025337472,
+          0.034419713
+        ],
+        "cellIfrM": [
+          0.001911211,
+          0.003809098,
+          0.002859344,
+          0.00421,
+          0.003631175,
+          0.006027709
+        ],
+        "cellIfrF": [
+          0.001158,
+          0.002307927,
+          0.001732472,
+          0.002550833,
+          0.002200123,
+          0.003652179
+        ]
+      },
+      {
+        "band": "50-59",
+        "age": [
+          50,
+          59
+        ],
+        "residents": 23753,
+        "maleShare": 0.500882,
+        "classShares": [
+          0.89076,
+          0.040334,
+          0.015964,
+          0.012119,
+          0.025086,
+          0.015738
+        ],
+        "expectedIhr": 0.042006,
+        "expectedIfr": 0.00463,
+        "cellIhrM": [
+          0.04425939,
+          0.062638832,
+          0.054580068,
+          0.064626783,
+          0.062638832,
+          0.08394083
+        ],
+        "cellIhrF": [
+          0.035693046,
+          0.050515172,
+          0.044016171,
+          0.052118358,
+          0.050515172,
+          0.067694198
+        ],
+        "cellIfrM": [
+          0.00517853,
+          0.01008288,
+          0.00765006,
+          0.011097885,
+          0.009630544,
+          0.015633048
+        ],
+        "cellIfrF": [
+          0.003137663,
+          0.006109202,
+          0.00463516,
+          0.006724192,
+          0.005835132,
+          0.00947204
         ]
       },
       {
@@ -542,7 +644,7 @@
       "fileName": "transition_illness0_4.json",
       "age": [
         30,
-        59
+        39
       ],
       "preCond": "0"
     },
@@ -550,7 +652,7 @@
       "fileName": "transition_illness1_4.json",
       "age": [
         30,
-        59
+        39
       ],
       "preCond": "1"
     },
@@ -558,7 +660,7 @@
       "fileName": "transition_illness2_4.json",
       "age": [
         30,
-        59
+        39
       ],
       "preCond": "2"
     },
@@ -566,7 +668,7 @@
       "fileName": "transition_illness3_4.json",
       "age": [
         30,
-        59
+        39
       ],
       "preCond": "3"
     },
@@ -574,7 +676,7 @@
       "fileName": "transition_illness4_4.json",
       "age": [
         30,
-        59
+        39
       ],
       "preCond": "4"
     },
@@ -582,68 +684,164 @@
       "fileName": "transition_illness5_4.json",
       "age": [
         30,
-        59
+        39
       ],
       "preCond": "5"
     },
     {
       "fileName": "transition_illness0_5.json",
       "age": [
-        60,
-        69
+        40,
+        49
       ],
       "preCond": "0"
     },
     {
       "fileName": "transition_illness1_5.json",
       "age": [
-        60,
-        69
+        40,
+        49
       ],
       "preCond": "1"
     },
     {
       "fileName": "transition_illness2_5.json",
       "age": [
-        60,
-        69
+        40,
+        49
       ],
       "preCond": "2"
     },
     {
       "fileName": "transition_illness3_5.json",
       "age": [
-        60,
-        69
+        40,
+        49
       ],
       "preCond": "3"
     },
     {
       "fileName": "transition_illness4_5.json",
       "age": [
-        60,
-        69
+        40,
+        49
       ],
       "preCond": "4"
     },
     {
       "fileName": "transition_illness5_5.json",
       "age": [
-        60,
-        69
+        40,
+        49
       ],
       "preCond": "5"
     },
     {
       "fileName": "transition_illness0_6.json",
       "age": [
+        50,
+        59
+      ],
+      "preCond": "0"
+    },
+    {
+      "fileName": "transition_illness1_6.json",
+      "age": [
+        50,
+        59
+      ],
+      "preCond": "1"
+    },
+    {
+      "fileName": "transition_illness2_6.json",
+      "age": [
+        50,
+        59
+      ],
+      "preCond": "2"
+    },
+    {
+      "fileName": "transition_illness3_6.json",
+      "age": [
+        50,
+        59
+      ],
+      "preCond": "3"
+    },
+    {
+      "fileName": "transition_illness4_6.json",
+      "age": [
+        50,
+        59
+      ],
+      "preCond": "4"
+    },
+    {
+      "fileName": "transition_illness5_6.json",
+      "age": [
+        50,
+        59
+      ],
+      "preCond": "5"
+    },
+    {
+      "fileName": "transition_illness0_7.json",
+      "age": [
+        60,
+        69
+      ],
+      "preCond": "0"
+    },
+    {
+      "fileName": "transition_illness1_7.json",
+      "age": [
+        60,
+        69
+      ],
+      "preCond": "1"
+    },
+    {
+      "fileName": "transition_illness2_7.json",
+      "age": [
+        60,
+        69
+      ],
+      "preCond": "2"
+    },
+    {
+      "fileName": "transition_illness3_7.json",
+      "age": [
+        60,
+        69
+      ],
+      "preCond": "3"
+    },
+    {
+      "fileName": "transition_illness4_7.json",
+      "age": [
+        60,
+        69
+      ],
+      "preCond": "4"
+    },
+    {
+      "fileName": "transition_illness5_7.json",
+      "age": [
+        60,
+        69
+      ],
+      "preCond": "5"
+    },
+    {
+      "fileName": "transition_illness0_8.json",
+      "age": [
         70,
         79
       ],
       "preCond": "0"
     },
     {
-      "fileName": "transition_illness1_6.json",
+      "fileName": "transition_illness1_8.json",
       "age": [
         70,
         79
@@ -651,7 +849,7 @@
       "preCond": "1"
     },
     {
-      "fileName": "transition_illness2_6.json",
+      "fileName": "transition_illness2_8.json",
       "age": [
         70,
         79
@@ -659,7 +857,7 @@
       "preCond": "2"
     },
     {
-      "fileName": "transition_illness3_6.json",
+      "fileName": "transition_illness3_8.json",
       "age": [
         70,
         79
@@ -667,7 +865,7 @@
       "preCond": "3"
     },
     {
-      "fileName": "transition_illness4_6.json",
+      "fileName": "transition_illness4_8.json",
       "age": [
         70,
         79
@@ -675,7 +873,7 @@
       "preCond": "4"
     },
     {
-      "fileName": "transition_illness5_6.json",
+      "fileName": "transition_illness5_8.json",
       "age": [
         70,
         79
@@ -683,7 +881,7 @@
       "preCond": "5"
     },
     {
-      "fileName": "transition_illness0_7.json",
+      "fileName": "transition_illness0_9.json",
       "age": [
         80,
         200
@@ -691,7 +889,7 @@
       "preCond": "0"
     },
     {
-      "fileName": "transition_illness1_7.json",
+      "fileName": "transition_illness1_9.json",
       "age": [
         80,
         200
@@ -699,7 +897,7 @@
       "preCond": "1"
     },
     {
-      "fileName": "transition_illness2_7.json",
+      "fileName": "transition_illness2_9.json",
       "age": [
         80,
         200
@@ -707,7 +905,7 @@
       "preCond": "2"
     },
     {
-      "fileName": "transition_illness3_7.json",
+      "fileName": "transition_illness3_9.json",
       "age": [
         80,
         200
@@ -715,7 +913,7 @@
       "preCond": "3"
     },
     {
-      "fileName": "transition_illness4_7.json",
+      "fileName": "transition_illness4_9.json",
       "age": [
         80,
         200
@@ -723,7 +921,7 @@
       "preCond": "4"
     },
     {
-      "fileName": "transition_illness5_7.json",
+      "fileName": "transition_illness5_9.json",
       "age": [
         80,
         200

@@ -122,15 +122,15 @@ public:
             "disease progression scaling for hospitalization (I3/I4 -> I5_h/I6_h) for original strain and variants ",
             cxxopts::value<std::string>()->default_value("1.0,1.48,2.50,0.65,0.60,0.72,0.72"))
             ("variantHospAgeScaling",
-            "row-major [numVariants x 7] age-band multipliers on hospitalization scaling for bands [0-4,5-14,15-29,30-59,60-69,70-79,80+] ('none' or empty = 1.0)",
+            "row-major [numVariants x 9] age-band multipliers on hospitalization scaling for bands [0-4,5-14,15-29,30-39,40-49,50-59,60-69,70-79,80+] ('none' or empty = 1.0)",
             cxxopts::value<std::string>()->default_value(
-                "1.0,1.0,1.0,1.0,1.0,1.0,1.0,"
-                "1.0,1.0,1.0,1.0,1.0,1.0,1.0,"
-                "1.0,1.0,1.0,1.0,1.0,1.0,1.0,"
-                "3.8,2.2,1.2,1.0,0.9,0.95,1.0,"
-                "3.8,2.2,1.2,1.0,0.9,0.95,1.0,"
-                "3.8,2.2,1.2,1.0,0.9,0.95,1.0,"
-                "3.8,2.2,1.2,1.0,0.9,0.95,1.0"))
+                "1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,"
+                "1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,"
+                "1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,"
+                "3.8,2.2,1.2,1.0,1.0,1.0,0.9,0.95,1.0,"
+                "3.8,2.2,1.2,1.0,1.0,1.0,0.9,0.95,1.0,"
+                "3.8,2.2,1.2,1.0,1.0,1.0,0.9,0.95,1.0,"
+                "3.8,2.2,1.2,1.0,1.0,1.0,0.9,0.95,1.0"))
             ("diseaseProgressionSymptScaling",
             "disease progression scaling for symptomatic probability (I1 -> I3/I4) for original strain and variants ",
             cxxopts::value<std::string>()->default_value("1.0,1.0,1.0,1.0,1.0,1.0,1.0"))

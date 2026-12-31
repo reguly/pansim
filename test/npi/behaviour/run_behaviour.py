@@ -1606,12 +1606,43 @@ def t_school_age_care(binary, pop, wd, base):
     return r
 
 
+def t_hospital_age_bands(binary, pop, wd, base):
+    r = Report("--variantHospAgeScaling: each of the nine values reaches exactly the ages of its band")
+    first = (0, 5, 15, 30, 40, 50, 60, 70, 80)
+
+    def change(people, places):
+        for i, p in enumerate(people):
+            p["age"], p["preCond"], p["state"] = i % 95, "0", "I1"
+    spop = changed_population(pop, wd, "hospital_age_bands", change)
+    ages = np.array([a["age"] for a in json.load(open(os.path.join(spop.dir, "meta.json")))["agents"]])
+    band = np.searchsorted(first, ages, side="right") - 1
+    # 0: nobody goes to hospital; a very large value: everybody with symptoms does. Two runs with opposite patterns.
+    for on in (0, 1):
+        row = ["1e9" if b % 2 == on else "0" for b in range(9)]
+        run = run_pansim(binary, spop, "hospital_age_bands_%d" % on, [], wd, weeks=4, positions=False,
+                         extra=["-k", "0", "--otherDisease", "0", "--variantHospAgeScaling", ",".join(row * 7)])
+        stats = json.load(open(run.stats_file))["Statistics"]
+        ill, admitted = np.zeros(spop.n, dtype=bool), np.zeros(spop.n, dtype=bool)
+        for a in stats:
+            state = a["worstState"]["name"]
+            ill[a["ID"]], admitted[a["ID"]] = state in ("I3", "I4", "I5_h", "I6_h", "R_h", "D1"), state in ("I5_h", "I6_h", "R_h", "D1")
+        for b in range(9):
+            for age in {first[b], (first[b + 1] if b < 8 else 95) - 1}:
+                who = ill & (ages == age)
+                expected = 1.0 if b % 2 == on else 0.0
+                share = admitted[who].mean() if who.any() else float("nan")
+                r.check(who.sum() > 5 and share == expected, "age %d (band %d, value %s): %.3f of %d people with symptoms go to hospital" % (age, b, row[b], share, who.sum()))
+            who = ill & (band == b)
+            r.check(set(admitted[who]) == {b % 2 == on}, "band %d: the same for all %d people with symptoms" % (b, who.sum()))
+    return r
+
+
 TESTS = [t_curfew_midnight, t_curfew_exempt, t_curfew_workers, t_curfew_mornings, t_curfew_mixed_workplaces, t_close_work, t_close_public, t_teleworking, t_stayhome_age, t_stayhome_target_and, t_certificate,
          t_certificate_recovered, t_capacity, t_masks, t_overlap_union, t_overlap_school, t_school_age_care, t_opening_hours, t_scope_close,
          t_scope_stayhome_adherence, t_curfew_scope_adherence, t_regional_curfews, t_stayhome_unvaccinated,
          t_testing_class, t_vaccination_levels, t_vaccination_day_90, t_quarantine_places, t_work_contacts, t_staff_return, t_staff_return_new_case, t_school_quarantine, t_school_quarantine_days, t_testing_contacts, t_tests_in_quarantine, t_testing_care_homes,
          t_hospital_wards, t_hospital_target, t_hospital_files, t_other_death,
-         t_hospital_covid_wards, t_infected_patients_apart, t_several_workplaces]
+         t_hospital_covid_wards, t_infected_patients_apart, t_several_workplaces, t_hospital_age_bands]
 
 
 def main():

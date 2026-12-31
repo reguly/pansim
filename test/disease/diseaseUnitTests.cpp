@@ -100,17 +100,22 @@ void testProgressionTypeBoundaries(const std::string& repoRoot) {
         table.emplace(ProgressionType(entry), entry.fileName);
     }
 
-    const int expectedBandLo[] = {0, 5, 15, 30, 60, 70, 80};
-    const int expectedBandHi[] = {4, 14, 29, 59, 69, 79, 200};
+    const int expectedBandLo[] = {0, 5, 15, 30, 40, 50, 60, 70, 80};
+    const int expectedBandHi[] = {4, 14, 29, 39, 49, 59, 69, 79, 200};
 
     bool allMatched = true;
     for (unsigned age = 0; age <= 95; ++age) {
         int bandIdx = -1;
-        for (int b = 0; b < 7; ++b) {
+        for (int b = 0; b < NUM_AGE_BANDS; ++b) {
             if (static_cast<int>(age) >= expectedBandLo[b] && static_cast<int>(age) <= expectedBandHi[b]) {
                 bandIdx = b + 1;
                 break;
             }
+        }
+        // the band of --variantHospAgeScaling must be the band of the matrices
+        if (static_cast<int>(ageBandOf(age)) + 1 != bandIdx) {
+            std::cerr << "  ageBandOf(" << age << ") = " << ageBandOf(age) << ", matrices use band " << bandIdx << "\n";
+            allMatched = false;
         }
         for (int c = 0; c <= 5; ++c) {
             std::string pre = std::to_string(c);
@@ -163,7 +168,7 @@ void testGammaAndDurationDistributions(const std::string& repoRoot) {
     }
 
     // 3. Discrete truncated gamma calibration on grounded progression file (age 60-69 healthy)
-    MultiBadMatrix mat(repoRoot + "/inputConfigFiles/progressions_grounded/transition_illness0_5.json");
+    MultiBadMatrix mat(repoRoot + "/inputConfigFiles/progressions_grounded/transition_illness0_7.json");
     struct CheckSpec { unsigned state; int variant; double expectedMean; int maxD; bool checkInteriorMode; std::string label; };
     std::vector<CheckSpec> specs = {
         {1, 0, 3.0, 10, false, "E WT (avg=3.0, shape=2.5)"},
@@ -198,7 +203,7 @@ void testGammaAndDurationDistributions(const std::string& repoRoot) {
         }
     }
     // Also verify I6_h fatal duration (80+ has 7.5d WT, 5.25d BA.1)
-    MultiBadMatrix mat80(repoRoot + "/inputConfigFiles/progressions_grounded/transition_illness0_7.json");
+    MultiBadMatrix mat80(repoRoot + "/inputConfigFiles/progressions_grounded/transition_illness0_9.json");
     check(mat80.stateHasDeathLength(7), "I6_h in grounded matrix has separate fatal duration");
     {
         const int N = 30000;

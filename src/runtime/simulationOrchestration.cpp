@@ -157,7 +157,7 @@ void Simulation<PositionType,
     unsigned tracked = locs->tracked;
     unsigned timeStepL = timeStep;
     float progressionScaling[MAX_STRAINS];
-    float hospAgeScaling[MAX_STRAINS * 7];
+    float hospAgeScaling[MAX_STRAINS * NUM_AGE_BANDS];
     float symptScaling[MAX_STRAINS];
     float icuScaling[MAX_STRAINS];
     float deathScaling[MAX_STRAINS];
@@ -167,14 +167,14 @@ void Simulation<PositionType,
         symptScaling[i] = 1.0f;
         icuScaling[i] = 1.0f;
         deathScaling[i] = 1.0f;
-        for (int b = 0; b < 7; b++) {
-            hospAgeScaling[i * 7 + b] = 1.0f;
+        for (int b = 0; b < NUM_AGE_BANDS; b++) {
+            hospAgeScaling[i * NUM_AGE_BANDS + b] = 1.0f;
         }
     }
     for (std::size_t i = 0; i < diseaseProgressionScaling.size(); i++) {
         progressionScaling[i] = diseaseProgressionScaling[i];
     }
-    for (std::size_t i = 0; i < variantHospAgeScaling.size() && i < MAX_STRAINS * 7; i++) {
+    for (std::size_t i = 0; i < variantHospAgeScaling.size() && i < MAX_STRAINS * NUM_AGE_BANDS; i++) {
         hospAgeScaling[i] = variantHospAgeScaling[i];
     }
     for (std::size_t i = 0; i < diseaseProgressionSymptScaling.size(); i++) {
@@ -221,8 +221,7 @@ void Simulation<PositionType,
             } else if (st == 4 || st == 5) {
                 // I3/I4 -> I5_h / I6_h / R (single-step hospitalization scaling + optional age-band modifier + orthogonal ICU share scaling)
                 const uint8_t age = meta.getAge();
-                const uint8_t ageBand = (age < 5) ? 0 : (age < 15) ? 1 : (age < 30) ? 2 : (age < 60) ? 3 : (age < 70) ? 4 : (age < 80) ? 5 : 6;
-                progScaling = progressionScaling[var] * hospAgeScaling[var * 7 + ageBand];
+                progScaling = progressionScaling[var] * hospAgeScaling[var * NUM_AGE_BANDS + ageBandOf(age)];
                 icuMult = icuScaling[var] * meta.getSexIcuScaling();
             } else if (st == 7) {
                 // I6_h -> D1 / R_h (death-given-ICU scaling; preserves immunity and sex scaling in meta slot 7)
@@ -406,12 +405,20 @@ Simulation<PositionType,
         const std::string ageScaleStr = result["variantHospAgeScaling"].as<std::string>();
         if (!ageScaleStr.empty() && ageScaleStr != "none") {
             variantHospAgeScaling = splitStringFloat(ageScaleStr, ',');
-            const std::size_t expected = infectiousnessMultiplier.size() * 7;
-            if (variantHospAgeScaling.size() == MAX_STRAINS * 7 && infectiousnessMultiplier.size() < MAX_STRAINS) {
+            const std::size_t expected = infectiousnessMultiplier.size() * NUM_AGE_BANDS;
+            if (variantHospAgeScaling.size() == static_cast<std::size_t>(MAX_STRAINS * NUM_AGE_BANDS)
+                && infectiousnessMultiplier.size() < MAX_STRAINS) {
                 variantHospAgeScaling.resize(expected);
             } else if (variantHospAgeScaling.size() != expected) {
-                throw CustomErrors("--variantHospAgeScaling must have numVariants * 7 entries (got "
-                    + std::to_string(variantHospAgeScaling.size()) + ")");
+                // Seven bands were used before the 30-59 band was split into decades. A list of that
+                // length must not be read as if it had nine: the values would land on wrong ages.
+                const bool oldSevenBands = variantHospAgeScaling.size() == infectiousnessMultiplier.size() * 7
+                    || variantHospAgeScaling.size() == static_cast<std::size_t>(MAX_STRAINS * 7);
+                throw CustomErrors("--variantHospAgeScaling must have numVariants * "
+                    + std::to_string(NUM_AGE_BANDS) + " entries (got " + std::to_string(variantHospAgeScaling.size())
+                    + "). The bands are 0-4, 5-14, 15-29, 30-39, 40-49, 50-59, 60-69, 70-79 and 80+"
+                    + (oldSevenBands ? "; a list of 7 per variant is from before 30-59 was split into 30-39, "
+                                       "40-49 and 50-59. Repeat the 30-59 value for these three bands." : "."));
             }
             for (float v : variantHospAgeScaling) {
                 if (v < 0.0f) {

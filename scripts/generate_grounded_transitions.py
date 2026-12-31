@@ -7,6 +7,7 @@ Literature-grounded progression matrix generator for PanSim v2.0 (see `docs/V2_D
 - Strain-specific incubation (E+I1), symptomatic/onset-to-admission (I3/I4),
   ward stay (I5_h), ICU survivor & fatal stay (I6_h), post-ICU (R_h), and refractory (R)
 - Age-varying ward stay multipliers (<30: 0.6, 30-59: 1.0, 60-69: 1.5, 70-79: 1.8, 80+: 2.0)
+- Nine age bands: 0-4, 5-14, 15-29, 30-39, 40-49, 50-59, 60-69, 70-79, 80+ (54 matrices)
 - Hospital maxlength >= 60 (90 for 70+) and discrete gamma shape parameters
 - Literature asymptomatic shares (I1 -> I2) by age band
 - Odds-scale age-adjusted comorbidity hazard ratios applied ONCE at hospitalization
@@ -29,7 +30,11 @@ AGE_BANDS = [
     ("0-4", 0, 4),
     ("5-14", 5, 14),
     ("15-29", 15, 29),
-    ("30-59", 30, 59),
+    # HUPOP-S16: 30-59 split into decades. One risk for the whole band put 10 % of the model's
+    # deaths under 50, against 2.9 % reported in Hungary from September 2020 to January 2021.
+    ("30-39", 30, 39),
+    ("40-49", 40, 49),
+    ("50-59", 50, 59),
     ("60-69", 60, 69),
     ("70-79", 70, 79),
     ("80+", 80, 200),
@@ -43,7 +48,13 @@ P_ASYMPT = {
     "0-4": 0.38,
     "5-14": 0.38,
     "15-29": 0.36,
-    "30-59": 0.30,
+    # HUPOP-S16: Wang et al. give no value by decade inside 30-59. These three are interpolated
+    # between the published neighbouring bands (0.36 at the 15-29 mean age 22.3, 0.22 at the
+    # 60-69 mean age 64.7) on the logit scale, then scaled by 1.064 so that their mean over
+    # Hungary's ages of 2021 is exactly the 0.30 of the band they replace.
+    "30-39": 0.336,
+    "40-49": 0.299,
+    "50-59": 0.267,
     "60-69": 0.22,
     "70-79": 0.16,
     "80+": 0.12,
@@ -52,6 +63,18 @@ P_ASYMPT = {
 # Population-average ancestral-strain severity targets (severity_recommended_parameters_ages.csv)
 # Note: Herrera critical = ICU or out-of-ICU death, matching PanSim I6_h as sole death pathway.
 # target_IFR for 30+ uses the multi-study mean (Herrera, Levin, IHME); for <30 uses Herrera consistent with IHR*xi*mu.
+# HUPOP-S16, bands 30-39, 40-49 and 50-59: the same three sources, read in full, by decade.
+#   IHR  = Herrera-Esposito 2022 ISR (severe = admitted to hospital, or died outside it),
+#   P_icu_hosp = that paper's ICR / ISR (critical = ICU, or died outside the ICU),
+#   IFR  = mean of Herrera-Esposito, Levin 2020 and the COVID-19 Forecasting Team 2022,
+# each averaged over the decade with Hungary's ages of 2021 rather than read at the midpoint.
+# Against the single 30-59 band these move the band mean by -1.5 % (IHR), -0.4 % (ICR) and
+# -4.2 % (IFR), all inside the 10 % the card allows. O'Driscoll 2021 (nursing-home deaths
+# removed) and Pezzullo 2023 give lower IFRs, 0.032/0.100/0.260 and 0.011/0.035/0.123 %.
+# P_death_icu is recorded for the reader only: this script never reads it, because mu0 is solved
+# from IFR. The column therefore holds what the solved matrices actually give, IFR / (IHR *
+# P_icu_hosp). Until HUPOP-S16 it held other numbers (0.2966 for 30-59, 0.9304 for 80+) that no
+# matrix ever used.
 # Care-home note: the 70-79 (5.0%) and 80+ (15.5%) IFR targets are care-home-inclusive (higher than
 # community-only estimates such as O'Driscoll et al. 2021 ~8.3% at 80+), which is consistent with
 # PanSim explicitly representing nursing-home residents (locType == 22).
@@ -60,13 +83,15 @@ P_ASYMPT = {
 # Re-run this script whenever `agents1.json` comorbidity prevalences change so population IHR/IFR
 # stays anchored to the seroprevalence targets.
 SEVERITY_TARGETS = {
-    "0-4":   {"IHR": 0.000821, "P_icu_hosp": 0.079046, "P_death_icu": 0.054634, "IFR": 0.000004},
-    "5-14":  {"IHR": 0.001477, "P_icu_hosp": 0.095158, "P_death_icu": 0.072219, "IFR": 0.000010},
-    "15-29": {"IHR": 0.003923, "P_icu_hosp": 0.129737, "P_death_icu": 0.114819, "IFR": 0.000058},
-    "30-59": {"IHR": 0.024551, "P_icu_hosp": 0.245473, "P_death_icu": 0.296612, "IFR": 0.002386},
-    "60-69": {"IHR": 0.087829, "P_icu_hosp": 0.358083, "P_death_icu": 0.476656, "IFR": 0.015475},
-    "70-79": {"IHR": 0.170182, "P_icu_hosp": 0.470547, "P_death_icu": 0.675925, "IFR": 0.050174},
-    "80+":   {"IHR": 0.303505, "P_icu_hosp": 0.620995, "P_death_icu": 0.930420, "IFR": 0.155033},
+    "0-4":   {"IHR": 0.000821, "P_icu_hosp": 0.079046, "P_death_icu": 0.061600, "IFR": 0.000004},
+    "5-14":  {"IHR": 0.001477, "P_icu_hosp": 0.095158, "P_death_icu": 0.071100, "IFR": 0.000010},
+    "15-29": {"IHR": 0.003923, "P_icu_hosp": 0.129737, "P_death_icu": 0.114000, "IFR": 0.000058},
+    "30-39": {"IHR": 0.009784, "P_icu_hosp": 0.173200, "P_death_icu": 0.328700, "IFR": 0.000557},
+    "40-49": {"IHR": 0.020870, "P_icu_hosp": 0.221400, "P_death_icu": 0.371800, "IFR": 0.001718},
+    "50-59": {"IHR": 0.042006, "P_icu_hosp": 0.281200, "P_death_icu": 0.392000, "IFR": 0.004630},
+    "60-69": {"IHR": 0.087829, "P_icu_hosp": 0.358083, "P_death_icu": 0.492100, "IFR": 0.015475},
+    "70-79": {"IHR": 0.170182, "P_icu_hosp": 0.470547, "P_death_icu": 0.626600, "IFR": 0.050174},
+    "80+":   {"IHR": 0.303505, "P_icu_hosp": 0.620995, "P_death_icu": 0.822600, "IFR": 0.155033},
 }
 
 # Adjusted comorbidity HRs applied on odds scale at hospitalization and P(death | ICU)
@@ -96,22 +121,34 @@ COMORB_HR_DEATH = {
 
 # Ward length-of-stay age multipliers (Round 2 P12: Tobin et al. 2023 Delta age gradient
 # 70+ ~ 3.4x ages 0-39 and ~ 2.1x ages 40-69)
+# HUPOP-S16: Tobin's groups are 0-39, 40-69 and 70+, so the paper puts one step inside the old
+# 30-59 band, at 40: ward-to-discharge 3.60 d below 40 against 5.78 d from 40 to 69, a factor of
+# 1.606. The three values below carry that step and keep the mean stay per ward admission of
+# ages 30-59 where it was, at 0.90 (weights: Hungary's ages of 2021 times IHR times 1 - P_icu_hosp). Tobin's grouping would also join 30-39 to the bands below 30, which
+# PanSim keeps at 0.45; changing that would move ward occupancy and is not part of this card.
 WARD_LOS_AGE_MULT = {
     "0-4": 0.45,
     "5-14": 0.45,
     "15-29": 0.45,
-    "30-59": 0.90,
+    "30-39": 0.590,
+    "40-49": 0.948,
+    "50-59": 0.948,
     "60-69": 1.40,
     "70-79": 2.00,
     "80+": 2.35,
 }
 
 # Admission-to-death age multiplier (shorter in 80+, Faes 2020)
+# HUPOP-S16: Faes groups ages as <20, 20-60, 60-80 and 80+, so it says nothing about differences
+# inside 30-59; all three new bands keep the 1.0 of the band they replace. (Its median time to death
+# is 12.1 d at 20-60 and 6.7 d at 60-80, a step that the 1.0 of 60-69 does not carry.)
 DEATH_LOS_AGE_MULT = {
     "0-4": 1.0,
     "5-14": 1.0,
     "15-29": 1.0,
-    "30-59": 1.0,
+    "30-39": 1.0,
+    "40-49": 1.0,
+    "50-59": 1.0,
     "60-69": 1.0,
     "70-79": 0.9,
     "80+": 0.75,
@@ -134,7 +171,16 @@ SZEGED_AGENTS1_WEIGHTS = {
     "5-14": {"0": 1.0, "1": 0.0, "2": 0.0, "3": 0.0, "4": 0.0, "5": 0.0},
     "15-29":{"0": 0.970283713140131, "1": 0.012637669390448155, "2": 0.0017002486930924226,
               "3": 0.003781150078668223, "4": 0.00974470892757448, "5": 0.0018525097700857738},
-    "30-59":{"0": 0.8907598679412896, "1": 0.04033359409183119, "2": 0.015963723631349357,
+    # HUPOP-S16: the three decades carry the comorbidity mix recorded for the 30-59 band they
+    # replace. That is the assumption the single band already made inside itself; agents1.json is
+    # not in the repository, so the mix cannot be measured by decade here. Refining it by decade
+    # (EHIS gives 30-44 and 45-59) would change the matrices of these bands again and is a
+    # separate piece of work.
+    "30-39":{"0": 0.8907598679412896, "1": 0.04033359409183119, "2": 0.015963723631349357,
+              "3": 0.012118640696888134, "4": 0.02508585142069185, "5": 0.015738322217949907},
+    "40-49":{"0": 0.8907598679412896, "1": 0.04033359409183119, "2": 0.015963723631349357,
+              "3": 0.012118640696888134, "4": 0.02508585142069185, "5": 0.015738322217949907},
+    "50-59":{"0": 0.8907598679412896, "1": 0.04033359409183119, "2": 0.015963723631349357,
               "3": 0.012118640696888134, "4": 0.02508585142069185, "5": 0.015738322217949907},
     "60-69":{"0": 0.687530876395613, "1": 0.12414781148107895, "2": 0.0673352435530086,
               "3": 0.016796759213516452, "4": 0.03137041794289102, "5": 0.0728188914138919},
@@ -146,7 +192,9 @@ SZEGED_AGENTS1_WEIGHTS = {
 DEFAULT_AGENTS = "inputRealExample/agents1.json"
 SZEGED_AGENTS1_SHA256 = "f8f976fe340d1478291c5eafd8138b945467ffeebc5b9d7128800959ba1dbb4f"
 SZEGED_AGENTS1_RESIDENTS = {
-    "0-4": 6832, "5-14": 14885, "15-29": 39406, "30-59": 75421,
+    # 30-59's 75,421 residents split by Hungary's ages of 2021 (HUPOP-S16); only the printed
+    # provenance uses these counts.
+    "0-4": 6832, "5-14": 14885, "15-29": 39406, "30-39": 22779, "40-49": 28889, "50-59": 23753,
     "60-69": 20242, "70-79": 13314, "80+": 8646,
 }
 
@@ -163,7 +211,9 @@ SZEGED_AGENTS1_MALE_SHARE = {
     "0-4":  0.4966334894613583,
     "5-14": 0.49190460194827007,
     "15-29":0.4981474902299142,
-    "30-59":0.500881717293592,
+    "30-39":0.500881717293592,
+    "40-49":0.500881717293592,
+    "50-59":0.500881717293592,
     "60-69":0.5023713071830846,
     "70-79":0.49519302989334535,
     "80+":  0.5018505667360629,
