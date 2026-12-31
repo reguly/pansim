@@ -48,7 +48,7 @@ Through CTest (build with `-DENABLE_TESTING=ON`; `ctest -L npi` runs all of them
 | `missing_threshold2` | `closureRules.json` with `threshold2` removed from every rule, as in files written before that member existed. |
 | `inert_*` (7) | Typed rules that are active but have no effect (teleworking share 0, capacity share 1, masks multiplier 1, stay-home with no target or with every type allowed, certificate or closure on an unused type). Compared with the `norules` reference (fourth column of `scenarios.tsv`), ignoring the rules' own switch messages: the new movement code must change nothing when it has nothing to do. |
 
-The `.json.sha256` files in `reference/gpu` are older than the member `otherDeathTime` of `--outAgentStat` (December 2026) and need a card of the type `sm_89` to be written again; since the correction of tests and quarantine of December 2026 its stdout files are out of date too, so `npi_golden_gpu` fails until they are written again. The `reference/cpu` ones are up to date.
+Both `reference/cpu` and `reference/gpu` are up to date. The GPU ones were written again in December 2026 on a GeForce RTX 4050 (`sm_89`, CUDA 12.0, `GPU_ATOMICS=OFF`) after standing out of date since the member `otherDeathTime` of `--outAgentStat` and the corrections of tests and quarantine, and were reproduced by a second run of all 34 scenarios.
 
 Every scenario was checked to switch its rule on and off within the 30 weeks and to differ from `norules` (except `emptyrules`).
 
