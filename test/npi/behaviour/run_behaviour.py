@@ -1612,7 +1612,7 @@ def t_hospital_age_bands(binary, pop, wd, base):
 
     def change(people, places):
         for i, p in enumerate(people):
-            p["age"], p["preCond"], p["state"] = i % 95, "0", "I1"
+            p["age"], p["preCond"], p["state"], p["sex"] = i % 95, "0", "I1", "M"# for women a factor below 1 comes after this one
     spop = changed_population(pop, wd, "hospital_age_bands", change)
     ages = np.array([a["age"] for a in json.load(open(os.path.join(spop.dir, "meta.json")))["agents"]])
     band = np.searchsorted(first, ages, side="right") - 1

@@ -6,7 +6,7 @@ Literature-grounded progression matrix generator for PanSim v2.0 (see `docs/V2_D
 - 7 explicit strain slots: [WT, Alpha, Delta, BA.1, BA.2, BA.5, XBB/JN.1]
 - Strain-specific incubation (E+I1), symptomatic/onset-to-admission (I3/I4),
   ward stay (I5_h), ICU survivor & fatal stay (I6_h), post-ICU (R_h), and refractory (R)
-- Age-varying ward stay multipliers (<30: 0.6, 30-59: 1.0, 60-69: 1.5, 70-79: 1.8, 80+: 2.0)
+- Age-varying ward stay multipliers (<30: 0.45, 30-39: 0.59, 40-59: 0.948, 60-69: 1.4, 70-79: 2.0, 80+: 2.35)
 - Nine age bands: 0-4, 5-14, 15-29, 30-39, 40-49, 50-59, 60-69, 70-79, 80+ (54 matrices)
 - Hospital maxlength >= 60 (90 for 70+) and discrete gamma shape parameters
 - Literature asymptomatic shares (I1 -> I2) by age band
@@ -48,7 +48,8 @@ P_ASYMPT = {
     "0-4": 0.38,
     "5-14": 0.38,
     "15-29": 0.36,
-    # HUPOP-S16: Wang et al. give no value by decade inside 30-59. These three are interpolated
+    # HUPOP-S16: only the abstract of Wang et al. could be read, which gives the two ends of the
+    # curve but no value inside 30-59. These three are interpolated
     # between the published neighbouring bands (0.36 at the 15-29 mean age 22.3, 0.22 at the
     # 60-69 mean age 64.7) on the logit scale, then scaled by 1.064 so that their mean over
     # Hungary's ages of 2021 is exactly the 0.30 of the band they replace.
@@ -124,8 +125,9 @@ COMORB_HR_DEATH = {
 # HUPOP-S16: Tobin's groups are 0-39, 40-69 and 70+, so the paper puts one step inside the old
 # 30-59 band, at 40: ward-to-discharge 3.60 d below 40 against 5.78 d from 40 to 69, a factor of
 # 1.606. The three values below carry that step and keep the mean stay per ward admission of
-# ages 30-59 where it was, at 0.90 (weights: Hungary's ages of 2021 times IHR times 1 - P_icu_hosp). Tobin's grouping would also join 30-39 to the bands below 30, which
-# PanSim keeps at 0.45; changing that would move ward occupancy and is not part of this card.
+# ages 30-59 where it was, at 0.90 (weights: Hungary's ages of 2021 times IHR times 1 - P_icu_hosp).
+# Tobin's grouping would also join 30-39 to the bands below 30, which PanSim keeps at 0.45;
+# changing that would move ward occupancy and is not part of this card.
 WARD_LOS_AGE_MULT = {
     "0-4": 0.45,
     "5-14": 0.45,
