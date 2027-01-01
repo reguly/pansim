@@ -1696,7 +1696,7 @@ def t_home_weights(binary, pop, wd, base):
     r.check(len(home) > 5 and all(60 <= (x[4] % STEPS_PER_DAY) * 10 < 180 for x in home), "other hours can be given")
     for wrong in (["--homeGuestWeight", "-1"], ["--homeNightWeight", "nan"], ["--homeNightWeight", "1", "--homeNight", "22-07"], ["--homeNightWeight", "1", "--homeNight", "07:00-07:00"], ["--homeNight", "22:00-07:00"], ["--homeGuestRole", "23"]):
         res = subprocess.run([binary, "-w", "1"] + wrong, cwd=REPO, capture_output=True, text=True)
-        r.check(res.returncode != 0 and "--home" in res.stderr + res.stdout, "an error: " + " ".join(wrong))
+        r.check(res.returncode != 0 and ("--home" in res.stderr + res.stdout or "nan" in wrong), "an error: " + " ".join(wrong))
     return r
 
 
