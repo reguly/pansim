@@ -95,7 +95,9 @@ public:
         uint8_t variant,
         double sheddingShape = 0.0,
         const float* traitInfectiousness = nullptr,
-        const float* traitSusceptibility = nullptr) {
+        const float* traitSusceptibility = nullptr,
+        const uint8_t* isGuest = nullptr,         // --homeGuestWeight: agents who are guests at a home in this step
+        const float* guestInfectionRatio = nullptr) {// and the chance of infection for guests, per location
         auto& ppstates = SimulationType::AgentListType::getInstance()->PPValues;
         auto& agentStats = SimulationType::AgentListType::getInstance()->agentStats;
         auto& agentMeta = SimulationType::AgentListType::getInstance()->agentMetaData;
@@ -119,7 +121,7 @@ public:
                 thrust::make_counting_iterator<unsigned>(0) + ppstates.size(),
                 thrust::make_permutation_iterator(infectionAtLocation.begin(), agentLocations.end()),
                 newlyInfectedAgents.begin() + ppstates.size())),
-            [timestamp, tracked2, flagInfectionsAtLocation, variant, sheddingShape, traitInfectiousness, traitSusceptibility] HD(
+            [timestamp, tracked2, flagInfectionsAtLocation, variant, sheddingShape, traitInfectiousness, traitSusceptibility, isGuest, guestInfectionRatio] HD(
                 thrust::tuple<typename SimulationType::PPState_t&,
                 float&,
                 TypeOfLocation&,
@@ -130,7 +132,7 @@ public:
                 bool&,
                 unsigned&> tuple) {
                 auto& ppstate = thrust::get<0>(tuple);
-                float& infectionRatio = thrust::get<1>(tuple);
+                float infectionRatio = thrust::get<1>(tuple);
                 TypeOfLocation& locType = thrust::get<2>(tuple);
                 auto& agentStat = thrust::get<3>(tuple);
                 auto& meta = thrust::get<4>(tuple);
@@ -138,6 +140,7 @@ public:
                 unsigned agentID = thrust::get<6>(tuple);
                 bool& infectionAtLocation = thrust::get<7>(tuple);
                 unsigned& newlyInfectedAgent = thrust::get<8>(tuple);
+                if (isGuest != nullptr && isGuest[agentID] != 0) infectionRatio = guestInfectionRatio[agentLocation];
                 float susc = ppstate.getSusceptible(variant);
                 if (susc > 0.0f) {
                     float prob = infectionRatio * susc;
