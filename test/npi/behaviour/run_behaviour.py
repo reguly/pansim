@@ -1637,12 +1637,75 @@ def t_hospital_age_bands(binary, pop, wd, base):
     return r
 
 
+def t_home_weights(binary, pop, wd, base):
+    r = Report("--homeGuestWeight, --homeNightWeight: weights of their own for pairs with a guest and for the night, at homes only")
+    OTHER_HOME, LODGING = 23, 24
+    types = json.load(open(os.path.join(REPO, "inputConfigFiles", "agentTypes.json")))
+    for t in types["types"]:
+        if t["ID"] == 8:
+            for sch in t["schedulesUnique"]:
+                sch["schedule"] = [{"type": HOME, "chance": 1.0, "start": 0, "end": 10, "duration": 10}, {"type": OTHER_HOME, "chance": 1.0, "start": 10, "end": 11, "duration": 6},
+                                   {"type": HOME, "chance": 1.0, "start": 16, "end": 24, "duration": 8}]
+    agent_types = os.path.join(wd, "agentTypes_guests.json")
+    with open(agent_types, "w") as f:
+        json.dump(types, f)
+    visited, lodgers = {}, set()
+
+    def change(people, places):
+        homes = [p["ID"] for p in places if p["type"] == HOME]
+        for i, p in enumerate(people):
+            p["state"] = "I2" if i % 12 == 0 else "S"
+            if p["typeID"] == 8:
+                other = homes[(homes.index(place_of(p, HOME)) + 1) % len(homes)]
+                p["locations"].append({"typeID": OTHER_HOME, "locID": other})
+                if i % 4 == 0:  # also sleeps there: belongs to that home and is no guest
+                    p["locations"].append({"typeID": LODGING, "locID": other})
+                    lodgers.add(i)
+                visited[i] = other
+    guests = changed_population(pop, wd, "guests", change)
+    places = json.load(open(os.path.join(guests.dir, "locations.json")))["places"]
+    index = {p["ID"]: i for i, p in enumerate(places)}
+    visited = {i: index[v] for i, v in visited.items()}
+    guest_at = lambda agent, place: agent not in lodgers and visited.get(agent) == place
+
+    def trace(name, home=None, extra=()):
+        out = os.path.join(wd, "home_weights_%s.tsv" % name)
+        rules = [] if home is None else [{"type": "masks", "name": "home weight", "trigger": {"type": "always"}, "multiplier": home, "locationTypes": [HOME]}]
+        run = run_pansim(binary, guests, "home_weights_" + name, rules, wd, positions=False, extra=["-k", "0.02", "--otherDisease", "0", "-A", agent_types, "--infectionTrace", out] + list(extra))
+        lines = [x.split("\t") for x in open(out).read().splitlines()]
+        c = {x: i for i, x in enumerate(lines[0])}
+        rows = [(int(x[c["agent"]]), int(x[c["infector"]]), int(x[c["location"]]), int(x[c["locType"]]), int(x[c["timestamp"]])) for x in lines[1:] if x[c["infector"]] not in ("-1", "4294967295", "none")]
+        at_home = [x for x in rows if x[3] == HOME]
+        pairs = [guest_at(x[0], x[2]) or guest_at(x[1], x[2]) for x in at_home]
+        r.info("%s: %d infections with a known infector, %d at homes, %d of these between a guest and another person" % (name, len(rows), len(at_home), sum(pairs)))
+        return "\n".join(run.stdout.splitlines()[-15:]), rows, at_home, pairs
+    plain, same = trace("plain", 0.5), trace("same", 0.5, ["--homeGuestWeight", "0.5", "--homeNightWeight", "0.5"])
+    key = lambda rows: [(x[0], x[2], x[3], x[4]) for x in rows]
+    r.check(plain[0] == same[0] and key(plain[1]) == key(same[1]), "with the weight the home has anyway both options change nothing")
+    r.check(sum(a[1] == b[1] for a, b in zip(plain[1], same[1])) >= 0.99 * len(plain[1]), "and the same people are named as infectors")
+    _, rows, home, pairs = trace("only_guests", 1e-9, ["--homeGuestWeight", "1"])
+    r.check(len(home) > 20 and all(pairs), "home weight next to 0, guests 1: every infection at a home involves a guest")
+    r.check(any(guest_at(x[0], x[2]) for x in home) and any(not guest_at(x[0], x[2]) for x in home), "guests are infected by the people who live there and the other way round")
+    _, rows, home, pairs = trace("no_guests", 1.0, ["--homeGuestWeight", "0"])
+    r.check(len(home) > 20 and not any(pairs), "guests 0: no infection at a home involves a guest")
+    r.check(any(x[2] == visited.get(x[0]) or x[2] == visited.get(x[1]) for x in home), "a person who also sleeps at the visited home is no guest there")
+    night = lambda x: (x[4] % STEPS_PER_DAY) * 10 >= 22 * 60 or (x[4] % STEPS_PER_DAY) * 10 < 7 * 60
+    _, rows, home, pairs = trace("no_night", 1.0, ["--homeNightWeight", "0"])
+    r.check(len(home) > 20 and not any(night(x) for x in home), "night weight 0: nobody is infected at a home between 22:00 and 7:00")
+    _, rows, home, pairs = trace("only_night", 1e-9, ["--homeNightWeight", "1", "--homeNight", "01:00-03:00"])
+    r.check(len(home) > 5 and all(60 <= (x[4] % STEPS_PER_DAY) * 10 < 180 for x in home), "other hours can be given")
+    for wrong in (["--homeGuestWeight", "-1"], ["--homeNightWeight", "nan"], ["--homeNightWeight", "1", "--homeNight", "22-07"], ["--homeNightWeight", "1", "--homeNight", "07:00-07:00"], ["--homeNight", "22:00-07:00"], ["--homeGuestRole", "23"]):
+        res = subprocess.run([binary, "-w", "1"] + wrong, cwd=REPO, capture_output=True, text=True)
+        r.check(res.returncode != 0 and ("--home" in res.stderr + res.stdout or "nan" in wrong), "an error: " + " ".join(wrong))
+    return r
+
+
 TESTS = [t_curfew_midnight, t_curfew_exempt, t_curfew_workers, t_curfew_mornings, t_curfew_mixed_workplaces, t_close_work, t_close_public, t_teleworking, t_stayhome_age, t_stayhome_target_and, t_certificate,
          t_certificate_recovered, t_capacity, t_masks, t_overlap_union, t_overlap_school, t_school_age_care, t_opening_hours, t_scope_close,
          t_scope_stayhome_adherence, t_curfew_scope_adherence, t_regional_curfews, t_stayhome_unvaccinated,
          t_testing_class, t_vaccination_levels, t_vaccination_day_90, t_quarantine_places, t_work_contacts, t_staff_return, t_staff_return_new_case, t_school_quarantine, t_school_quarantine_days, t_testing_contacts, t_tests_in_quarantine, t_testing_care_homes,
          t_hospital_wards, t_hospital_target, t_hospital_files, t_other_death,
-         t_hospital_covid_wards, t_infected_patients_apart, t_several_workplaces, t_hospital_age_bands]
+         t_hospital_covid_wards, t_infected_patients_apart, t_several_workplaces, t_hospital_age_bands, t_home_weights]
 
 
 def main():

@@ -43,6 +43,26 @@ private:
     thrust::device_vector<float> infectionRatios;
     thrust::device_vector<float> fullInfectedCounts;
 
+    // Homes (--homeGuestWeight, --homeNightWeight); negative: off
+    float homeGuestWeight = -1.0f;
+    unsigned homeGuestRole = 23;
+    float homeNightWeight = -1.0f;
+    unsigned homeNightFrom = 22 * 60, homeNightUntil = 7 * 60;// minutes after midnight
+    thrust::device_vector<unsigned> homeOfAgent;
+    thrust::device_vector<uint8_t> guestNow;     // per agent: at another household's home as a guest in this step
+    thrust::device_vector<float> guestShedding;  // per agent: infectiousness if a guest, otherwise 0
+    thrust::device_vector<float> guestsInfectious;// per location: sum of guestShedding
+    thrust::device_vector<float> guestRatios;    // per location: chance of infection of a guest
+
+    static unsigned minutesOfDay(const std::string& text, std::size_t at) {
+        auto digit = [&](std::size_t i) { return i < text.size() && text[i] >= '0' && text[i] <= '9'; };
+        if (!(digit(at) && digit(at + 1) && at + 2 < text.size() && text[at + 2] == ':' && digit(at + 3) && digit(at + 4)))
+            throw CustomErrors("--homeNight must be HH:MM-HH:MM, not " + text);
+        const unsigned h = (text[at] - '0') * 10 + (text[at + 1] - '0'), m = (text[at + 3] - '0') * 10 + (text[at + 4] - '0');
+        if (h > 23 || m > 59) throw CustomErrors("--homeNight: no such time of day in " + text);
+        return h * 60 + m;
+    }
+
     static HD std::uint64_t mixBits(std::uint64_t x) {
         x += 0x9e3779b97f4a7c15ULL;
         x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9ULL;
@@ -157,6 +177,20 @@ public:
             ("traitSusceptibilityExp",
             "Exponent rho coupling persistent trait to susceptibility on hazard scale (trait^rho / mean). 0 disables it",
             cxxopts::value<double>()->default_value("0.0"))
+            ("homeGuestWeight",
+            "Weight of the contact between two people at a home of whom at least one is a guest (present in the role --homeGuestRole "
+            "and not living there). Replaces, for these pairs only, the infectiousness of the home with its masks rules. Default: no difference is made",
+            cxxopts::value<double>())
+            ("homeGuestRole",
+            "--homeGuestWeight: the location type under which agents list the homes they visit",
+            cxxopts::value<unsigned>()->default_value("23"))
+            ("homeNightWeight",
+            "Weight of the contact between people at a home during --homeNight. Replaces the infectiousness of the home with its masks rules "
+            "in these hours; guests keep --homeGuestWeight if that is given. Default: no difference is made",
+            cxxopts::value<double>())
+            ("homeNight",
+            "--homeNightWeight: the hours, HH:MM-HH:MM, the first included, the second not; may run over midnight",
+            cxxopts::value<std::string>()->default_value("22:00-07:00"))
             ("infectionTrace",
             "Write per-agent infection trace TSV (infector, state, timing, shedding, outcomes) to this path",
             cxxopts::value<std::string>()->default_value(""))
@@ -223,6 +257,20 @@ protected:
         if (traitSusceptibilityExp < 0.0) {
             throw CustomErrors("--traitSusceptibilityExp must not be negative");
         }
+        for (const char* name : { "homeGuestWeight", "homeNightWeight" })
+            if (result.count(name) != 0) {
+                const double w = result[name].as<double>();
+                if (!(w >= 0.0) || !std::isfinite(w)) throw CustomErrors(std::string("--") + name + " must be a number of at least 0");
+            }
+        if (result.count("homeGuestWeight") != 0) homeGuestWeight = static_cast<float>(result["homeGuestWeight"].as<double>());
+        if (result.count("homeNightWeight") != 0) homeNightWeight = static_cast<float>(result["homeNightWeight"].as<double>());
+        if (result.count("homeGuestRole") != 0 && result.count("homeGuestWeight") == 0) throw CustomErrors("--homeGuestRole needs --homeGuestWeight");
+        if (result.count("homeNight") != 0 && result.count("homeNightWeight") == 0) throw CustomErrors("--homeNight needs --homeNightWeight");
+        homeGuestRole = result["homeGuestRole"].as<unsigned>();
+        const std::string night = result["homeNight"].as<std::string>();
+        homeNightFrom = minutesOfDay(night, 0);
+        homeNightUntil = minutesOfDay(night, 6);
+        if (night.size() != 11 || night[5] != '-' || homeNightFrom == homeNightUntil) throw CustomErrors("--homeNight must be HH:MM-HH:MM with two different times, not " + night);
         flagInfectionAtLocations = !dumpDirectory.empty();
         traceInfections = !infectionTracePath.empty() || !episodeTracePath.empty();
         if (flagInfectionAtLocations) dumpstore = new DumpStore();
@@ -316,7 +364,108 @@ public:
             });
     }
 
-    void attributeInfectors(uint8_t variant, unsigned timestamp) {
+    [[nodiscard]] bool isHomeNight(const Timehandler& simTime) const {
+        if (homeNightWeight < 0.0f) return false;
+        const unsigned now = simTime.getMinutes();
+        return homeNightFrom < homeNightUntil ? (now >= homeNightFrom && now < homeNightUntil) : (now >= homeNightFrom || now < homeNightUntil);
+    }
+
+    // Who is a guest at a home in this step, and how infectious the guests of every home are together
+    void findGuests(uint8_t variant) {
+        auto realThis = static_cast<SimulationType*>(this);
+        auto& agents = *realThis->agents;
+        const unsigned nAgents = static_cast<unsigned>(agents.PPValues.size());
+        const unsigned homeType = realThis->homeType;
+        const unsigned role = homeGuestRole;
+        unsigned long* listOffsets = thrust::raw_pointer_cast(agents.locationOffset.data());
+        unsigned* listPlaces = thrust::raw_pointer_cast(agents.possibleLocations.data());
+        uint8_t* listRoles = thrust::raw_pointer_cast(agents.possibleTypes.data());
+        if (homeOfAgent.size() != nAgents) {
+            homeOfAgent.resize(nAgents);
+            guestNow.resize(nAgents);
+            guestShedding.resize(nAgents);
+            unsigned* homes = thrust::raw_pointer_cast(homeOfAgent.data());
+            thrust::for_each(thrust::make_counting_iterator<unsigned>(0), thrust::make_counting_iterator<unsigned>(nAgents), [=] HD(unsigned agent) {
+                homes[agent] = 0xffffffffu;
+                for (unsigned long j = listOffsets[agent]; j < listOffsets[agent + 1]; ++j)
+                    if (listRoles[j] == homeType) {
+                        homes[agent] = listPlaces[j];
+                        break;
+                    }
+            });
+        }
+        unsigned* homes = thrust::raw_pointer_cast(homeOfAgent.data());
+        unsigned* places = thrust::raw_pointer_cast(agents.location.data());
+        auto* types = thrust::raw_pointer_cast(realThis->locs->locType.data());
+        typename SimulationType::PPState_t* states = thrust::raw_pointer_cast(agents.PPValues.data());
+        uint8_t* guest = thrust::raw_pointer_cast(guestNow.data());
+        float* shedding = thrust::raw_pointer_cast(guestShedding.data());
+        thrust::for_each(thrust::make_counting_iterator<unsigned>(0), thrust::make_counting_iterator<unsigned>(nAgents), [=] HD(unsigned agent) {
+            const unsigned place = places[agent];
+            bool visits = false;
+            if (types[place] == homeType && place != homes[agent]) {
+                // A second place to sleep or a place of work in a home is listed under another role: no guest there
+                bool belongs = false;
+                for (unsigned long j = listOffsets[agent]; j < listOffsets[agent + 1]; ++j)
+                    if (listPlaces[j] == place) {
+                        if (listRoles[j] == role) visits = true;
+                        else belongs = true;
+                    }
+                visits = visits && !belongs;
+            }
+            guest[agent] = visits ? 1 : 0;
+            shedding[agent] = visits ? static_cast<float>(states[agent].isInfectious(variant)) : 0.0f;
+        });
+        guestsInfectious.resize(fullInfectedCounts.size());
+        thrust::fill(guestsInfectious.begin(), guestsInfectious.end(), 0.0f);
+        Util::reduce_by_location(realThis->locs->locationListOffsets,
+            realThis->locs->locationAgentList,
+            guestsInfectious,
+            guestShedding,
+            agents.location,
+            realThis->locs->locationIdsOfAgents,
+            [] HD(const float& x) -> float { return x; });
+    }
+
+    // Step 2 with weights of their own for guests or for the night at homes. Everywhere else, and at homes without an
+    // infectious guest by day, the formula is the one of infectionsAtLocations, operation by operation.
+    void ratiosWithHomeWeights(float tmpK, float seasonality, unsigned timeStep, bool night) {
+        auto realThis = static_cast<SimulationType*>(this);
+        const bool guests = homeGuestWeight >= 0.0f;
+        guestRatios.resize(infectionRatios.size());
+        float* ratios = thrust::raw_pointer_cast(infectionRatios.data());
+        float* ofGuests = thrust::raw_pointer_cast(guestRatios.data());
+        const float* counts = thrust::raw_pointer_cast(fullInfectedCounts.data());
+        const float* guestCounts = guests ? thrust::raw_pointer_cast(guestsInfectious.data()) : nullptr;
+        const unsigned* offsets = thrust::raw_pointer_cast(realThis->locs->locationListOffsets.data());
+        const float* weights = thrust::raw_pointer_cast(realThis->locs->infectiousness.data());
+        const auto* types = thrust::raw_pointer_cast(realThis->locs->locType.data());
+        const unsigned homeType = realThis->homeType;
+        const float guestWeight = homeGuestWeight, nightWeight = homeNightWeight;
+        thrust::for_each(thrust::make_counting_iterator<unsigned>(0),
+            thrust::make_counting_iterator<unsigned>(static_cast<unsigned>(infectionRatios.size())),
+            [=] HD(unsigned place) {
+                const float present = counts[place];
+                ratios[place] = 0.0f;
+                ofGuests[place] = 0.0f;
+                if (present == 0.0f) return;
+                const unsigned people = offsets[place + 1] - offsets[place];
+                const bool home = types[place] == homeType;
+                const float weight = home && night ? nightWeight : weights[place];
+                const float density = present / people;
+                const float visiting = home && guestCounts != nullptr ? guestCounts[place] : 0.0f;
+                if (visiting == 0.0f) {
+                    ratios[place] = 1.0f - expf(-tmpK * density * weight * seasonality * static_cast<float>(timeStep));
+                } else {
+                    const float living = present > visiting ? present - visiting : 0.0f;
+                    ratios[place] = 1.0f - expf(-tmpK * ((living * weight + visiting * guestWeight) / people) * seasonality * static_cast<float>(timeStep));
+                }
+                if (home && guestCounts != nullptr)
+                    ofGuests[place] = 1.0f - expf(-tmpK * density * guestWeight * seasonality * static_cast<float>(timeStep));
+            });
+    }
+
+    void attributeInfectors(uint8_t variant, unsigned timestamp, bool night = false) {
         auto realThis = static_cast<SimulationType*>(this);
         unsigned* offsets = thrust::raw_pointer_cast(realThis->locs->locationListOffsets.data());
         unsigned* people = thrust::raw_pointer_cast(realThis->locs->locationAgentList.data());
@@ -326,17 +475,31 @@ public:
         unsigned* newly = thrust::raw_pointer_cast(newlyInfectedAgents.data());
         unsigned nAgents = static_cast<unsigned>(realThis->agents->PPValues.size());
         const unsigned unknown = 0xffffffffu;
+        // --homeGuestWeight: at homes the infector is drawn by infectiousness times the weight of the pair
+        const uint8_t* guest = homeGuestWeight >= 0.0f ? thrust::raw_pointer_cast(guestNow.data()) : nullptr;
+        const float guestWeight = homeGuestWeight, nightWeight = homeNightWeight;
+        const float* weights = thrust::raw_pointer_cast(realThis->locs->infectiousness.data());
+        const auto* types = thrust::raw_pointer_cast(realThis->locs->locType.data());
+        const unsigned homeType = realThis->homeType;
         const std::uint64_t seedBase = RandomGenerator::getBaseSeed() ^ 0x617474726962ULL;
         thrust::for_each(thrust::make_counting_iterator<unsigned>(0),
             thrust::make_counting_iterator<unsigned>(nAgents),
             [=] HD(unsigned agent) {
                 if (newly[agent] == 0u) return;
                 unsigned place = places[agent];
-                float total = 0.0f;
+                const bool weighted = guest != nullptr && types[place] == homeType;
+                const float living = night ? nightWeight : weights[place];
+                auto pair = [&](unsigned other) -> float {
+                    float shed = states[other].isInfectious(variant);
+                    if (weighted) shed *= (guest[agent] != 0 || guest[other] != 0) ? guestWeight : living;
+                    return shed;
+                };
+                float total = 0.0f, present = 0.0f;
                 for (unsigned j = offsets[place]; j < offsets[place + 1]; ++j) {
                     unsigned other = people[j];
                     if (other == agent) continue;
-                    total += states[other].isInfectious(variant);
+                    total += pair(other);
+                    present += states[other].isInfectious(variant);
                 }
                 unsigned infector = unknown;
                 if (total > 0.0f) {
@@ -353,7 +516,7 @@ public:
                     for (unsigned j = offsets[place]; j < offsets[place + 1]; ++j) {
                         unsigned other = people[j];
                         if (other == agent) continue;
-                        cumulative += states[other].isInfectious(variant);
+                        cumulative += pair(other);
                         if (cumulative >= draw) {
                             infector = other;
                             break;
@@ -363,7 +526,7 @@ public:
                         // Guard against float rounding when draw ~= total
                         for (unsigned j = offsets[place + 1]; j > offsets[place]; --j) {
                             unsigned other = people[j - 1];
-                            if (other != agent && states[other].isInfectious(variant) > 0.0f) {
+                            if (other != agent && pair(other) > 0.0f) {
                                 infector = other;
                                 break;
                             }
@@ -375,7 +538,7 @@ public:
                 stats[agent].infectorShed = (infector != unknown) ? stats[infector].shedMultiplier : 1.0f;
                 stats[agent].infectorInfectedTimestamp = (infector != unknown) ? stats[infector].infectedTimestamp : unknown;
                 stats[agent].infectedOccupancy = offsets[place + 1] - offsets[place];
-                stats[agent].infectiousPresent = total;
+                stats[agent].infectiousPresent = present;
             });
     }
 
@@ -817,6 +980,11 @@ public:
         float tmpK = this->k;
         float seasonality = seasonalityMultiplier(simTime);
         //if (simTime.getStepsUntilMidnight()==1) printf("%g\n", seasonality);
+        const bool guests = homeGuestWeight >= 0.0f;
+        const bool night = isHomeNight(simTime);
+        if (guests) findGuests(variant);
+        if (guests || night) ratiosWithHomeWeights(tmpK, seasonality, timeStep, night);
+        else
         thrust::transform(thrust::make_zip_iterator(thrust::make_tuple(fullInfectedCounts.begin(),
                               locationListOffsets.begin(),
                               locationListOffsets.begin() + 1,
@@ -855,9 +1023,11 @@ public:
             variant,
             sheddingShape,
             getTraitInfectiousnessPtr(),
-            getTraitSusceptibilityPtr());
+            getTraitSusceptibilityPtr(),
+            guests ? thrust::raw_pointer_cast(guestNow.data()) : nullptr,
+            guests ? thrust::raw_pointer_cast(guestRatios.data()) : nullptr);
         if (traceInfections) {
-            attributeInfectors(variant, simTime.getTimestamp());
+            attributeInfectors(variant, simTime.getTimestamp(), night);
             writeEpisodes(variant);
         }
         if (flagInfectionAtLocations) {

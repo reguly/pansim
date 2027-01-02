@@ -162,6 +162,10 @@ Defined by [infectionPolicies.h](include/policies/infectionPolicies.h#L89).
 | `--traitShape` | `0.0` | Persistent agent-level infectiousness dispersion shape (`0` disables). |
 | `--traitDist` | `gamma` | Distribution family for `--traitShape`: `gamma` or `lognormal`. |
 | `--traitSusceptibilityExp` | `0.0` | Coupling exponent from agent infectiousness trait to susceptibility (`0` disables). |
+| `--homeGuestWeight` | none | Weight of the contact between two people at a home of whom at least one is a guest: present at a home that is on the agent's list under `--homeGuestRole` and under no other role. For these pairs it replaces the infectiousness of the home with its `masks` rules. Not given: guests are treated like the people who live there. |
+| `--homeGuestRole` | `23` | The location type under which agents list the homes they visit. |
+| `--homeNightWeight` | none | Weight of the contact between people at a home during `--homeNight`, in place of the infectiousness of the home with its `masks` rules. Guests keep `--homeGuestWeight` if that is given. |
+| `--homeNight` | `22:00-07:00` | Hours of `--homeNightWeight`, the first included, the second not; may run over midnight. |
 | `--infectionTrace` | `""` | Write per-infected-agent TSV summary (side-effect-free hash-based infector attribution; includes `variant`, `variantMask`, timestamps, age/sex/preCond). `worstState` and its two times belong to the (last) COVID infection, also when the person later dies of another cause; the last column `otherDeathTimestamp` has the time step of that death, `none` if there is none. |
 | `--episodeTrace` | `""` | Write per-infection-episode TSV stream (side-effect-free). |
 

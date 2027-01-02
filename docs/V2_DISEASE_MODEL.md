@@ -120,3 +120,7 @@ python3 scripts/generate_grounded_transitions.py --agents <agents_out.json> --ou
 ## Patients with another illness who have COVID (`--infectedPatientsApart`)
 
 With `--otherDisease 1` a patient with another illness who becomes infectious in hospital is diagnosed at the next midnight. By default the patient stays in the same ward among the others. With `--infectedPatientsApart 1` the patient moves to a ward for COVID patients (`--covidHospitalType`, needed) when diagnosed, or goes there at once if already diagnosed when admitted, and stays there until the end of the stay. People who are infected but not found yet stay where they are. Default 0: results as before.
+
+## Guests and nights at homes (`--homeGuestWeight`, `--homeNightWeight`)
+
+A `masks` rule on homes lowers the infectiousness of a home for everybody in it. A calibration that uses it to match infection between people who live together also lowers it for visits. `--homeGuestWeight g` gives every pair with at least one guest the weight `g`; pairs of household members keep the home's own weight `w`. In a home with `n` people present, of whom the infectious members shed `M` and the infectious guests `G`, a member is exposed to `(w M + g G) / n` and a guest to `g (M + G) / n`. `--homeNightWeight` replaces `w` between the hours of `--homeNight`. With `g = w` the results are those without the option, and both are off by default. In the traces the infector is drawn by infectiousness times the weight of the pair; `infectiousPresent` stays the unweighted sum.
