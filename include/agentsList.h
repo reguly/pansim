@@ -10,7 +10,7 @@
 #include "globalStates.h"
 #include "timeHandler.h"
 #include <iterator>
-#include "agentsFormat.h"
+#include "IO/population/population.h"
 #include "agentMeta.h"
 #include "agentStats.h"
 #include "agentStatOutput.h"
@@ -46,11 +46,14 @@ public:
     thrust::device_vector<AgentStats> agentStats;
     thrust::device_vector<bool> quarantined;
     thrust::device_vector<bool> stayedHome;
+    // Staff let out of quarantine by tests (--staffReturnTests; otherwise empty): the quarantine of their home up to this
+    // time does not hold them any more. A later one, after a new case at home, does.
+    thrust::device_vector<unsigned> homeQuarantineLifted;
 
     thrust::device_vector<unsigned long> locationOffset;
     // longer, every agents' every locations, indexed by the offset
     thrust::device_vector<unsigned> possibleLocations;
-    thrust::device_vector<unsigned> possibleTypes;
+    thrust::device_vector<uint8_t> possibleTypes;
 
     thrust::tuple<unsigned, unsigned, unsigned> getQuarantineStats(unsigned timestamp) {
         thrust::tuple<unsigned, unsigned, unsigned> res = thrust::transform_reduce(
@@ -101,8 +104,8 @@ public:
 
     void initializeArgs(const cxxopts::ParseResult& result);
 
-    void initAgents(parser::Agents& inputData,
-        const std::map<std::string, unsigned>& locMap,
+    // moves the people to the device; the place lists of inputData are empty afterwards
+    void initAgents(population::Agents& inputData,
         const std::map<unsigned, unsigned>& typeMap,
         const std::map<unsigned, std::vector<unsigned>>& agentTypeLocType,
         const std::map<ProgressionType, std::pair<parser::TransitionFormat, unsigned>, std::less<>>& progressionMatrices,

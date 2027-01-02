@@ -21,7 +21,6 @@ class Timehandler {
     std::chrono::minutes timeStep;
     Days startDay = Days::MONDAY;
     unsigned startDate = 0; //Jan 1
-    unsigned dayOffset = 0;
 
     static constexpr unsigned hoursPerWeek = 168;
     static constexpr unsigned minsPerDay = 1440;
@@ -71,8 +70,8 @@ public:
 
     explicit Timehandler(unsigned timeStep_p, unsigned weeksInTheFuture = 0, Days startDay = Days::MONDAY, unsigned startDate = 0);
 
-    bool HD operator<(const Timehandler& rhs) { return current < rhs.current; }
-    bool HD operator>(const Timehandler& rhs) { return current > rhs.current; }
+    bool HD operator<(const Timehandler& rhs) const { return counter < rhs.counter; }
+    bool HD operator>(const Timehandler& rhs) const { return counter > rhs.counter; }
 
     Timehandler& operator++() {
         current += timeStep;

@@ -21,8 +21,13 @@ void AgentTypeList::addSchedule(unsigned ID,
     const std::vector<AgentTypeList::Event>& schedule) {
     auto idx = getOffsetIndex(ID, state.first, state.second);
     auto n = schedule.size();
-    for (auto i = idx + 1; i < eventOffset.size(); ++i) { eventOffset[i] += n; }
-    events.insert(events.begin() + eventOffset[idx], schedule.begin(), schedule.end());
+    // on the host: changing single elements on the device takes one transfer each
+    thrust::host_vector<unsigned> hoffsets(this->eventOffset);
+    thrust::host_vector<AgentTypeList::Event> hevents(this->events);
+    for (auto i = idx + 1; i < hoffsets.size(); ++i) { hoffsets[i] += n; }
+    hevents.insert(hevents.begin() + hoffsets[idx], schedule.begin(), schedule.end());
+    this->eventOffset = hoffsets;
+    this->events = hevents;
 }
 
 void AgentTypeList::unsetStayHome(double probability, unsigned homeType) {

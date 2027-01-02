@@ -28,18 +28,18 @@ The project is split across a few major areas:
 
 ## Build Architecture
 
-The top-level build is defined in [CMakeLists.txt](/home/ireguly/pansim/CMakeLists.txt). Key decisions:
+The top-level build is defined in [CMakeLists.txt](CMakeLists.txt). Key decisions:
 
 - `USE_GPU=ON/OFF` selects CUDA or CPU mode.
 - `ARCHITECTURE` controls CUDA architecture selection.
 - `MovementPolicy`, `TestingPolicy`, and `ClosurePolicy` are chosen at CMake configure time and written into generated config in `cmake/config/out/configTypes.h`.
 - `ENABLE_MATLAB` and `ENABLE_PYTHON` enable the binding targets.
 
-The executable and bindings are assembled from subsystem CMake fragments included by [src/CMakeLists.txt](/home/ireguly/pansim/src/CMakeLists.txt).
+The executable and bindings are assembled from subsystem CMake fragments included by [src/CMakeLists.txt](src/CMakeLists.txt).
 
 ### Runtime Object Target
 
-The refactored startup and host-only orchestration path is built as the `panSimRuntime` object target in [src/runtime/CMakeLists.txt](/home/ireguly/pansim/src/runtime/CMakeLists.txt).
+The refactored startup and host-only orchestration path is built as the `panSimRuntime` object target in [src/runtime/CMakeLists.txt](src/runtime/CMakeLists.txt).
 
 That target now compiles separate implementation units for:
 
@@ -56,13 +56,13 @@ This separation matters most for CUDA builds, where avoiding a single giant tran
 
 ### CLI
 
-The CLI executable entrypoint is [src/main.cpp](/home/ireguly/pansim/src/main.cpp). It does three things:
+The CLI executable entrypoint is [src/main.cpp](src/main.cpp). It does three things:
 
 1. calls `runtime::bootstrapSimulation(...)`
 2. exits early for `--help` or `--version`
 3. runs the simulation engine
 
-The CLI is intentionally thin. Most startup behavior now lives behind the runtime API in [include/runtime/simulationRuntime.h](/home/ireguly/pansim/include/runtime/simulationRuntime.h).
+The CLI is intentionally thin. Most startup behavior now lives behind the runtime API in [include/runtime/simulationRuntime.h](include/runtime/simulationRuntime.h).
 
 ### MATLAB and Python
 
@@ -74,10 +74,10 @@ MATLAB and Python bindings reuse the same runtime bootstrap path through `matlab
 
 Files:
 
-- [include/runtime/simulationRuntime.h](/home/ireguly/pansim/include/runtime/simulationRuntime.h)
-- [include/runtime/programOptions.h](/home/ireguly/pansim/include/runtime/programOptions.h)
-- [src/runtime/programOptions.cpp](/home/ireguly/pansim/src/runtime/programOptions.cpp)
-- [src/runtime/simulationRuntime.cpp](/home/ireguly/pansim/src/runtime/simulationRuntime.cpp)
+- [include/runtime/simulationRuntime.h](include/runtime/simulationRuntime.h)
+- [include/runtime/programOptions.h](include/runtime/programOptions.h)
+- [src/runtime/programOptions.cpp](src/runtime/programOptions.cpp)
+- [src/runtime/simulationRuntime.cpp](src/runtime/simulationRuntime.cpp)
 
 Responsibilities:
 
@@ -94,8 +94,8 @@ This layer is the only place that should know about frontend bootstrap mechanics
 
 Files:
 
-- [include/simulation.h](/home/ireguly/pansim/include/simulation.h)
-- [src/runtime/simulationOrchestration.cpp](/home/ireguly/pansim/src/runtime/simulationOrchestration.cpp)
+- [include/simulation.h](include/simulation.h)
+- [src/runtime/simulationOrchestration.cpp](src/runtime/simulationOrchestration.cpp)
 
 `Simulation<...>` is still the central simulation type, parameterized by:
 
@@ -130,8 +130,8 @@ The heavy host-side implementation now lives in `simulationOrchestration.cpp`, i
 
 Files:
 
-- [include/agentsList.h](/home/ireguly/pansim/include/agentsList.h)
-- [src/runtime/agentsListRuntime.cpp](/home/ireguly/pansim/src/runtime/agentsListRuntime.cpp)
+- [include/agentsList.h](include/agentsList.h)
+- [src/runtime/agentsListRuntime.cpp](src/runtime/agentsListRuntime.cpp)
 
 `AgentList` owns the main per-agent state vectors:
 
@@ -157,8 +157,8 @@ The initialization and reporting implementation is out-of-line; hot-path access 
 
 Files:
 
-- [include/locationList.h](/home/ireguly/pansim/include/locationList.h)
-- [src/runtime/locationListRuntime.cpp](/home/ireguly/pansim/src/runtime/locationListRuntime.cpp)
+- [include/locationList.h](include/locationList.h)
+- [src/runtime/locationListRuntime.cpp](src/runtime/locationListRuntime.cpp)
 
 `LocationsList` owns:
 
@@ -181,8 +181,8 @@ The infection kernel path still stays in the header because it is tightly couple
 
 Files:
 
-- [include/immunization.h](/home/ireguly/pansim/include/immunization.h)
-- [src/runtime/immunizationRuntime.cpp](/home/ireguly/pansim/src/runtime/immunizationRuntime.cpp)
+- [include/immunization.h](include/immunization.h)
+- [src/runtime/immunizationRuntime.cpp](src/runtime/immunizationRuntime.cpp)
 
 `Immunization` mixes:
 
@@ -203,10 +203,10 @@ Those are now implemented in `immunizationRuntime.cpp` with small local parsing 
 
 Files:
 
-- [include/policies/movementPolicies.h](/home/ireguly/pansim/include/policies/movementPolicies.h)
-- [include/policies/infectionPolicies.h](/home/ireguly/pansim/include/policies/infectionPolicies.h)
-- [include/policies/testingPolicies.h](/home/ireguly/pansim/include/policies/testingPolicies.h)
-- [include/policies/closurePolicies.h](/home/ireguly/pansim/include/policies/closurePolicies.h)
+- [include/policies/movementPolicies.h](include/policies/movementPolicies.h)
+- [include/policies/infectionPolicies.h](include/policies/infectionPolicies.h)
+- [include/policies/testingPolicies.h](include/policies/testingPolicies.h)
+- [include/policies/closurePolicies.h](include/policies/closurePolicies.h)
 
 Policies define runtime behavior chosen at configure time. Today they are still primarily header-driven.
 
@@ -269,10 +269,10 @@ CPU determinism for single-thread runs is now explicitly supported.
 
 Relevant files:
 
-- [src/tools/randomGenerator.cpp](/home/ireguly/pansim/src/tools/randomGenerator.cpp)
-- [include/tools/randomGenerator.h](/home/ireguly/pansim/include/tools/randomGenerator.h)
-- [test/run_determinism_reference.sh](/home/ireguly/pansim/test/run_determinism_reference.sh)
-- [scripts/test_determinism_cpu.sh](/home/ireguly/pansim/scripts/test_determinism_cpu.sh)
+- [src/tools/randomGenerator.cpp](src/tools/randomGenerator.cpp)
+- [include/tools/randomGenerator.h](include/tools/randomGenerator.h)
+- [test/run_determinism_reference.sh](test/run_determinism_reference.sh)
+- [scripts/test_determinism_cpu.sh](scripts/test_determinism_cpu.sh)
 
 Important constraints:
 
@@ -329,12 +329,12 @@ This is functional, but it increases cognitive load and slows compilation.
 
 For someone new to the codebase, the best order is:
 
-1. [CMakeLists.txt](/home/ireguly/pansim/CMakeLists.txt)
-2. [src/main.cpp](/home/ireguly/pansim/src/main.cpp)
-3. [include/runtime/simulationRuntime.h](/home/ireguly/pansim/include/runtime/simulationRuntime.h)
-4. [src/runtime/simulationRuntime.cpp](/home/ireguly/pansim/src/runtime/simulationRuntime.cpp)
-5. [include/simulation.h](/home/ireguly/pansim/include/simulation.h)
-6. [src/runtime/simulationOrchestration.cpp](/home/ireguly/pansim/src/runtime/simulationOrchestration.cpp)
+1. [CMakeLists.txt](CMakeLists.txt)
+2. [src/main.cpp](src/main.cpp)
+3. [include/runtime/simulationRuntime.h](include/runtime/simulationRuntime.h)
+4. [src/runtime/simulationRuntime.cpp](src/runtime/simulationRuntime.cpp)
+5. [include/simulation.h](include/simulation.h)
+6. [src/runtime/simulationOrchestration.cpp](src/runtime/simulationOrchestration.cpp)
 7. state modules: agent, location, immunization
 8. policy headers
 

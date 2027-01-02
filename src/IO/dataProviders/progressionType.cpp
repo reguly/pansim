@@ -14,17 +14,13 @@ bool operator<(const ProgressionType& lhs, const ProgressionType& rhs) {
 }
 
 bool operator<(const ProgressionType& lhs, const std::pair<unsigned, std::string>& rhs) {
-    if (lhs.ageBegin < rhs.first) {
-        if (rhs.first <= lhs.ageEnd) { return lhs.preCond < rhs.second; }
-        return true;
-    }
-    return false;
+    if (lhs.ageEnd < rhs.first) { return true; }
+    if (rhs.first < lhs.ageBegin) { return false; }
+    return lhs.preCond < rhs.second;
 }
 
 bool operator<(const std::pair<unsigned, std::string>& lhs, const ProgressionType& rhs) {
-    if (lhs.first < rhs.ageEnd) {
-        if (rhs.ageBegin <= lhs.first) { return lhs.second < rhs.preCond; }
-        return true;
-    }
-    return false;
+    if (lhs.first < rhs.ageBegin) { return true; }
+    if (rhs.ageEnd < lhs.first) { return false; }
+    return lhs.second < rhs.preCond;
 }

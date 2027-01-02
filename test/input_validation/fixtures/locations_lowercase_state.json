@@ -1,0 +1,11 @@
+{
+  "places": [
+    { "ID": "pub1", "type": 1, "essential": 1, "coordinates": [0.0, 0.0], "infectious": 0.1, "area": 100, "state": "open", "capacity": 50, "ageInter": [0, 100] },
+    { "ID": "home1", "type": 2, "essential": 1, "coordinates": [0.0, 0.0], "infectious": 0.1, "area": 100, "state": "open", "capacity": 50, "ageInter": [0, 100] },
+    { "ID": "sch1", "type": 3, "essential": 0, "coordinates": [0.0, 0.0], "infectious": 0.1, "area": 100, "state": "on", "capacity": 50, "ageInter": [0, 100] },
+    { "ID": "wrk1", "type": 4, "essential": 1, "coordinates": [0.0, 0.0], "infectious": 0.1, "area": 100, "state": "open", "capacity": 50, "ageInter": [0, 100] },
+    { "ID": "shop1", "type": 5, "essential": 0, "coordinates": [0.0, 0.0], "infectious": 0.1, "area": 100, "state": "off", "capacity": 50, "ageInter": [0, 100] },
+    { "ID": "hosp1", "type": 12, "essential": 1, "coordinates": [0.0, 0.0], "infectious": 0.1, "area": 100, "state": "open", "capacity": 50, "ageInter": [0, 100] },
+    { "ID": "doc1", "type": 14, "essential": 1, "coordinates": [0.0, 0.0], "infectious": 0.1, "area": 100, "state": "open", "capacity": 50, "ageInter": [0, 100] }
+  ]
+}

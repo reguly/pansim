@@ -21,6 +21,9 @@ namespace parser {
             DECODABLE_MEMBER(std::string, stateName);
             DECODABLE_MEMBER(std::vector<float>, avgLength);
             DECODABLE_MEMBER(std::vector<float>, maxlength);
+            DECODABLE_OPTIONAL_MEMBER(std::vector<float>, shape, {});
+            DECODABLE_OPTIONAL_MEMBER(std::vector<float>, deathAvgLength, {});
+            DECODABLE_OPTIONAL_MEMBER(std::vector<float>, deathMaxLength, {});
             DECODABLE_MEMBER(std::vector<Progression>, progressions);
 
             END_MEMBER_DECLARATIONS();

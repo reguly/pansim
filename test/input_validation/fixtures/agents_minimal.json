@@ -1,0 +1,18 @@
+{
+  "people": [
+    {
+      "age": 30,
+      "sex": "M",
+      "preCond": "0",
+      "state": "S",
+      "typeID": 1,
+      "locations": [
+        { "typeID": 2, "locID": "home1" },
+        { "typeID": 1, "locID": "pub1" },
+        { "typeID": 4, "locID": "wrk1" },
+        { "typeID": 12, "locID": "hosp1" },
+        { "typeID": 14, "locID": "doc1" }
+      ]
+    }
+  ]
+}

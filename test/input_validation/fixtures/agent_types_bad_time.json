@@ -1,0 +1,17 @@
+{
+  "types": [
+    {
+      "name": "BadTimeType",
+      "ID": 1,
+      "schedulesUnique": [
+        {
+          "WB": "W",
+          "dayType": "WEEKDAYS",
+          "schedule": [
+            { "type": 10, "chance": 1.0, "start": 9.75, "end": 17, "duration": 2 }
+          ]
+        }
+      ]
+    }
+  ]
+}
